@@ -6,7 +6,7 @@ pub mod note_preview;
 
 use common::Config;
 use common::note::OwnedNote;
-use common::space::{OwnedSpace, Space as SpaceData};
+use common::space::Space as SpaceData;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
@@ -25,11 +25,7 @@ pub fn Notes() -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
     let config = expect_context::<RwSignal<Config>>();
 
-    let (current_space, set_selected_space_s) = create_slice(
-        global_state,
-        |state| state.selected_space.clone(),
-        |state, space| state.selected_space = Some(space),
-    );
+    let current_space = Signal::derive(move || global_state.with(|state| state.selected_space.clone()));
 
     let (_, set_spaces) = create_slice(
         global_state,
@@ -64,14 +60,6 @@ pub fn Notes() -> impl IntoView {
         |state| state.notes.clone(),
         |state, notes| state.notes = notes,
     );
-
-    let set_selected_space = move |space: OwnedSpace| {
-        let space_id = space.id;
-        set_selected_space_s.set(space);
-        spawn_local(async move {
-            set_notes.set(list_notes(space_id).await.expect("Notes listing should not fail"));
-        });
-    };
 
     let (_, delete_note) = create_slice(
         global_state,
@@ -153,7 +141,6 @@ pub fn Notes() -> impl IntoView {
                             });
                             focus_element(SEARCH_NOTE_INPUT_ID);
                         }
-                        set_selected_space
                         config=config.get()
                     />
                 }}

@@ -13,3 +13,38 @@
 .info .space-name {
     font-size: 1.2em;
 }
+
+.info .space-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+}
+
+.info .space-info-avatar {
+    position: relative;
+    height: 2em;
+    width: 2em;
+}
+
+.info .space-info-avatar > img {
+    border-radius: 0.4em;
+    height: 100%;
+    width: 100%;
+}
+
+.info .space-info-avatar-edit {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    background-color: var(--messages-info-background-color);
+}
+
+.info .space-info-avatar:hover .space-info-avatar-edit {
+    opacity: 0.85;
+}
+
+.info .space-name-input {
+    font-size: 1.1em;
+}
