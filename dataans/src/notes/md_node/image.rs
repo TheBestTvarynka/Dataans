@@ -74,9 +74,7 @@ pub fn parse_image_size(alt: &str) -> Option<String> {
 
     let mut dimensions = alt[1..].split('x');
 
-    let width = dimensions
-        .next()
-        .and_then(|w| if w.is_empty() { None } else { Some(w) });
+    let width = dimensions.next().filter(|w| !w.is_empty());
     if let Some(width) = width.as_ref()
         && !is_valid_dimension(width)
     {
@@ -85,9 +83,7 @@ pub fn parse_image_size(alt: &str) -> Option<String> {
         return None;
     }
 
-    let height = dimensions
-        .next()
-        .and_then(|h| if h.is_empty() { None } else { Some(h) });
+    let height = dimensions.next().filter(|h| !h.is_empty());
     if let Some(height) = height.as_ref()
         && !is_valid_dimension(height)
     {
