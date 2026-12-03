@@ -1,6 +1,6 @@
 [package]
 name = "common"
-version = "1.0.0"
+version = "0.3.0"
 description = "Common code between Tauri backend and frontend"
 readme = "README.md"
 edition.workspace = true
