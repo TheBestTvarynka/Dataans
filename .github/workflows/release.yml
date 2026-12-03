@@ -1,0 +1,137 @@
+name: Release
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # GitHub cannot filter annotated tags in the `on:` section, so the first job checks the tag
+  # object type and creates a draft release only for annotated tags. The release body is the
+  # tag annotation message.
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.release_id }}
+      tag: ${{ steps.tag.outputs.tag }}
+      annotated: ${{ steps.tag.outputs.annotated }}
+
+    steps:
+    - name: Check tag type
+      id: tag
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        object_type=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.type')
+        echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+        if [ "$object_type" = "tag" ]; then
+          echo "annotated=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::Tag '${TAG}' is not annotated (object type: ${object_type}). Skipping the release."
+          echo "annotated=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Create draft release
+      id: release
+      if: steps.tag.outputs.annotated == 'true'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha')
+        message=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${tag_sha}" --jq '.message')
+
+        release_id=$(gh api --method POST "repos/${GITHUB_REPOSITORY}/releases" \
+          -f tag_name="${TAG}" \
+          -f name="Dataans ${TAG}" \
+          -f body="${message}" \
+          -F draft=true \
+          --jq '.id')
+        echo "release_id=${release_id}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: prepare
+    if: needs.prepare.outputs.annotated == 'true'
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: ubuntu-22.04
+          target: x86_64-unknown-linux-gnu
+          exe: ''
+        - os: windows-latest
+          target: x86_64-pc-windows-msvc
+          exe: '.exe'
+        - os: macos-latest
+          target: aarch64-apple-darwin
+          exe: ''
+        - os: macos-latest
+          target: x86_64-apple-darwin
+          exe: ''
+
+    env:
+      SQLX_OFFLINE: 'true'
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+
+    - name: Set up Linux dependencies
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+
+    - name: Set up Rust targets
+      shell: bash
+      run: rustup target add wasm32-unknown-unknown ${{ matrix.target }}
+
+    - name: Install Trunk
+      uses: taiki-e/install-action@v2
+      with:
+        tool: trunk
+
+    - name: Rust cache
+      uses: Swatinem/rust-cache@v2
+      with:
+        key: ${{ matrix.target }}
+
+    - name: Build and upload Dataans bundles
+      uses: tauri-apps/tauri-action@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        projectPath: dataans
+        releaseId: ${{ needs.prepare.outputs.release_id }}
+        tagName: ${{ needs.prepare.outputs.tag }}
+        releaseDraft: true
+        args: --target ${{ matrix.target }}
+
+    - name: Build web-server
+      run: cargo build --release -p web-server --bin web-server --target ${{ matrix.target }}
+
+    - name: Upload Dataans and web-server executables
+      shell: bash
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        TAG: ${{ needs.prepare.outputs.tag }}
+      run: |
+        out_dir="target/${{ matrix.target }}/release"
+        assets_dir="$RUNNER_TEMP/assets"
+        mkdir -p "$assets_dir"
+
+        cp "${out_dir}/dataans${{ matrix.exe }}" "${assets_dir}/dataans-${{ matrix.target }}${{ matrix.exe }}"
+        cp "${out_dir}/web-server${{ matrix.exe }}" "${assets_dir}/web-server-${{ matrix.target }}${{ matrix.exe }}"
+
+        gh release upload "$TAG" "$assets_dir"/* --clobber --repo "$GITHUB_REPOSITORY"
