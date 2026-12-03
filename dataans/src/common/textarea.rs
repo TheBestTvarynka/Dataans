@@ -60,7 +60,7 @@ pub fn TextArea(
 
                 if let Some(start) = text_area.selection_start().expect("selection start error") {
                     let start = start as usize;
-                    text = format!("{}![]({}){}", &text[0..start], &image_path, &text[start..]);
+                    text = format!("{}![]({}){}", &text[0..start], image_path, &text[start..]);
                 } else {
                     text.push_str("![](");
                     text.push_str(image_path);

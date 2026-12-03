@@ -108,7 +108,7 @@ impl<D: Db> NoteService<D> {
     pub async fn space_notes(&self, space_id: SpaceId) -> NoteServiceResult<Vec<OwnedNote>> {
         let mut notes = self.db.space_notes(space_id.inner()).await?;
         // The database does not guarantee any rows order.
-        notes.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        notes.sort_by_key(|note| note.created_at);
 
         // `try_join_all` preserves the input order.
         let notes = try_join_all(
@@ -127,7 +127,7 @@ impl<D: Db> NoteService<D> {
     pub async fn notes(&self) -> NoteServiceResult<Vec<OwnedNote>> {
         let mut notes = self.db.notes().await?;
         // The database does not guarantee any rows order.
-        notes.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        notes.sort_by_key(|note| note.created_at);
 
         // `try_join_all` preserves the input order.
         let notes = try_join_all(

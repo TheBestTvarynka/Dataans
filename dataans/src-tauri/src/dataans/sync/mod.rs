@@ -358,7 +358,7 @@ impl<D: OperationDb> Synchronizer<D> {
             futures::join!(self.db.operations(), self.client.blocks(OPERATIONS_PER_BLOCK),);
 
         let mut local_operations = local_operations?;
-        local_operations.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+        local_operations.sort_by_key(|operation| operation.created_at);
         let remote_blocks = remote_blocks?;
 
         let local_blocks = local_operations
