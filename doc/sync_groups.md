@@ -97,9 +97,19 @@ Encryption is covered in detail below: [Encryption & security](#encryption-secur
 Pay attention: the sync server does not record what devices wich group uses.
 Every logged on device can access the group data by group name and password.
 
-### Shared Space
+### Shared Sroup
 
+Sync device groups is a major feature.
+Also, I have been using Dataans for my notes for 1.5 years.
+So, backward compatability is needed.
 
+Shared Group is a special group that is available without a password.
+Its name, id, and other parameters are hardcoded inside the application.
+The Shared Group is created automatically from existing spaces when you upgrade the application to version that has Sync Device Groups implemented.
+
+Nope, you cannot move spaces between groups.
+It is very hard to keep operations consistency betweed devices in that case.
+But, you will be able to copy space data from one group to another (creation/update timedate and space history will not be saved. only space data on moment of copying).
 
 ## Encryption & security
 
