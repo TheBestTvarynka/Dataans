@@ -92,7 +92,8 @@ From the above, each group is minimalized old Dataans state.
 
 Each group is protected by a password (passphrase).
 This how the app derived a unique encryption key for each group.
-Encryption is covered in detail below: [Encryption & security](#encryption-security).
+Encryption is the same as before, but for each group a different password is used.
+Read more about encryption here: [Sync server#Encryption](./sync_server.md#encryption).
 
 Pay attention: the sync server does not record what devices wich group uses.
 Every logged on device can access the group data by group name and password.
@@ -110,8 +111,6 @@ The Shared Group is created automatically from existing spaces when you upgrade 
 Nope, you cannot move spaces between groups.
 It is very hard to keep operations consistency betweed devices in that case.
 But, you will be able to copy space data from one group to another (creation/update timedate and space history will not be saved. only space data on moment of copying).
-
-## Encryption & security
 
 ## Sync server
 
