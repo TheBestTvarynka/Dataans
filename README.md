@@ -32,7 +32,7 @@ You can download the app installer here: https://github.com/TheBestTvarynka/Data
 
 Feel free to contribute. Contributions are very welcome :blush:.
 
-Read more in the [`CONTRIBUTING.md`](/doc/CONTRIBUTING.md) document.
+Read more in the [`CONTRIBUTING.md`](./CONTRIBUTING.md) document.
 
 ## App philosophy
 
