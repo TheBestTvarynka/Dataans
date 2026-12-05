@@ -92,25 +92,36 @@ From the above, each group is minimalized old Dataans state.
 
 Each group is protected by a password (passphrase).
 This how the app derived a unique encryption key for each group.
-Encryption is the same as before, but for each group a different password is used.
+Encryption is the same (except a small change in [encryption key derivation](#encryption-key-derivation)) as before, but for each group a different password is used.
 Read more about encryption here: [Sync server#Encryption](./sync_server.md#encryption).
 
 Pay attention: the sync server does not record what devices wich group uses.
 Every logged on device can access the group data by group name and password.
 
-### Shared Sroup
+### Default Group
 
 Sync device groups is a major feature.
 Also, I have been using Dataans for my notes for 1.5 years.
 So, backward compatability is needed.
 
-Shared Group is a special group that is available without a password.
-Its name, id, and other parameters are hardcoded inside the application.
-The Shared Group is created automatically from existing spaces when you upgrade the application to version that has Sync Device Groups implemented.
+The Default Group is created automatically from existing spaces when you upgrade the application to version that has Sync Device Groups implemented.
 
 Nope, you cannot move spaces between groups.
 It is very hard to keep operations consistency betweed devices in that case.
-But, you will be able to copy space data from one group to another (creation/update timedate and space history will not be saved. only space data on moment of copying).
+But, you will be able to copy space data from one group to another.
+
+If the user has unwanted spaces in the group, they will be able to remove them and squash operations history.
+Read more about it below: [Sync](#sync).
+
+## Encryption key derivation
+
+Previously, the user needed to store password and salt and use it during sign-in.
+Basically, it was like storing two passwords instead of one.
+
+To simplify passwords and salt situation for the user, I proposed the following changes:
+
+1. For the sync server side, the password is hashed with random salt and this salt is stored alongsire argon2 hash.
+2. For encryption key derivation, the salt is group name hash.
 
 ## Sync server
 
