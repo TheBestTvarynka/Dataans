@@ -110,7 +110,7 @@ Nope, you cannot move spaces between groups.
 It is very hard to keep operations consistency betweed devices in that case.
 But, you will be able to copy space data from one group to another.
 
-If the user has unwanted spaces in the group, they will be able to remove them and squash operations history.
+If the user has unwanted spaces or notes in the group, they will be able to `purge` (wipe out) their data ompletely.
 Read more about it below: [Sync](#sync).
 
 ## Encryption key derivation
@@ -125,14 +125,19 @@ To simplify passwords and salt situation for the user, I proposed the following 
 
 ## Sync server
 
-This one is easy, so I explain sync server changes first.
-
-In order to support groups, only two small changes to the sync server is needed:
+I will explain sync server changes first.
+In order to support groups, four improvements to the sync server is needed:
 
 1. Store group passwords hashes.
 2. Add group id and group hash to the operations table.
    Group hash is group name hash.
    It is needed when the user tries to add a device to the existing group: group name hash and password hash are compared with values stored inside sync server database.
+3. Implement operations purging (wiping out): be able to keep operations hash but clear its body.
+   It is needed to properly support permanent deletion (we will call it purging).
+4. Simple access token authorization.
+   The sync server must validate that the device is made a valid request.
+   For example, the device that does not belong to the group must not be able to change group's data.
+   To resolve this, the client must also attach an access token.
 
 Only group id is stored unencrypted.
 But each group id is just a random UUID, so it's ok.
@@ -154,6 +159,14 @@ As expected, the desktop application side implementation is a bit more complex t
    The application uploads group id and password to the server (without any operations. This is why it is called _registering_).
    When the user creates a new group, the sync server does not know about it.
    If we start sync process without registering new groups, the sync server will fail to add this new group operations.
+4. Add `checsksum` column to each operation in the `operations` table.
+   Previously, the application calculated each operation hash on each sync.
+   Fron now on, the operation hash is stored alongside operation body.
+5. Add `entity_id` to each operation in the the `operations` table.
+   Currently, there is no way to query all operations related with some entity.
+   For example, we cannot query all `b8e6e7a0-54a3-4883-83d1-587a1a213d34` note operations without parsing operation body.
+   `entity_id` is an id of the space, note, or file related to the operation.
+6. Add `purged` table which will trach purged entities (purged note, space, or file ids. all in one table).
 
 ## Sync
 
@@ -162,3 +175,39 @@ As expected, the desktop application side implementation is a bit more complex t
    Group's sync algorithm is the same as before but with group id added.
    Nothing changed in it.
 3. Wait till all sync jobs are finished.
+
+### Purging
+
+Purging is eracing data permanently without a change to restore it.
+Regular deletion in Dataans app keeps entity data and simply sets `is_deleted = true`, so it is not shown on the UI.
+Purging is needed when uneeded information is being accidentally added to the wrong space/note.
+For example, you pasted a work-related API key into the personal space.
+Logically, you do not want it to appear in operations history on the personal laptop.
+
+Purging works as follows:
+
+0. The application now stores operation checksum locally alongside its unencrypted body.
+1. When the user decides to purge some data, it is actually removed from the local operations history, but with one catch.
+   Purging wipes out operations content only but keeps operation rows and their checksums.
+   For example, when the user purge a `b8e6e7a0-54a3-4883-83d1-587a1a213d34` note, then `b8e6e7a0-54a3-4883-83d1-587a1a213d34` note operations bodies (`operation` column of `operations` table for rows that are related to the note (creation, updating, etc)) will be cleared but ids and checksums will be kept.
+2. Purged entity id is added to the special table (`purged`) that tracks such entities (they will be needed during sync).
+3. Purging adds a new special operation to the operations table: `PurgeNote(id)`, or `PurgeSpace(id)`, or `PurgeFile(id)`.
+4. During the sync, the client sends all ids from the `purged` table to the sync server.
+   The sync server sees this request and purges its operations too.
+5. When applying remote operations, check `purged` table for operation entity id.
+   If it present there, purge the operation.
+   Report this operation to the sync server (purge it on server-side).
+
+Now let's see how the another client sees purged data by the first client and how it decides to purge its own local database.
+Syncing purged data:
+
+1. The sync process starts as usual.
+   The client receives operations to apply.
+2. When it sees purge operation, it also performs purging on its local database too and adds purged entity id to the `purged` table.
+3. You may notice, that the client may upload operations of purged entity before applying purging on local database (applying and uploading operatinos are concuttent tasks).
+   That's not aproblem.
+   The clien will report these operations for purgin later.
+   The same thing may happen with any client on any stage of synchronization.
+   Eventually, even when any of client receice new operations of purged entity, it would automatically purge them, because `purged` table tracks purged entities.
+4. When applying remote operations, check `purged` table for operation entity id.
+   If it present there, purge the operation.
