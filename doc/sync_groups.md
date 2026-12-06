@@ -188,6 +188,14 @@ It will also assume that the sync server is also updated.
 When you update the sync server, all clients on the previous Dataans version will not be able to sync.
 They must be updated to the same desktop application version as the sync server.
 
+Dataans application can't update the local database just running a migration and some script.
+The changes are too breaking.
+So, the first client, that runs a new Dataans version, will rebuild the local operations history using local state as a target state.
+Most of the previous local operations will be saved (including timestamps).
+After that, this fresh operations history will be uploaded to the sync server, overwriting sync-server's old operations history.
+On all other clients local history and data will be deleted and re-downloaded from the user.
+It is kinda inconvenient but the best I can do to make the transicion with less risk of data corruption.
+
 ## Sync
 
 ### Atomic operations
