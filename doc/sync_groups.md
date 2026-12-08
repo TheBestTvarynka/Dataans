@@ -200,6 +200,27 @@ As expected, the desktop application side implementation is a bit more complex t
    Something like `dataans_version`.
    The client sends it for every HTTP request to the sync server, so the server can check that this Dataans desktop application is compatible with the server.
 
+### Groups lifecycle
+
+**Group creation.**
+The user on any device can create a new group.
+The group is added locally and will be uploaded to the sync server on the next sync.
+The group has a password and the user is responsible for keeping it safe.
+There is no possiblity to change group's name or password.
+Both of them are permanent.
+
+Devices are not tracket by the sync server.
+When the device leaves the group, the application only deletes group's data locally.
+The sync server continues to keep group's data.
+To purge the group, the user must explicitly click the purge group button.
+
+So, the device has three options:
+
+1. Leave the group (e.g. remove it locally).
+2. Purge group (e.g. remove all group's data from the server).
+   Other devices will not be able to restore the group by syncing their old group operations.
+   Purged group remains purged forever.
+
 ## Migration
 
 > [!IMPORTANT]
