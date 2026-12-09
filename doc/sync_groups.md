@@ -365,3 +365,17 @@ Syncing purged data:
 4. If there are purged rows that are not reported to the sync server (`is_purged = 1` and `purge_reported = 0`), then they are reported to the sync server and their `purge_reported` is set to `1`.
 5. The client reports purged operations only after successful local operations upload.
    The client sets `purge_reported = 1` only when the sync server replied with successful status code.
+
+Overall synchnization steps looks like this (some of them can be run concurrently):
+
+- register groups
+- compare blocks
+- fetch operations
+- store incoming stubs
+- apply operations
+- upload operations
+- report purges
+- sync files
+
+Groups synchronization runs in parallel.
+Failing to synchronize one group should not affect other groups.
