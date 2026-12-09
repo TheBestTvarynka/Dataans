@@ -214,7 +214,7 @@ When the device leaves the group, the application only deletes group's data loca
 The sync server continues to keep group's data.
 To purge the group, the user must explicitly click the purge group button.
 
-So, the device has three options:
+So, the device has two options:
 
 1. Leave the group (e.g. remove it locally).
 2. Purge group (e.g. remove all group's data from the server).
@@ -354,13 +354,14 @@ Syncing purged data:
 
 1. The sync process starts as usual.
    The client receives operations to apply.
-2. When it sees a purge operation, it also performs purging on its local database and adds the purged entity id to the `purged` table.
-3. You may notice that the client may upload operations of a purged entity before applying purging on the local database (applying and uploading operations are concurrent tasks).
+2. You may notice that the client may upload operations of a purged entity before applying purging on the local database (applying and uploading operations are concurrent tasks).
    That's not a problem.
    The client will report these operations for purging later.
    The same thing may happen with any client at any stage of synchronization.
    Eventually, even when any client receives new operations for a purged entity, it will automatically purge them, because the `purged` table tracks purged entities.
-4. When applying remote operations, the first round is to scan all received remote operations and check for `Purge*` operations.
-   If they are present, add their entity ids to the `purged` table.
+3. When applying remote operations, the first round is to scan all received remote operations and check for `Purge*` operations.
+   If they are present, add their entity ids to the `purged` table and purge corresponding entities (including child entities).
    So, when the client tries to apply any operation, the `purged` table contains a fresh list of purged entities.
-5. If there are purged rows that are not reported to the sync server (`is_purged = 1` and `purge_reported = 0`), then they are reported to the sync server and their `purge_reported` is set to `1`.
+4. If there are purged rows that are not reported to the sync server (`is_purged = 1` and `purge_reported = 0`), then they are reported to the sync server and their `purge_reported` is set to `1`.
+5. The client reports purged operations only after successful local operations upload.
+   The client sets `purge_reported = 1` only when the sync server replied with successful status code.
