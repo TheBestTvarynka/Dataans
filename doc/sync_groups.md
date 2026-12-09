@@ -1,6 +1,12 @@
 > [!IMPORTANT]
 > This design document is entirely human-written.
 
+> [!NOTE]
+> This document is simply a design document.
+> It is not a formal specification or anything like that.
+> The implementation may (and most likely will) be different from this document.
+> This document describes how I see the Sync Device Groups feature and how I would like it to function.
+
 # Sync Device Groups
 
 [The initial data synchronization design](./sync_server.md) assumes the user wants to synchronize all data across all their devices.
