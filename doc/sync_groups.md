@@ -129,7 +129,7 @@ To simplify the password and salt situation for the user, I proposed the followi
 ## Sync server
 
 I will explain sync server changes first.
-In order to support groups, four improvements to the sync server is needed:
+In order to support groups, the following improvements to the sync server is needed:
 
 1. Rename the `user` table to the `groups` table.
    Previously, the user table contained the user's password hash and the user's id.
@@ -175,7 +175,7 @@ As expected, the desktop application side implementation is a bit more complex t
 2. A group is a special entity because its id is recorded in every operation row of the `operations` table.
 3. The "specialty" mentioned above causes one small additional step in the sync process.
    The first step of the sync process is local group uploading (registering).
-   The application uploads the group id and password to the server (without any operations. This is why it is called _registering_).
+   The application uploads the group id, group name hash, and password to the server (without any operations. This is why it is called _registering_).
    When the user creates a new group, the sync server does not know about it.
    If we start the sync process without registering new groups, the sync server will fail to add operations for this new group.
 4. Add a `checksum` column to each operation in the `operations` table.
@@ -236,13 +236,19 @@ They must be updated to the same desktop application version as the sync server.
 Dataans application can't update the local database just running a migration and some script.
 The changes are too breaking.
 So, the first client, that runs a new Dataans version, will rebuild the local operations history using local state as a target state.
-The previous local operations history will be preserved too but represented a bit differently.
+The previous local operations history will be preserved too but represented a bit differently: some operations will be split into many other operations.
+The overall outcode and edits history will be the same, but take more operations in the table.
+The end user is not affected.
+
 After that, this fresh operations history will be uploaded to the sync server, overwriting sync-server's old operations history.
 It is important not to upgrage other Dataans application instances.
 The first application instance upgrade must be successfully finished before the user can start updating other application instances.
 That's a user's responsibility.
 On all other clients, local history and data will be deleted and re-downloaded from the user.
+Files do not need to be re-downloaded.
 It is kinda inconvenient but the best I can do to make the transicion with less risk of data corruption.
+
+### Files
 
 One of the biggest problems is hanging files.
 At the moment, the application has a lot files with unknown relation to other database entities.
@@ -250,6 +256,11 @@ For example, images pasted from clipboard are just files and the application doe
 Unfortunately, there is no 100% corrent way of fixing it.
 It is caused by design flaw I made earlier.
 The only possbile way is to take each note, parse it, and extract note image files.
+The application will eventually find hanging files that are not used in any notes or space images.
+Such files will be removed completely.
+
+During the migration, all files will be re-encrypted with a new encryption key.
+
 It will take a while but it needs to be done.
 
 ## Sync
@@ -279,6 +290,8 @@ But I do not see any other way out, so it is.
 Space creation will be split into two operations:
 
 1. Space creation with the default avatar.
+   The default avatar is not a row in the files table.
+   Now it must be a hardcoded image path or image base64 data.
 2. Setting up a space avatar.
 
 It will be impossible to create a space and set its avatar in one operation.
@@ -303,6 +316,8 @@ Note file and image operations will work as follows:
 Note adding and removal file operations do not need `created_at` or `updated_at` timestamps.
 It is impossible to add the same file twise.
 Even if the user upload the same file twise, they will be two different files in the app database with two different ids.
+One file can be attached to at most one note.
+File removed from the note is never reattached again.
 There is only one catch: clocks on different devices may be super unsynced.
 It is possible for `RemoveNoteFile` operation to arrive before `AddNoteFile` operation.
 Time is a complex thing in a computer word.
@@ -332,20 +347,27 @@ Purging works as follows:
 3. Purging adds a new special operation to the operations table: `PurgeNote(id)`, or `PurgeSpace(id)`, or `PurgeFile(id)`.
 4. During the sync, the client sends all operation ids that were purged, but the sync server was not informed about them before (`purge_reported` column).
    The sync server sees this request and purges its operations too.
-5. When applying remote operations, check the `purged` table for the operation entity id (except for `Purge*` operations).
-   If it is present there, purge the operation.
+5. When applying remote operations, skip the operation if at least one of its entity its is in the `purged` table (except for `Purge*` operations).
+   If it is present there, purge the operation and do not apply the operation actions (it means _"skip it"_).
    Report this operation to the sync server (purge it on the server side).
 6. An operation which was added and purged before sync processes is always uploaded as a sub (as an empty) operation.
 7. **Important moment:** no operations must be purged on the server side till the corresponding purge operation is uploaded.
 
 Space purging automatically purges all notes and files within this space.
 Note purging automatically purges all files related to this note.
-Space avatar purging automatically sets space avatar to default image.
+Space avatar purging automatically sets space avatar to default image (which must not be a row in the `files` table).
 
 Purging a parent entity purges all children entities and all their operations.
 The list of purged operations is uploaded to the sync server and then all other devices receives purged operations and purge local ones too.
 Purging removes rows from the local database too.
 Unlike deletion, which simply sets `is_deleted` to `true`, purgin actually deletes rows.
+
+### Purging groups
+
+When the user purges the group, all group's operations are purged.
+But the sync server needs to remember what grous were purged so some client will not simply recreate it from its local history.
+When the group is purged, its row in the `groups` table is kept but name hash and key hash are both cleared.
+It will allow the sync server to recognize purged groups.
 
 ### Updated sync algorithm
 
@@ -365,6 +387,7 @@ Syncing purged data:
 4. If there are purged rows that are not reported to the sync server (`is_purged = 1` and `purge_reported = 0`), then they are reported to the sync server and their `purge_reported` is set to `1`.
 5. The client reports purged operations only after successful local operations upload.
    The client sets `purge_reported = 1` only when the sync server replied with successful status code.
+   **Note:** an operation purged *while a sync is running* must wait for the next sync.  
 
 Overall synchnization steps looks like this (some of them can be run concurrently):
 
