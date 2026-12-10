@@ -171,6 +171,7 @@ In that case, a group with the same name on another device is not synced at all.
 It means that the server know nothing about it.
 In that case, the application will simply ask the user to rename the group.
 It costs nothing because no one need to re-encrypt anything.
+It is **the only case** when the user can change the group's name.
 
 ### Access model
 
@@ -194,7 +195,16 @@ THe device will have a separate access token for each group it knows.
 
 Previously, operation hash was plain SHA256 over operation's content.
 It is not secure because the attacker can guess the content by computing random data and checking its hash.
-From this version, the application will use `HMAC_SHA256(operation, encryption_key)` to calculate the operation hash.
+From this version, the application will use HMAC_SHA256 to calculate the operation hash.
+
+```rust
+// Pseudocode.
+let checksum_key  = hkdf(master, "dataans-checksum");
+
+// Checksum:
+let hash = hmac::<Sha256>(operation, checksum_key);
+```
+
 Since the application rebuild operations and re-encrypts everything on the server side, it is not hard to recalculate operations hashes too.
 
 ## Sync server
