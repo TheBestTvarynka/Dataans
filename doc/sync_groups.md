@@ -132,6 +132,32 @@ To simplify the password and salt situation for the user, I proposed the followi
 1. For the sync server side, the password is hashed with a random salt, and this salt is stored alongside the `argon2` hash.
 2. For encryption key derivation, the salt is the group name hash.
 
+```rust
+// Pseudocode
+let password = sha256(group_password);
+let salt = sha256(group_name);
+let iteration_count = 1_200_000;
+
+let key = pbkdf2::<Sha256>(password, salt, iteration_count);
+```
+
+It means, that the encryption key for existing data will change.
+The migration implementation will re-encrypt all operations and files on the sync server.
+It may take a lot of time, but is needed to do.
+
+Symmetric encryption scheme remains the same (AES-GCM + HMAC-SHA256).
+
+### Access model
+
+Since I introduced device groups, the sync server needs to control synchronization so the device would not add invalid operations to the group it does not belong.
+I do not plan to create anything fancy here.
+At the moment, when the devices adds itself to the group, the sync server replies with a token which the device must include in every request `dataans_group_token` header during synchronization process.
+This token will signal the sync server that the device know group's password, so it is allowed to push operations to this group.
+
+The access token is a simple JWT token with `group_id` as a payload and HMAC-SHA256 checksum.
+
+THe device will have a separate access token for each group it knows.
+
 ## Sync server
 
 I will explain sync server changes first.
@@ -226,6 +252,13 @@ So, the device has two options:
 2. Purge group (e.g. remove all group's data from the server).
    Other devices will not be able to restore the group by syncing their old group operations.
    Purged group remains purged forever.
+
+The server does not have a list of concrete devices for each group.
+No one has such a list.
+The device is added to the group when the user types group's name and password, and the application loaded group's operations to the local database.
+Even more, it is impossible on which device the operation has been made.
+
+I was thinking about adding a device tracking lavels, but decided that I do not need it and can skip it.
 
 ## Migration
 
