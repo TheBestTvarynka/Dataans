@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> This design document is entirely human-written.
+> This design document is entirely human-written.https://github.com/TheBestTvarynka/Dataans/blob/feat/sync-groups-rfc/doc/sync_groups.md
 
 > [!NOTE]
 > This document is simply a design document.
@@ -58,7 +58,7 @@ I really considered this approach before discarding it.
 3. So far, simple authentication would have become more complex.
    Do not want to experiment with that.
 
-Ideally, I would like to keep everything on one sync server and not make infrastructure and auth complicated.
+Ideally, I would like to keep everything on one sync server and not complicate the infrastructure and auth.
 
 ## Finally, Sync Device Groups
 
@@ -82,7 +82,7 @@ Rules I followed when I worked on the design:
 
 What is a Sync Device Group (or just **group**)?
 It is a set of devices that share the same spaces.
-All devices in the same group receive updates (operation history) for all spaces that belong to that group. The image below demonstrates differences between old and new designs of synchronization:
+All devices in the same group receive updates (operation history) for all spaces in that group. The image below demonstrates differences between old and new designs of synchronization:
 
 ![](./imgs/sync-device-groups-overview.png)
 
@@ -108,9 +108,9 @@ Every logged-on device can access the group data by group name and password.
 ### Default Group
 
 Syncing device groups is a major feature.
-Also, I have been using Dataans for my notes for 1.5 years.
+I've also been using Dataans for my notes for 1.5 years.
 So, backward compatibility is preferred.
-Let me clarify this: backward compatibility cannot be achieved at 100% because of the complexity of this feature and some of my bad decisions in the past.
+Let me clarify: backward compatibility cannot be achieved at 100% because of the complexity of this feature and some of my past decisions.
 So, **breaking changes are allowed, but data loss is not allowed**.
 
 The Default Group is created automatically from existing spaces when you upgrade the application to a version that has Sync Device Groups implemented.
@@ -129,71 +129,71 @@ Basically, it was like storing two passwords instead of one.
 
 To simplify the password and salt situation for the user, I proposed the following changes:
 
-0. The sync server must not see group's password and name.
+0. The sync server must not see the group's password and name.
    So, the application derives two different keys from the master key.
-   Master key is the base key derived from user's password and group name:
-   So, they both are hashed before uploading to the server (during logon and registration):
+   The master key is the base key derived from the user's password and group name:
+   So, they are both hashed before uploading to the server (during logon and registration):
    ```rust
    // Pseudocode.
    let password = sha256(group_password);
    let salt = sha256(group_name);
    let master_key = pbkdf2::<Sha256>(password, salt, 1_200_000);
    ```
-1. The `authentication_key` is Argon2 hashed with a random salt and this salt is stored alongside the `argon2` hash on the sync server.
+1. The `authentication_key` is Argon2-hashed with a random salt, and this salt is stored alongside the `argon2` hash on the sync server.
    ```rust
    // Pseudocode.
    // Sent to the server, stored as `argon2(authentication_key)`:
    let authentication_key = hkdf(master, "dataans-auth");
    ```
-2. The `encryption_key` is derived from the master's key.
+2. The `encryption_key` is derived from the master key.
    ```rust
    // Pseudocode.
    // Never leaves the device; used for user data encryption:
    let encryption_key  = hkdf(master, "dataans-encryption");
    ```
 
-Thus, even if the sync server got hacked during device's logon/register and the attacker got authentication key, the encrypted user's data will be safe because they are encrypted with different key.
+Thus, even if the sync server is hacked during device logon/registration and an attacker obtains the authentication key, the user's data will remain safe because it is encrypted with a different key.
 
-But it also means, that the encryption key for existing data will change.
+But it also means that the encryption key for existing data will change.
 The migration implementation will re-encrypt all operations and files on the sync server.
 It may take a lot of time, but is needed to do.
 
-Symmetric encryption scheme remains the same (AES-GCM + HMAC-SHA256).
+The symmetric encryption scheme remains the same (AES-GCM + HMAC-SHA256).
 
 ### Group name duplicates
 
-It is possible for the user to create two groups with the same name.
+A user can create two groups with the same name.
 For example, one group on the first device, and the group with the same name on another device.
-There is no way to prevent this because Dataans follows local-first approach and the sync server connectivity is not required for group creation.
+There is no way to prevent this because Dataans follows a local-first approach and the sync server connectivity is not required for group creation.
 
 The collision can happen only in one case: when the other device registered a group with the same name and synced it with the server.
 In that case, a group with the same name on another device is not synced at all.
-It means that the server know nothing about it.
+It means that the server knows nothing about it.
 In that case, the application will simply ask the user to rename the group.
-It costs nothing because no one need to re-encrypt anything.
+It costs nothing because no one needs to re-encrypt anything.
 It is **the only case** when the user can change the group's name.
 
 ### Access model
 
 Since I introduced device groups, the sync server needs to control synchronization so the device would not add invalid operations to the group it does not belong.
-I do not plan to create anything fancy here.
-At the moment, when the devices adds itself to the group, the sync server replies with a token which the device must include in every request `dataans_group_token` header during synchronization process.
-This token will signal the sync server that the device know group's password, so it is allowed to push operations to this group.
+I don't plan to add anything fancy here.
+At the moment, when the device adds itself to the group, the sync server replies with a token that the device must include in every request in the `dataans_group_token` header during synchronization.
+This token signals to the sync server that the device knows the group's password, so it can push operations to this group.
 
-The access token is a simple JWT token with `group_id` as a payload and HMAC-SHA256 checksum.
-This token allows everything: operations uploading, files uploading, purging, etc.
+The access token is a simple JWT token with `group_id` in the payload and an HMAC-SHA256 checksum.
+This token allows everything: operations uploading, file uploading, purging, etc.
 Everything within the group.
 Access levels are out of scope and are not needed at this point.
 
-The JWT token has expiration date (validity period).
-Since the application stores the master key in the local database, when the JWT expires the application automatically requests a new JWT token from the server.
-The user do not need to re-type the password.
+The JWT token has an expiration date (validity period).
+Since the application stores the master key in the local database, when the JWT expires, the application automatically requests a new JWT token from the server.
+The user does not need to re-type the password.
 
-THe device will have a separate access token for each group it knows.
+The device will have a separate access token for each group it knows.
 
 ### Operation hash
 
-Previously, operation hash was plain SHA256 over operation's content.
+Previously, the operation hash was plain SHA256 over the operation's content.
 It is not secure because the attacker can guess the content by computing random data and checking its hash.
 From this version, the application will use HMAC_SHA256 to calculate the operation hash.
 
@@ -205,7 +205,7 @@ let checksum_key  = hkdf(master, "dataans-checksum");
 let hash = hmac::<Sha256>(operation, checksum_key);
 ```
 
-Since the application rebuild operations and re-encrypts everything on the server side, it is not hard to recalculate operations hashes too.
+Since the application rebuilds operations and re-encrypts everything on the server side, it is not hard to recalculate operation hashes too.
 
 ## Sync server
 
@@ -217,24 +217,24 @@ In order to support groups, the following improvements to the sync server is nee
    Basically, it meant the only existing group password.
    We will change that.
    The `user` table is called `groups` and will have `id` (primary key), `name_hash` (hash of the group name), and `key_hash` columns.
-   It is needed when the user tries to add a device to the existing group: group name hash and password hash are compared with values stored inside sync server database.
+   It is needed when the user tries to add a device to the existing group: the group name hash and password hash are compared with values stored inside the sync server database.
 2. Implement operations _purging_ (wiping out) API: be able to keep the operations hash but clear its body.
    It is needed to properly support permanent deletion (we call it _purging_).
-   This purgin API also includes routes for removing user files permanently.
+   This purging API also includes routes for removing user files permanently.
 3. Simple access token authorization.
    The sync server must validate that the device has made a valid request.
    For example, the device that does not belong to the group must not be able to change the group's data.
    To resolve this, the client must also attach an access token.
-4. Add `group_id` column to the `operations` table.
-   Since we support multiple groups, the server needs to know which operation to which group belongs.
-5. Refactor file management API.
+4. Add a `group_id` column to the `operations` table.
+   Since we support multiple groups, the server needs to know which operation belongs to which group.
+5. Refactor the file management API.
    Files should no longer be in one common place.
-   The device from one group should not be able to remove file from another group if it does not poses second group's token.
+   The device from one group should not be able to remove a file from another group if it does not possess the second group's token.
    Thus, all files must belong to a group.
-   And the server must track it and deny bad requests.
+   The server must track this and deny invalid requests.
 6. Implement group creation and removal API.
-   **Note:** it is impossible to edit group's name.
-   Only creation and deletion of groups is supported.
+   **Note:** It is impossible to edit a group's name.
+   Only creation and deletion of groups are supported.
 7. Implement a new HTTP header.
    Something like `dataans_version`.
    The server must ensure that the client runs a compatible Dataans desktop application version.
@@ -252,7 +252,7 @@ As expected, the desktop application side implementation is a bit more complex t
    It is like a username and password.
    The group name **cannot be changed** after the group is created.
    Now each space has it own group it belongs.
-   It will be ensured by adding a `group_id` columns to `spaces` table.
+   This will be ensured by adding a `group_id` column to the `spaces` table.
 2. A group is a special entity because its id is recorded in every operation row of the `operations` table.
 3. The "specialty" mentioned above causes one small additional step in the sync process.
    The first step of the sync process is local group uploading (registering).
@@ -262,10 +262,10 @@ As expected, the desktop application side implementation is a bit more complex t
 4. Add a `checksum` column to each operation in the `operations` table.
    Previously, the application calculated each operation hash on each sync.
    From now on, the operation hash is stored alongside the operation body.
-5. Add `entities` table which will tell which entities are involved in the operation.
+5. Add an `entities` table which will tell which entities are involved in the operation.
    Each operation is linked to one or two or more entities.
-   Note editing is linked to note id and space id.
-   Adding file to the note is linked to note id, file id, and space id.
+   Note editing is linked to a note id and a space id.
+   Adding a file to the note is linked to a note id, a file id, and a space id.
    Currently, there is no way to query all operations related to some entity.
    For example, we cannot query all `b8e6e7a0-54a3-4883-83d1-587a1a213d34` note operations without parsing the operation body.
    A new `entities` table will allow the application to query all entity operations.
@@ -274,9 +274,9 @@ As expected, the desktop application side implementation is a bit more complex t
 7. New column for the `operations` table: `is_purged`.
    It signals that this operation was purged.
 8. Add a `purged` table which will track purged entities (purged note, space, or file ids. all in one table).
-9. Improve file handling by adding a `space_id` column to `files` table.
-   It will make impossible to have unknown files in the database.
-   Respectful file creation and quering actions will be also refactored.
+9. Improve file handling by adding a `space_id` column to the `files` table.
+   It will make it impossible to have unknown files in the database.
+   Corresponding file creation and querying actions will also be refactored.
 10. Implement a new HTTP header.
    Something like `dataans_version`.
    The client sends it for every HTTP request to the sync server, so the server can check that this Dataans desktop application is compatible with the server.
@@ -286,28 +286,28 @@ As expected, the desktop application side implementation is a bit more complex t
 **Group creation.**
 The user on any device can create a new group.
 The group is added locally and will be uploaded to the sync server on the next sync.
-The group has a password and the user is responsible for keeping it safe.
-There is no possiblity to change group's name or password.
+The group has a password, and the user is responsible for keeping it safe.
+There is no possibility to change the group's name or password.
 Both of them are permanent.
 
-Devices are not tracket by the sync server.
-When the device leaves the group, the application only deletes group's data locally.
-The sync server continues to keep group's data.
+The sync server does not track devices.
+When the device leaves the group, the application only deletes the group's data locally.
+The sync server keeps the group's data.
 To purge the group, the user must explicitly click the purge group button.
 
 So, the device has two options:
 
-1. Leave the group (e.g. remove it locally).
-2. Purge group (e.g. remove all group's data from the server).
+1. Leave the group (e.g., remove it locally).
+2. Purge the group (e.g., remove all the group's data from the server).
    Other devices will not be able to restore the group by syncing their old group operations.
-   Purged group remains purged forever.
+   The purged group remains purged forever.
 
 The server does not have a list of concrete devices for each group.
 No one has such a list.
-The device is added to the group when the user types group's name and password, and the application loaded group's operations to the local database.
-Even more, it is impossible on which device the operation has been made.
+The device is added to the group when the user types the group's name and password, and the application loads the group's operations into the local database.
+Moreover, it is impossible to tell on which device the operation was performed.
 
-I was thinking about adding a device tracking lavels, but decided that I do not need it and can skip it.
+I was thinking about adding device tracking labels, but decided that I do not need them and can skip them.
 
 ## Migration
 
@@ -317,33 +317,33 @@ I was thinking about adding a device tracking lavels, but decided that I do not 
 This feature is a breaking change in many places (way too many places than I initially expected).
 It is impossible to make it fully backward compatible with the previous Dataans version.
 When you run a new version of the Dataans application, it will rewrite the internal database structure.
-It will also assume that the sync server is also updated.
-When you update the sync server, all clients on the previous Dataans version will not be able to sync.
+It will also assume that the sync server is updated.
+When you update the sync server, clients on the previous Dataans version will no longer be able to sync.
 They must be updated to the same desktop application version as the sync server.
 
-Dataans application can't update the local database just running a migration and some script.
+Dataans application can't update the local database just by running a migration and some scripts.
 The changes are too breaking.
-So, the first client, that runs a new Dataans version, will rebuild the local operations history using local state as a target state.
-The previous local operations history will be preserved too but represented a bit differently: some operations will be split into many other operations.
-The overall outcode and edits history will be the same, but take more operations in the table.
+So, the first client that runs a new Dataans version will rebuild the local operations history using local state as a target state.
+The previous local operations history will also be preserved, but represented a bit differently: some operations will be split into many other operations.
+The overall outcode and edits history will be the same, but will take more operations in the table.
 The end user is not affected.
 
-After that, this fresh operations history will be uploaded to the sync server, overwriting sync-server's old operations history.
-It is important not to upgrage other Dataans application instances.
+After that, this fresh operations history will be uploaded to the sync server, overwriting the sync server's old operations history.
+It is important not to upgrade other Dataans application instances.
 The first application instance upgrade must be successfully finished before the user can start updating other application instances.
 That's a user's responsibility.
-On all other clients, local history and data will be deleted and re-downloaded from the user.
+On all other clients, local history and data will be deleted and re-downloaded.
 Files do not need to be re-downloaded.
-It is kinda inconvenient but the best I can do to make the transicion with less risk of data corruption.
+It is kinda inconvenient, but it's the best I can do to make the transition with less risk of data corruption.
 
 ### Files
 
 One of the biggest problems is hanging files.
-At the moment, the application has a lot files with unknown relation to other database entities.
+At the moment, the application has a lot of files with an unknown relation to other database entities.
 For example, images pasted from clipboard are just files and the application does not know to which note or space they belong.
-Unfortunately, there is no 100% corrent way of fixing it.
-It is caused by design flaw I made earlier.
-The only possbile way is to take each note, parse it, and extract note image files.
+Unfortunately, there is no 100% correct way of fixing it.
+It is caused by a design flaw I made earlier.
+The only possible way is to take each note, parse it, and extract note image files.
 The application will eventually find hanging files that are not used in any notes or space images.
 Such files will be removed completely.
 
@@ -360,10 +360,10 @@ So, let's keep it.
 
 The current operations history implementation has a big flaw.
 Some operations touch too many entities.
-For example, the space creation operation (`CreateSpace` operation) touches the space entity + the file entity (avatar image id) and actually performs two actions: creating a space and linking space avatar with an image.
+For example, the space creation operation (`CreateSpace` operation) touches the space entity + the file entity (avatar image id) and actually performs two actions: creating a space and linking the space avatar with an image.
 It is a problem.
 Imagine a situation when we want to remove the avatar file completely from the app.
-It would be impossible, because when we remove the file completely, then the space avatar id value would be incorrect (SQLite would not even allow us to delete the file row because it is referenced by space row).
+It would be impossible, because when we remove the file completely, then the space avatar id value would be incorrect (SQLite would not even allow us to delete the file row because it is referenced by the space row).
 We can edit the space to some other avatar id, but the old value will remain in operations history.
 And history replication will fail on a new device, because we removed the file completely (see [Purging](#purging)).
 Another example: the `SetNoteFiles` action.
@@ -401,26 +401,26 @@ Note file and image operations will work as follows:
 3. Removing a file from a note as a separate operation (only one file per operation).
 4. Pasting an image from the clipboard for embedding in it; the note attaches this image as a file note (separate action).
 
-Note adding and removal file operations do not need `created_at` or `updated_at` timestamps.
-It is impossible to add the same file twise.
-Even if the user upload the same file twise, they will be two different files in the app database with two different ids.
+Note-adding and file-removal operations do not need `created_at` or `updated_at` timestamps.
+It is impossible to add the same file twice.
+Even if the user uploads the same file twice, they will be two different files in the app database with two different ids.
 One file can be attached to at most one note.
-File removed from the note is never reattached again.
+A file removed from a note is never reattached.
 There is only one catch: clocks on different devices may be super unsynced.
-It is possible for `RemoveNoteFile` operation to arrive before `AddNoteFile` operation.
-Time is a complex thing in a computer word.
+It is possible for a `RemoveNoteFile` operation to arrive before an `AddNoteFile` operation.
+Time is complex in the computer world.
 This case is resolved by simply ignoring `AddNoteFile` if `RemoveNoteFile` already exists for a specified file.
 Applying `RemoveNoteFile` before `AddNoteFile` is no-error and silenced.
 
-Creating (uploading) a file automatically assign space id for the file.
-The file cannot belong to two spaces at the same file.
-It will help the application to aboid handing files.
-Files of draft note that was discarded continue to live inside the space and will be deleted/purged with the space.
+Creating (uploading) a file automatically assigns a space id for the file.
+The file cannot belong to two spaces at the same time.
+This helps the application avoid hanging files.
+Files from a discarded draft note continue to live in the space and will be deleted/purged with the space.
 
 ### Purging
 
-Purging is eracing data permanently without a chance to restore it.
-Regular deletion in Dataans app keeps entity data and simply sets `is_deleted = true`, so it is not shown on the UI.
+Purging permanently erases data without a chance to restore it.
+Regular deletion in the Dataans app keeps entity data and simply sets `is_deleted = true`, so it doesn't show in the UI.
 Purging is needed when unneeded information is being accidentally added to the wrong space/note.
 For example, you pasted a work-related API key into the personal space.
 Logically, you do not want it to appear in operations history on the personal laptop.
@@ -438,24 +438,24 @@ Purging works as follows:
 5. When applying remote operations, skip the operation if at least one of its entity its is in the `purged` table (except for `Purge*` operations).
    If it is present there, purge the operation and do not apply the operation actions (it means _"skip it"_).
    Report this operation to the sync server (purge it on the server side).
-6. An operation which was added and purged before sync processes is always uploaded as a sub (as an empty) operation.
+6. An operation which was added and purged before sync processing is always uploaded as a sub (as an empty) operation.
 7. **Important moment:** no operations must be purged on the server side till the corresponding purge operation is uploaded.
 
 Space purging automatically purges all notes and files within this space.
 Note purging automatically purges all files related to this note.
-Space avatar purging automatically sets space avatar to default image (which must not be a row in the `files` table).
+Space avatar purging automatically sets the space avatar to the default image (which must not be a row in the `files` table).
 
-Purging a parent entity purges all children entities and all their operations.
-The list of purged operations is uploaded to the sync server and then all other devices receives purged operations and purge local ones too.
+Purging a parent entity purges all child entities and all their operations.
+The list of purged operations is uploaded to the sync server, and then all other devices receive purged operations and purge local ones too.
 Purging removes rows from the local database too.
-Unlike deletion, which simply sets `is_deleted` to `true`, purgin actually deletes rows.
+Unlike deletion, which simply sets `is_deleted` to `true`, purging actually deletes rows.
 
 ### Purging groups
 
-When the user purges the group, all group's operations are purged.
-But the sync server needs to remember what grous were purged so some client will not simply recreate it from its local history.
-When the group is purged, its row in the `groups` table is kept but name hash and key hash are both cleared.
-It will allow the sync server to recognize purged groups.
+When the user purges the group, all operations for that group are purged.
+But the sync server needs to remember which groups were purged so clients don't simply recreate them from their local history.
+When the group is purged, its row in the `groups` table is kept, but the name hash and key hash are both cleared.
+This allows the sync server to recognize purged groups.
 
 ### Updated sync algorithm
 
@@ -474,10 +474,10 @@ Syncing purged data:
    So, when the client tries to apply any operation, the `purged` table contains a fresh list of purged entities.
 4. If there are purged rows that are not reported to the sync server (`is_purged = 1` and `purge_reported = 0`), then they are reported to the sync server and their `purge_reported` is set to `1`.
 5. The client reports purged operations only after successful local operations upload.
-   The client sets `purge_reported = 1` only when the sync server replied with successful status code.
+   The client sets `purge_reported = 1` only when the sync server replies with a successful status code.
    **Note:** an operation purged *while a sync is running* must wait for the next sync.  
 
-Overall synchnization steps looks like this (some of them can be run concurrently):
+Overall synchronization steps look like this (some of them can be run concurrently):
 
 - register groups
 - compare blocks
@@ -488,5 +488,5 @@ Overall synchnization steps looks like this (some of them can be run concurrentl
 - report purges
 - sync files
 
-Groups synchronization runs in parallel.
+Group synchronization runs in parallel.
 Failing to synchronize one group should not affect other groups.
