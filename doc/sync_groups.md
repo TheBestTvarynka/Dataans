@@ -129,23 +129,48 @@ Basically, it was like storing two passwords instead of one.
 
 To simplify the password and salt situation for the user, I proposed the following changes:
 
-1. For the sync server side, the password is hashed with a random salt, and this salt is stored alongside the `argon2` hash.
-2. For encryption key derivation, the salt is the group name hash.
+0. The sync server must not see group's password and name.
+   So, the application derives two different keys from the master key.
+   Master key is the base key derived from user's password and group name:
+   So, they both are hashed before uploading to the server (during logon and registration):
+   ```rust
+   // Pseudocode.
+   let password = sha256(group_password);
+   let salt = sha256(group_name);
+   let master_key = pbkdf2::<Sha256>(password, salt, 1_200_000);
+   ```
+1. The `authentication_key` is Argon2 hashed with a random salt and this salt is stored alongside the `argon2` hash on the sync server.
+   ```rust
+   // Pseudocode.
+   // Sent to the server, stored as `argon2(authentication_key)`:
+   let authentication_key = hkdf(master, "dataans-auth");
+   ```
+2. The `encryption_key` is derived from the master's key.
+   ```rust
+   // Pseudocode.
+   // Never leaves the device; used for user data encryption:
+   let encryption_key  = hkdf(master, "dataans-encryption");
+   ```
 
-```rust
-// Pseudocode
-let password = sha256(group_password);
-let salt = sha256(group_name);
-let iteration_count = 1_200_000;
+Thus, even if the sync server got hacked during device's logon/register and the attacker got authentication key, the encrypted user's data will be safe because they are encrypted with different key.
 
-let key = pbkdf2::<Sha256>(password, salt, iteration_count);
-```
-
-It means, that the encryption key for existing data will change.
+But it also means, that the encryption key for existing data will change.
 The migration implementation will re-encrypt all operations and files on the sync server.
 It may take a lot of time, but is needed to do.
 
 Symmetric encryption scheme remains the same (AES-GCM + HMAC-SHA256).
+
+### Group name duplicates
+
+It is possible for the user to create two groups with the same name.
+For example, one group on the first device, and the group with the same name on another device.
+There is no way to prevent this because Dataans follows local-first approach and the sync server connectivity is not required for group creation.
+
+The collision can happen only in one case: when the other device registered a group with the same name and synced it with the server.
+In that case, a group with the same name on another device is not synced at all.
+It means that the server know nothing about it.
+In that case, the application will simply ask the user to rename the group.
+It costs nothing because no one need to re-encrypt anything.
 
 ### Access model
 
@@ -155,8 +180,22 @@ At the moment, when the devices adds itself to the group, the sync server replie
 This token will signal the sync server that the device know group's password, so it is allowed to push operations to this group.
 
 The access token is a simple JWT token with `group_id` as a payload and HMAC-SHA256 checksum.
+This token allows everything: operations uploading, files uploading, purging, etc.
+Everything within the group.
+Access levels are out of scope and are not needed at this point.
+
+The JWT token has expiration date (validity period).
+Since the application stores the master key in the local database, when the JWT expires the application automatically requests a new JWT token from the server.
+The user do not need to re-type the password.
 
 THe device will have a separate access token for each group it knows.
+
+### Operation hash
+
+Previously, operation hash was plain SHA256 over operation's content.
+It is not secure because the attacker can guess the content by computing random data and checking its hash.
+From this version, the application will use `HMAC_SHA256(operation, encryption_key)` to calculate the operation hash.
+Since the application rebuild operations and re-encrypts everything on the server side, it is not hard to recalculate operations hashes too.
 
 ## Sync server
 
