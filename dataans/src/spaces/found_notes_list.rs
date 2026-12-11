@@ -4,7 +4,8 @@ use common::space::OwnedSpace;
 use leptos::callback::Callback;
 use leptos::ev::keydown;
 use leptos::prelude::*;
-use leptos_use::{use_document, use_event_listener};
+use leptos_use_document::use_document;
+use leptos_use_event_listener::use_event_listener;
 
 use crate::backend::notes::{search_notes, search_notes_in_space};
 use crate::dom::MatchKeyBinding;

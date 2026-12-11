@@ -5,7 +5,7 @@ use leptos::ev::keydown;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_use::use_event_listener;
+use leptos_use_event_listener::use_event_listener;
 use uuid::Uuid;
 
 use crate::backend::convert_file_src;

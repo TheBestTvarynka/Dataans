@@ -6,7 +6,7 @@
 
 use sha2::Digest;
 pub use sha2::Sha256;
-use sha2::digest::generic_array::GenericArray;
+use sha2::digest::Output;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -27,7 +27,7 @@ pub trait Hash {
     fn hash<H: Hasher>(&self, hasher: &mut H);
 
     /// Returns the calculated hash over the `self`.
-    fn digest<H: Hasher>(&self) -> GenericArray<u8, H::OutputSize> {
+    fn digest<H: Hasher>(&self) -> Output<H> {
         let mut hasher = H::new();
 
         self.hash(&mut hasher);
