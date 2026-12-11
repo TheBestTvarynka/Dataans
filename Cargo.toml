@@ -10,21 +10,30 @@ repository = "https://github.com/TheBestTvarynka/Dataans"
 authors = ["Pavlo Myroniuk <the.best.tvarynka@gmail.com>"]
 
 [workspace.dependencies]
-web-api-types = { path = "crates/web-api-types" }
-sha2 = "0.10"
-aes-gcm = { version = "0.11.0-rc.1" }
-hmac = "0.12"
-
-sqlx = "0.8"
-thiserror = "2.0"
-time = { version = "0.3" , default-features = false }
-uuid = { version = "1.23", default-features = false }
+# Logging
 tracing = "0.1"
-serde = "1"
-rocket = "0.5"
-futures = "0.3"
-url = "2.5"
-derive_more = "2.1"
-reqwest = { version = "0.13", features = ["rustls"], default-features = false }
 
-tokio = "1.50"
+# Db
+sqlx = "0.9"
+
+# Web
+rocket = "0.5"
+reqwest = { version = "0.13", features = ["rustls"], default-features = false }
+url = "2.5"
+
+# Crypto
+sha2 = "0.11"
+aes-gcm = "0.11"
+hmac = "0.13"
+
+# Utils
+web-api-types = { path = "crates/web-api-types" }
+thiserror = "2.0"
+time = { version = "0.3", default-features = false }
+uuid = { version = "1.29", default-features = false }
+serde = "1.0"
+derive_more = "2.1"
+
+# Runtime
+futures = "0.3"
+tokio = "1.54"

@@ -5,7 +5,8 @@ use leptos::ev::keydown;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_use::{use_document, use_event_listener};
+use leptos_use_document::use_document;
+use leptos_use_event_listener::use_event_listener;
 
 use crate::backend::convert_file_src;
 use crate::backend::file::pick_avatar;

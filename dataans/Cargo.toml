@@ -9,30 +9,26 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-serde = { workspace = true, features = ["derive"] }
-time = { workspace = true, features = ["macros", "wasm-bindgen"] }
-uuid = { workspace = true, features = ["v4", "js"] }
-url = { workspace = true, features = ["serde"]}
-futures = { workspace = true, features = ["std", "alloc"] }
-
-leptos = { version = "0.8", features = ["csr"] }
-leptos-use = "0.16"
-leptos_router = "0.8"
-leptoaster = { version = "0.2", features = ["csr"] }
-
-# Logging.
+# Logging
 tracing = "0.1"
 tracing-web = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "ansi", "env-filter"] }
+console_error_panic_hook = "0.1"
 
+# Storage
 gloo-storage = "0.4"
+
+# Web
+leptos = { version = "0.8", features = ["csr"] }
+leptos-use-document = "0.20"
+leptos-use-event-listener = "0.20"
+leptos_router = "0.8"
+leptoaster = { version = "0.2", features = ["csr"] }
+url = { workspace = true, features = ["serde"]}
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 serde-wasm-bindgen = "0.6"
-console_error_panic_hook = "0.1"
-common = { path = "./common" }
-markdown = { version = "1.0", features = ["log"] }
 web-sys = { version = "0.3", features = [
     "Clipboard",
     "Navigator",
@@ -50,4 +46,14 @@ web-sys = { version = "0.3", features = [
     "HtmlElement",
     "HtmlSelectElement",
 ] }
-regex = "1.12"
+
+# Utils
+common = { path = "./common" }
+serde = { workspace = true, features = ["derive"] }
+time = { workspace = true, features = ["macros", "wasm-bindgen"] }
+uuid = { workspace = true, features = ["v4", "js"] }
+markdown = { version = "1.0", features = ["log"] }
+regex = "1.13"
+
+# Runtime
+futures = { workspace = true, features = ["std", "alloc"] }

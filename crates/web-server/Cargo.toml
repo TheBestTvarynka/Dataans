@@ -17,27 +17,33 @@ fs = []
 dev = []
 
 [dependencies]
-web-api-types = { workspace = true, features = ["server"] }
-serde = { workspace = true, features = ["derive"] }
-sqlx = { workspace = true, features = ["runtime-tokio", "time", "uuid", "postgres", "migrate", "tls-rustls"] }
-thiserror.workspace = true
-uuid = { workspace = true, features = ["serde", "v4"] }
+# Logging
 tracing.workspace = true
-time = { workspace = true }
-rocket = { workspace = true, features = ["json"] }
-futures.workspace = true
-sha2.workspace = true
-reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
-
-# logging
 tracing-subscriber = { version = "0.3", features = ["std", "fmt", "ansi", "env-filter"] }
 
-# Tigris storage
-aws-sdk-s3 = { version = "1.128", optional = true }
-aws-config = { version = "1.8", optional = true }
+# Storage
+sqlx = { workspace = true, features = ["runtime-tokio", "time", "uuid", "postgres", "migrate", "tls-rustls"] }
+aws-sdk-s3 = { version = "1.165", optional = true }
+aws-config = { version = "1.14", optional = true }
 
-# Auth
-jsonwebtoken = "10.3.0"
+# Web
+rocket = { workspace = true, features = ["json"] }
+reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
+
+# Crypto
+sha2.workspace = true
+jsonwebtoken = "12.0"
+
+# Utils
+web-api-types = { workspace = true, features = ["server"] }
+serde = { workspace = true, features = ["derive"] }
+thiserror.workspace = true
+uuid = { workspace = true, features = ["serde", "v4"] }
+time = { workspace = true }
+
+# Runtime
+futures.workspace = true
 
 [dev-dependencies]
+# Runtime
 tokio = { workspace = true, features = ["full"] }

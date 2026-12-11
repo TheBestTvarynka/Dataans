@@ -26,11 +26,11 @@
 //! let key = pbkdf2(sha256(password), sha256(salt), 1_200_000);
 //! ```
 
-use aes_gcm::aead::Aead;
+use aes_gcm::aead::{Aead, Generate};
 use aes_gcm::{AeadCore, Aes256Gcm, Key, KeyInit, KeySizeUser, Nonce};
 use argon2::Argon2;
-use argon2::password_hash::rand_core::OsRng;
-use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use pbkdf2::pbkdf2_hmac;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -70,7 +70,7 @@ type CryptoResult<T> = Result<T, CryptoError>;
 /// Encrypts the data using the provided encryption key.
 pub fn encrypt_data(data: &[u8], key: &EncryptionKey) -> CryptoResult<Vec<u8>> {
     // Encryption
-    let nonce = Aes256Gcm::generate_nonce().map_err(|err| CryptoError::Os(err.to_string()))?;
+    let nonce = Nonce::try_generate().map_err(|err| CryptoError::Os(err.to_string()))?;
     let cipher = Aes256Gcm::new(key);
 
     let cipher_text = cipher.encrypt(&nonce, data)?;
@@ -80,9 +80,9 @@ pub fn encrypt_data(data: &[u8], key: &EncryptionKey) -> CryptoResult<Vec<u8>> {
 
     // Checksum
     let checksum = {
-        use hmac::{Hmac, Mac};
+        use hmac::{Hmac, KeyInit, Mac};
 
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).map_err(|err| {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).map_err(|err| {
             error!(?err, "Failed to initialize HMAC-SHA256");
             CryptoError::InvalidKeyLength
         })?;
@@ -118,9 +118,9 @@ pub fn decrypt_data(data: &[u8], key: &EncryptionKey) -> CryptoResult<Vec<u8>> {
 
     // Checksum verification
     let expected_checksum = {
-        use hmac::{Hmac, Mac};
+        use hmac::{Hmac, KeyInit, Mac};
 
-        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(key).map_err(|err| {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).map_err(|err| {
             error!(?err, "Failed to initialize HMAC-SHA256");
             CryptoError::InvalidKeyLength
         })?;
@@ -169,16 +169,15 @@ pub fn derive_encryption_key(password: &[u8], salt: &[u8]) -> CryptoResult<Encry
 
 /// Computes argon2 hash of the encryption key.
 pub fn hash_encryption_key(key: &EncryptionKey) -> Result<String, CryptoError> {
-    let salt = SaltString::generate(&mut OsRng);
-    let argon2 = Argon2::default();
-    let hash = argon2.hash_password(key.as_ref(), &salt)?.to_string();
+    let hash: PasswordHash = Argon2::default().hash_password(key.as_ref())?;
+    let hash = hash.to_string();
 
     Ok(hash)
 }
 
 /// Verifies that the provided encryption key matches the hash.
 pub fn verify_encryption_key_hash(key: &EncryptionKey, hash: &str) -> Result<(), CryptoError> {
-    let parsed_hash = PasswordHash::new(hash)?;
+    let parsed_hash = PasswordHash::new(hash).map_err(argon2::password_hash::Error::from)?;
 
     Argon2::default().verify_password(key.as_ref(), &parsed_hash)?;
 

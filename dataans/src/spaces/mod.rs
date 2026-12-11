@@ -11,7 +11,8 @@ use common::space::OwnedSpace;
 use leptos::ev::keydown;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_use::{use_document, use_event_listener};
+use leptos_use_document::use_document;
+use leptos_use_event_listener::use_event_listener;
 
 use self::found_notes_list::FoundNotesList;
 use self::space::Space;
