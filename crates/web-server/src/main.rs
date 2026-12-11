@@ -74,8 +74,17 @@ pub type WebServerState = State<PostgresDb, crate::services::Tigris>;
 
 impl WebServerState {
     pub async fn new() -> WebServerState {
-        let cf_team_name = env::var(CF_TEAM_NAME).expect("Cloudflare team name env var should be set");
-        let cf_aud = env::var(CF_AUD).expect("Cloudflare AUD env var should be set");
+        #[cfg(not(feature = "dev"))]
+        let (cf_team_name, cf_aud) = (
+            env::var(CF_TEAM_NAME).expect("Cloudflare team name env var should be set"),
+            env::var(CF_AUD).expect("Cloudflare AUD env var should be set"),
+        );
+        // The `dev` build does not verify authentication tokens, so Cloudflare settings are not needed.
+        #[cfg(feature = "dev")]
+        let (cf_team_name, cf_aud) = (
+            env::var(CF_TEAM_NAME).unwrap_or_default(),
+            env::var(CF_AUD).unwrap_or_default(),
+        );
 
         let pool = PgPoolOptions::new()
             .max_connections(16)
@@ -101,6 +110,9 @@ impl WebServerState {
 #[rocket::main]
 async fn main() -> std::result::Result<(), Box<rocket::Error>> {
     logging::init_tracing();
+
+    #[cfg(feature = "dev")]
+    warn!("The dev feature is enabled: authentication is disabled and a dummy authorization page is served");
 
     let state = WebServerState::new().await;
 

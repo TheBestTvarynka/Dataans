@@ -9,14 +9,18 @@ mod config;
 mod dataans;
 mod window;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
-use tauri::{AppHandle, Manager, Result, RunEvent};
+use tauri::{AppHandle, Manager, Result, RunEvent, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const LOGGING_ENV_VAR_NAME: &str = "DATAANS_LOG";
+/// Overrides the app data directory.
+///
+/// It allows running test app instances without touching the main app data (configs, logs, database, files, profile).
+const APP_DATA_DIR_ENV_VAR_NAME: &str = "DATAANS_APP_DATA_DIR";
 const DEFAULT_LOG_LEVEL: &str = "dataans=trace";
 
 const MAIN_WINDOW_NAME: &str = "main";
@@ -61,6 +65,16 @@ fn toggle_app_visibility(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// Returns the app data directory.
+///
+/// The [APP_DATA_DIR_ENV_VAR_NAME] env var takes precedence over the platform-specific app data directory.
+pub fn app_data_dir<R: Runtime>(app_handle: &AppHandle<R>) -> Result<PathBuf> {
+    match std::env::var_os(APP_DATA_DIR_ENV_VAR_NAME) {
+        Some(app_data_dir) if !app_data_dir.is_empty() => Ok(PathBuf::from(app_data_dir)),
+        _ => app_handle.path().app_data_dir(),
+    }
+}
+
 fn init_tracing(app_data: &Path) {
     use std::{fs, io};
 
@@ -80,7 +94,7 @@ fn init_tracing(app_data: &Path) {
 
     // `dataans.log` layer
     if !app_data.exists() {
-        match fs::create_dir(app_data) {
+        match fs::create_dir_all(app_data) {
             Ok(()) => println!("Successfully created app data directory: {app_data:?}"),
             Err(err) => eprintln!("Filed to create app data directory: {err:?}. Path: {app_data:?}"),
         }
@@ -113,6 +127,25 @@ fn init_tracing(app_data: &Path) {
     }
 }
 
+/// Allows the CF-Auth window to sign in against a locally running sync server.
+///
+/// The `cf-auth` capability allows only the production sync server.
+/// The local sync server (`web-server` built with the `dev` feature) is served over plain HTTP from localhost.
+/// This capability is added only in debug builds.
+#[cfg(debug_assertions)]
+fn allow_local_sync_server<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
+    use tauri::ipc::CapabilityBuilder;
+
+    app_handle.add_capability(
+        CapabilityBuilder::new("cf-auth-local-capability")
+            .window(window::CF_WINDOW_TITLE)
+            .remote("http://localhost:*".to_owned())
+            .remote("http://127.0.0.1:*".to_owned())
+            .permission("dataans:allow-sign-in")
+            .permission("core:event:allow-listen"),
+    )
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
@@ -124,7 +157,12 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(dataans::init_dataans_plugin())
         .setup(|app| {
-            init_tracing(&app.path().app_data_dir()?);
+            let app_data_dir = app_data_dir(app.handle())?;
+            init_tracing(&app_data_dir);
+            info!(?app_data_dir, "App data directory");
+
+            #[cfg(debug_assertions)]
+            allow_local_sync_server(app.handle())?;
 
             // Set up system tray
             let toggle_visibility =
@@ -174,7 +212,11 @@ fn main() {
                     .build(),
             )?;
 
-            app.global_shortcut().register(visibility_shortcut)?;
+            // A test app instance may run alongside the main one and the shortcut may already be taken.
+            // The app is fully usable without the global shortcut, so it is not a fatal error.
+            if let Err(error) = app.global_shortcut().register(visibility_shortcut) {
+                error!(%error, ?visibility_shortcut, "Failed to register the global visibility shortcut");
+            }
 
             if config.app.always_on_top {
                 if let Some(window) = app.handle().get_webview_window(MAIN_WINDOW_NAME) {

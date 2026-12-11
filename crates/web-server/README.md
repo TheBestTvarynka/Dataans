@@ -33,15 +33,44 @@ The purpose of this sync server is to back up user's data and sync this data bet
      export AWS_SECRET_ACCESS_KEY=<secret>
      export BUCKET_NAME=<bucket name>
      ```
-3. Run the sync server:
+3. Run the sync server (from this directory, so the `Rocket.toml` is picked up; the server listens on `http://localhost:8000`):
   1. If you decided to use local fs as file storage:
      ```bash
-     cargo run -- --features fs,dev --no-default-features
+     cargo run --no-default-features --features fs,dev
      ```
   2. If you decided to use AWS S3 compatible storage:
      ```bash
-     cargo run -- --features dev
+     cargo run --features dev
      ```
+
+The `dev` feature (debug builds only):
+
+* Disables authentication: requests without the Cloudflare Access token are accepted.
+  The `DATAANS_WEB_SERVER_CF_TEAM_NAME` and `DATAANS_WEB_CF_AUD` env vars are not required.
+* Serves [`authorize.dev.html`](./authorize.dev.html) instead of [`authorize.html`](./authorize.html).
+  This page generates a dummy (unsigned) JWT, so the Dataans app can sign in without Cloudflare Access.
+
+### Testing with the Dataans app
+
+Run a test Dataans instance with its own data directory, so your everyday app data (configs, database, files, profile, logs) stays untouched:
+
+```bash
+cd dataans
+DATAANS_APP_DATA_DIR=/tmp/dataans-test-1 cargo tauri dev
+```
+
+Then open the *App info* window, enter `http://localhost:8000/` in the sync server URL field, click the cloud button, and sign in.
+Only debug builds of the app are allowed to sign in against `http://localhost` and `http://127.0.0.1`.
+
+To test synchronization between devices, run one more instance with a different data directory.
+It reuses the debug binary and the frontend served by the first instance's `trunk`:
+
+```bash
+DATAANS_APP_DATA_DIR=/tmp/dataans-test-2 ../target/debug/dataans
+```
+
+For the second instance, use the same password and the passphrase generated during the first sign-in.
+All instances try to register the same global visibility shortcut, so set a different `app-toggle` in the `[app]` section of each test instance config (`$DATAANS_APP_DATA_DIR/configs/config.toml`).
 
 ## Deployment
 

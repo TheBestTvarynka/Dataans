@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use common::error::CommandResult;
 use common::{Config, Theme};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Runtime};
 
 use super::{CONFIG_FILE_NAME, CONFIGS_DIR, FILES_DIR};
 
@@ -22,7 +22,7 @@ pub fn read_config(path: impl AsRef<Path>) -> Result<Config, IoError> {
 ///
 /// The [AppHandle] is needed to determine the config file location.
 pub fn load_config_inner<R: Runtime>(app_handle: &AppHandle<R>) -> Result<Config, IoError> {
-    let configs_dir = app_handle.path().app_data_dir().unwrap_or_default().join(CONFIGS_DIR);
+    let configs_dir = crate::app_data_dir(app_handle).unwrap_or_default().join(CONFIGS_DIR);
 
     let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
     info!(?config_file_path, "Config file path");
@@ -30,9 +30,7 @@ pub fn load_config_inner<R: Runtime>(app_handle: &AppHandle<R>) -> Result<Config
     let mut config = read_config(config_file_path)?;
 
     if config.app.base_path.is_empty() {
-        config.app.base_path = app_handle
-            .path()
-            .app_data_dir()
+        config.app.base_path = crate::app_data_dir(app_handle)
             .unwrap_or_default()
             .to_str()
             .expect("Bro, wtf, use UTF-8 paths")
@@ -54,7 +52,7 @@ pub fn config<R: Runtime>(app_handle: AppHandle<R>) -> CommandResult<Config> {
 #[instrument(level = "trace", ret, skip(app_handle))]
 #[tauri::command]
 pub fn theme(app_handle: AppHandle, file_path: PathBuf) -> CommandResult<Theme> {
-    let configs_dir = app_handle.path().app_data_dir().unwrap_or_default().join(CONFIGS_DIR);
+    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
 
     let theme_file_path = configs_dir.join(file_path);
     info!(?theme_file_path, "Theme file path");
@@ -66,7 +64,7 @@ pub fn theme(app_handle: AppHandle, file_path: PathBuf) -> CommandResult<Theme> 
 
 #[tauri::command]
 pub fn open_config_file(app_handle: AppHandle) {
-    let configs_dir = app_handle.path().app_data_dir().unwrap_or_default().join(CONFIGS_DIR);
+    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
 
     let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
 
@@ -76,7 +74,7 @@ pub fn open_config_file(app_handle: AppHandle) {
 
 #[tauri::command]
 pub fn open_theme_file(app_handle: AppHandle, file_path: PathBuf) {
-    let configs_dir = app_handle.path().app_data_dir().unwrap_or_default().join(CONFIGS_DIR);
+    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
 
     let theme_file_path = configs_dir.join(file_path);
 
@@ -86,7 +84,7 @@ pub fn open_theme_file(app_handle: AppHandle, file_path: PathBuf) {
 
 #[tauri::command]
 pub fn open_config_file_folder(app_handle: AppHandle) {
-    let configs_dir = app_handle.path().app_data_dir().unwrap_or_default().join(CONFIGS_DIR);
+    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
 
     let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
 
@@ -97,8 +95,7 @@ pub fn open_config_file_folder(app_handle: AppHandle) {
 #[instrument]
 #[tauri::command]
 pub fn reveal(app_handle: AppHandle, path: PathBuf) {
-    let path_resolver = app_handle.path();
-    let files_dir = path_resolver.app_data_dir().unwrap_or_default().join(FILES_DIR);
+    let files_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(FILES_DIR);
     let file = files_dir.join(path);
 
     let reveal_note_file_result = opener::reveal(&file);
@@ -108,8 +105,7 @@ pub fn reveal(app_handle: AppHandle, path: PathBuf) {
 #[instrument]
 #[tauri::command]
 pub fn open(app_handle: AppHandle, path: PathBuf) {
-    let path_resolver = app_handle.path();
-    let files_dir = path_resolver.app_data_dir().unwrap_or_default().join(FILES_DIR);
+    let files_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(FILES_DIR);
     let file = files_dir.join(path);
 
     let open_note_file_result = opener::open(&file);
