@@ -41,9 +41,18 @@ impl<'r, 'o: 'r> Responder<'r, 'o> for AuthorizationPage {
     }
 }
 
+/// Authorization page.
+///
+/// The Dataans app opens this page in the CF-Auth window to obtain the Cloudflare Access token.
+/// The `dev` build serves a page that generates a dummy token because there is no Cloudflare Access in front of the local server.
 #[get("/authorize.html")]
 pub async fn cf_token(_u: UserContext) -> AuthorizationPage {
-    AuthorizationPage(include_str!("../../authorize.html"))
+    #[cfg(not(feature = "dev"))]
+    let page = include_str!("../../authorize.html");
+    #[cfg(feature = "dev")]
+    let page = include_str!("../../authorize.dev.html");
+
+    AuthorizationPage(page)
 }
 
 #[derive(Debug)]
@@ -54,12 +63,9 @@ impl<'r> FromRequest<'r> for UserContext {
     type Error = Error;
 
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
-        #![cfg_attr(feature = "dev", allow(unreachable_code))]
-        #![cfg_attr(feature = "dev", allow(unused_variables))]
-
         // Only for local development!
-        #[cfg(feature = "dev")]
-        {
+        // The `dev` build does not verify authentication tokens, so requests without a token are allowed.
+        if cfg!(feature = "dev") {
             return Outcome::Success(UserContext);
         }
 

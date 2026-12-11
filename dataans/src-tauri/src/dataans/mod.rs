@@ -125,49 +125,12 @@ pub fn init_dataans_plugin<R: Runtime>() -> TauriPlugin<R> {
             info!("Starting app setup...");
 
             let path_resolver = app_handle.path();
-            let config = crate::config::load_config_inner(app_handle).expect("config reading should not fail");
-            let app_data = PathBuf::from(config.app.base_path);
 
-            debug!(?app_data);
-            if !app_data.exists() {
-                match fs::create_dir(&app_data) {
-                    Ok(()) => info!(?app_data, "Successfully created app data directory"),
-                    Err(err) => error!(?err, ?app_data, "Filed to create app data directory"),
-                }
-            }
-
-            let db_dir = app_data.join("db");
-            let files_dir = app_data.join(FILES_DIR);
-            let configs_dir = app_data.join(CONFIGS_DIR);
-            let profile_dir = app_data.join(PROFILE_DIR);
-
-            if !db_dir.exists() {
-                match fs::create_dir(&db_dir) {
-                    Ok(()) => info!(?db_dir, "Successfully created database directory"),
-                    Err(err) => error!(?err, ?db_dir, "Filed to create database directory"),
-                }
-            }
-
-            if !files_dir.exists() {
-                match fs::create_dir(&files_dir) {
-                    Ok(()) => info!(?files_dir, "Successfully created files directory"),
-                    Err(err) => error!(?err, ?files_dir, "Filed to create files directory"),
-                }
-            }
-
-            if !configs_dir.exists() {
-                match fs::create_dir(&configs_dir) {
-                    Ok(()) => info!(?configs_dir, "Successfully created configs directory"),
-                    Err(err) => error!(?err, ?configs_dir, "Filed to create configs directory"),
-                }
-            }
-
-            if !profile_dir.exists() {
-                match fs::create_dir(&profile_dir) {
-                    Ok(()) => info!(?profile_dir, "Successfully created profile directory"),
-                    Err(err) => error!(?err, ?profile_dir, "Filed to create profile directory"),
-                }
-            }
+            // Configs always live in the app data directory.
+            // Other app data (database, files, profile) lives in the `base_path` taken from the config.
+            let app_data_dir = crate::app_data_dir(app_handle)?;
+            let configs_dir = app_data_dir.join(CONFIGS_DIR);
+            create_dir(&configs_dir);
 
             let config_file = configs_dir.join(CONFIG_FILE_NAME);
             if !config_file.exists() {
@@ -186,7 +149,8 @@ pub fn init_dataans_plugin<R: Runtime>() -> TauriPlugin<R> {
                 }
             }
 
-            let config = crate::config::read_config(config_file).expect("config reading should not fail");
+            let config = crate::config::load_config_inner(app_handle).expect("config reading should not fail");
+
             let theme_file = configs_dir.join(&config.appearance.theme);
             if !theme_file.exists() {
                 let resource_dir = path_resolver.resource_dir()?.join("resources");
@@ -204,10 +168,36 @@ pub fn init_dataans_plugin<R: Runtime>() -> TauriPlugin<R> {
                 }
             }
 
+            let app_data = PathBuf::from(config.app.base_path);
+            debug!(?app_data);
+
+            let db_dir = app_data.join("db");
+            create_dir(&db_dir);
+            create_dir(&app_data.join(FILES_DIR));
+            create_dir(&app_data.join(PROFILE_DIR));
+
+            // The asset protocol scope (`tauri.conf.json`) covers only the default app data directory.
+            // The app data directory can be overridden, so we allow it explicitly to be able to display images and avatars.
+            if let Err(error) = app_handle.asset_protocol_scope().allow_directory(&app_data, true) {
+                error!(%error, ?app_data, "Failed to allow the app data directory in the asset protocol scope");
+            }
+
             let dataans_state = block_on(DataansState::init(db_dir, app_data.into()));
             app_handle.manage(dataans_state);
 
             Ok(())
         })
         .build()
+}
+
+/// Creates the directory and all of its parents if it does not exist.
+fn create_dir(dir: &Path) {
+    if dir.exists() {
+        return;
+    }
+
+    match fs::create_dir_all(dir) {
+        Ok(()) => info!(?dir, "Successfully created directory"),
+        Err(error) => error!(%error, ?dir, "Failed to create directory"),
+    }
 }
