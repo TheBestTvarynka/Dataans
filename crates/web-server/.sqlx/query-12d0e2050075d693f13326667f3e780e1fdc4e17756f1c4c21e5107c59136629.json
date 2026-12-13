@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select is_deleted from groups where id = $1 for update",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_deleted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "is_deleted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "12d0e2050075d693f13326667f3e780e1fdc4e17756f1c4c21e5107c59136629"
+}

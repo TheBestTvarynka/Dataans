@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select is_deleted from groups where id = $1 for share",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_deleted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "groups",
+            "name": "is_deleted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "547ace7f283053d4edbafb7bddc51149b2f72eb1ec382f967f32184ef4093d7f"
+}

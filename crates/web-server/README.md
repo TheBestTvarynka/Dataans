@@ -49,6 +49,34 @@ The `dev` feature (debug builds only):
   The `DATAANS_WEB_SERVER_CF_TEAM_NAME` and `DATAANS_WEB_CF_AUD` env vars are not required.
 * Serves [`authorize.dev.html`](./authorize.dev.html) instead of [`authorize.html`](./authorize.html).
   This page generates a dummy (unsigned) JWT, so the Dataans app can sign in without Cloudflare Access.
+* Uses a well-known group token signing key when `DATAANS_WEB_SERVER_GROUP_TOKEN_KEY` is not set.
+
+Group tokens and the `dataans_version` header are still checked in the `dev` build.
+
+### Tests
+
+The integration tests run the whole web server against a fresh PostgreSQL database per test (created with `sqlx::test`).
+Point `DATABASE_URL` to a PostgreSQL server where the user can create databases:
+
+```bash
+DATABASE_URL=postgres://postgres:<password>@localhost:5432/postgres cargo test
+```
+
+Tests always use the local file system as file storage.
+
+### Database queries
+
+The `.sqlx` directory contains query metadata for offline builds (`SQLX_OFFLINE=true`).
+Regenerate it after changing SQL queries or migrations:
+
+```bash
+cargo install sqlx-cli --no-default-features --features postgres,rustls
+# Create a new migration file:
+sqlx migrate add <name>
+# Apply migrations and regenerate the query metadata:
+DATABASE_URL=<postgres connection url> sqlx migrate run
+DATABASE_URL=<postgres connection url> cargo sqlx prepare -- --no-default-features --features fs,dev
+```
 
 ### Testing with the Dataans app
 
@@ -88,6 +116,10 @@ If you want to deploy the sync server anywhere else, then you need to alter the 
    # Auth
    fly secrets set DATAANS_WEB_SERVER_CF_TEAM_NAME=<team name>
    fly secrets set DATAANS_WEB_CF_AUD=<AUD>
+
+   # Group access tokens signing key (at least 32 bytes).
+   # For example, `openssl rand -base64 48`.
+   fly secrets set DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=<random secret>
 
    # Database
    fly secrets set DATAANS_WEB_SERVER_DATABASE_URL=<postgres connection url>

@@ -1,3 +1,5 @@
+// TODO(#221): remove the `User` types when the desktop client supports sync device groups.
+
 use derive_more::{AsRef, From, Into};
 use serde::{Deserialize, Serialize};
 

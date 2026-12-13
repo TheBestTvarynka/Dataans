@@ -32,7 +32,8 @@ reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
 
 # Crypto
 sha2.workspace = true
-jsonwebtoken = "12.0"
+jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
+argon2 = "0.6"
 
 # Utils
 web-api-types = { workspace = true, features = ["server"] }

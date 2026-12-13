@@ -1,19 +1,20 @@
 mod data;
 mod file;
-mod user;
+mod group;
 
 use std::str::FromStr;
 
 pub use data::*;
 pub use file::*;
+pub use group::*;
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use rocket::get;
 use rocket::http::{ContentType, Status};
 use rocket::request::{FromRequest, Outcome, Request};
 use rocket::response::{self, Responder, Response};
 use serde::Deserialize;
-pub use user::*;
 use uuid::Uuid;
+use web_api_types::{GROUP_TOKEN_HEADER, VERSION_HEADER};
 
 use crate::{Error, WebServerState};
 
@@ -55,6 +56,112 @@ pub async fn cf_token(_u: UserContext) -> AuthorizationPage {
     AuthorizationPage(page)
 }
 
+/// The sync server version without the patch number.
+///
+/// Clients must send the same version in the [VERSION_HEADER] header.
+pub const SERVER_VERSION: &str = version_without_patch(env!("CARGO_PKG_VERSION"));
+
+const fn version_without_patch(version: &'static str) -> &'static str {
+    let bytes = version.as_bytes();
+    let mut dots = 0;
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if bytes[i] == b'.' {
+            dots += 1;
+
+            if dots == 2 {
+                return version.split_at(i).0;
+            }
+        }
+
+        i += 1;
+    }
+
+    version
+}
+
+fn state<'r>(req: &'r Request<'_>) -> Result<&'r WebServerState, Error> {
+    req.rocket()
+        .state::<WebServerState>()
+        .ok_or(Error::Internal("missing Rocket state"))
+}
+
+/// Client version guard.
+///
+/// Rejects requests from clients whose version is not compatible with the sync server version.
+#[derive(Debug)]
+pub struct ClientVersion;
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for ClientVersion {
+    type Error = Error;
+
+    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        match req.headers().get_one(VERSION_HEADER) {
+            Some(version) if version == SERVER_VERSION => Outcome::Success(ClientVersion),
+            Some(version) => Outcome::Error((
+                Status::BadRequest,
+                Error::IncompatibleVersion(format!("expected {SERVER_VERSION} but got {version}")),
+            )),
+            None => Outcome::Error((
+                Status::BadRequest,
+                Error::IncompatibleVersion(format!("missing {VERSION_HEADER} header")),
+            )),
+        }
+    }
+}
+
+/// Group access guard.
+///
+/// Verifies the group access token from the [GROUP_TOKEN_HEADER] header and checks that the group is not deleted.
+#[derive(Debug)]
+pub struct GroupContext {
+    group_id: Uuid,
+}
+
+impl GroupContext {
+    /// Checks that the token allows access to the requested group.
+    pub fn authorize(&self, group_id: impl Into<Uuid>) -> Result<Uuid, Error> {
+        let group_id = group_id.into();
+
+        if self.group_id != group_id {
+            return Err(Error::AccessDenied(
+                "group token does not grant access to the requested group",
+            ));
+        }
+
+        Ok(group_id)
+    }
+}
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for GroupContext {
+    type Error = Error;
+
+    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        let Some(token) = req.headers().get_one(GROUP_TOKEN_HEADER) else {
+            return Outcome::Error((Status::Unauthorized, Error::Unauthorized("missing group token")));
+        };
+
+        let state = match state(req) {
+            Ok(state) => state,
+            Err(err) => return Outcome::Error((Status::InternalServerError, err)),
+        };
+
+        match state.group_service.authorize(token).await {
+            Ok(group_id) => Outcome::Success(GroupContext { group_id }),
+            Err(err @ Error::Unauthorized(_)) => Outcome::Error((Status::Unauthorized, err)),
+            Err(err @ Error::Gone(_)) => Outcome::Error((Status::Gone, err)),
+            Err(err) => {
+                error!(error = ?err, "Failed to authorize group token");
+
+                Outcome::Error((Status::InternalServerError, err))
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct UserContext;
 
@@ -65,7 +172,8 @@ impl<'r> FromRequest<'r> for UserContext {
     async fn from_request(req: &'r Request<'_>) -> Outcome<Self, Self::Error> {
         // Only for local development!
         // The `dev` build does not verify authentication tokens, so requests without a token are allowed.
-        if cfg!(feature = "dev") {
+        // Tests do not have Cloudflare Access in front of the server either.
+        if cfg!(any(feature = "dev", test)) {
             return Outcome::Success(UserContext);
         }
 
@@ -76,11 +184,7 @@ impl<'r> FromRequest<'r> for UserContext {
             ));
         };
 
-        let state = match req
-            .rocket()
-            .state::<WebServerState>()
-            .ok_or_else(|| Error::Internal("missing Rocket state"))
-        {
+        let state = match state(req) {
             Ok(state) => state,
             Err(err) => return Outcome::Error((Status::InternalServerError, err)),
         };
@@ -163,4 +267,16 @@ async fn verify_auth_token(team_name: &str, aud: &str, token: &str) -> Result<()
     trace!(?token_data, "Decoded authentication token");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_version_has_no_patch_number() {
+        assert_eq!(version_without_patch("0.4.0"), "0.4");
+        assert_eq!(version_without_patch("12.34.56-rc.1"), "12.34");
+        assert!(env!("CARGO_PKG_VERSION").starts_with(&format!("{SERVER_VERSION}.")));
+    }
 }

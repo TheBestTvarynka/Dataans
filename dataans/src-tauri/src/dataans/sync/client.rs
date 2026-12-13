@@ -152,6 +152,8 @@ impl Client {
                 let encrypted_data = encrypt(operation, &self.encryption_key)?;
                 Ok(Operation {
                     id: operation.id.into(),
+                    // TODO(#221): use the real group id when the client supports sync device groups.
+                    group_id: uuid::Uuid::nil().into(),
                     created_at: operation.created_at.into(),
                     data: encrypted_data.into(),
                     checksum: operation.digest::<Sha256>().to_vec().into(),

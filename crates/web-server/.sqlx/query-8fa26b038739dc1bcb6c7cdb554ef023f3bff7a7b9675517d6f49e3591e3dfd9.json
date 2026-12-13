@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into groups (id, name_hash, key_hash, is_deleted) values ($1, $2, $3, false)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8fa26b038739dc1bcb6c7cdb554ef023f3bff7a7b9675517d6f49e3591e3dfd9"
+}
