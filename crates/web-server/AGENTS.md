@@ -30,3 +30,11 @@ All use files are encrypted and the server cannot decrypt them.
 For the `web-server` any use file is just name and a bunch of bytes.
 
 [1](../../doc/sync_server.md)
+
+## API
+
+The `web-server` API follows REST API guidelines.
+All HTTP endpoints must be stateless.
+
+Every value in `web-server` endpoint must have its own type defined in `web-api-types` crate.
+Read [`web-api-types/AGENTS.md`](../web-api-types/AGENTS.md) for more details.
