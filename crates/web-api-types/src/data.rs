@@ -5,14 +5,14 @@ use crate::{CreationDate, GroupId, OperationChecksumValue, OperationData, Operat
 
 /// Operation that belongs to a sync device group.
 ///
-/// A purged operation has an empty `data`.
+/// A purged operation does not have a body.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Operation {
     pub id: OperationId,
     pub group_id: GroupId,
     pub created_at: CreationDate,
-    pub data: OperationData,
+    pub data: Option<OperationData>,
     pub checksum: OperationChecksumValue,
 }
 

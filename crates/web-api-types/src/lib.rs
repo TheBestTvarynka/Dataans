@@ -2,7 +2,6 @@ mod data;
 mod error;
 mod file;
 mod group;
-mod user;
 
 pub use data::*;
 use derive_more::{AsRef, From, Into};
@@ -12,7 +11,6 @@ pub use group::*;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use time::serde::rfc3339;
-pub use user::*;
 
 /// HTTP header that carries the client version.
 ///
@@ -48,7 +46,7 @@ mod impl_from_param {
 #[derive(Debug, Clone, Serialize, Deserialize, AsRef, From, Into)]
 pub struct OperationChecksumValue(Vec<u8>);
 
-#[derive(Debug, Clone, Serialize, Deserialize, AsRef, From, Into)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, AsRef, From, Into)]
 pub struct OperationData(Vec<u8>);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, AsRef, From, Into)]

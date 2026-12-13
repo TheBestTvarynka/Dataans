@@ -100,12 +100,7 @@ impl WebServerState {
 
         sqlx::migrate!().run(&pool).await.expect("Failed to run migrations");
 
-        #[cfg(not(feature = "dev"))]
         let group_token_key = env::var(GROUP_TOKEN_KEY).expect("group token signing key env var should be set");
-        // The `dev` build uses a well-known key, so it does not need to be configured.
-        #[cfg(feature = "dev")]
-        let group_token_key =
-            env::var(GROUP_TOKEN_KEY).unwrap_or_else(|_| String::from("dataans-dev-group-token-signing-key"));
         let token_service =
             TokenService::new(group_token_key.as_bytes()).expect("group token signing key should be valid");
 
@@ -147,10 +142,18 @@ fn build_rocket(state: WebServerState) -> Rocket<Build> {
                 routes::purge_operations,
             ],
         )
-        .mount("/file", file_routes())
+        .mount("/file", legacy_file_routes())
         .mount(
             "/group",
-            routes![routes::create_group, routes::authenticate_group, routes::delete_group,],
+            routes![
+                routes::create_group,
+                routes::authenticate_group,
+                routes::delete_group,
+                routes::upload,
+                routes::download,
+                routes::exists,
+                routes::delete,
+            ],
         )
         .mount(
             "/health",
@@ -158,15 +161,10 @@ fn build_rocket(state: WebServerState) -> Rocket<Build> {
         )
 }
 
-fn file_routes() -> Vec<rocket::Route> {
-    // TODO(#222): remove legacy file routes when all clients have migrated their files to groups.
-    #[allow(deprecated)]
-    let legacy_routes = routes![routes::download_legacy, routes::delete_legacy];
-
-    let mut file_routes = routes![routes::upload, routes::download, routes::exists, routes::delete,];
-    file_routes.extend(legacy_routes);
-
-    file_routes
+// TODO(#222): remove legacy file routes when all clients have migrated their files to groups.
+#[allow(deprecated)]
+fn legacy_file_routes() -> Vec<rocket::Route> {
+    routes![routes::download_legacy, routes::delete_legacy]
 }
 
 #[rocket::main]

@@ -2,7 +2,7 @@
 --
 -- The `user` table is replaced by the `groups` table.
 -- The old user row cannot be converted into a group because the server never knew the group name hash.
--- The client registers its groups again after the upgrade.
+-- The upgraded desktop app migrates the user data: it registers groups, then re-encrypts and re-uploads operations and files.
 drop table "user";
 
 create table groups (
@@ -24,5 +24,8 @@ create table groups (
 delete from operation;
 
 alter table operation add column group_id uuid not null references groups (id);
+
+-- The body of a purged operation is `null`.
+alter table operation alter column data drop not null;
 
 create index operation_group_id_created_at_idx on operation (group_id, created_at);

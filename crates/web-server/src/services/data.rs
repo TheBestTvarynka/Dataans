@@ -46,7 +46,7 @@ impl<D: OperationsDb> Data<D> {
                 id: operation.id.into(),
                 group_id: operation.group_id.into(),
                 created_at: operation.created_at.into(),
-                data: operation.data.into(),
+                data: operation.data.map(Into::into),
                 checksum: operation.checksum.into(),
             })
             .collect())
@@ -59,7 +59,7 @@ impl<D: OperationsDb> Data<D> {
                 id: operation.id.into(),
                 group_id: operation.group_id.into(),
                 created_at: operation.created_at.into(),
-                data: operation.data.into(),
+                data: operation.data.map(Into::into),
                 checksum: operation.checksum.into(),
             })
             .collect();

@@ -77,7 +77,7 @@ impl TestServer {
     }
 
     async fn upload_operations(&self, group: &TestGroup, operations: &[Operation]) -> LocalResponse<'_> {
-        self.post(format!("/data/{}/operation", group.id))
+        self.post("/data/operation")
             .header(group.token_header())
             .json(&operations)
             .dispatch()
@@ -86,10 +86,7 @@ impl TestServer {
 
     async fn operations(&self, group: &TestGroup, operations_to_skip: usize) -> Vec<Operation> {
         let response = self
-            .get(format!(
-                "/data/{}/operation?operations_to_skip={operations_to_skip}",
-                group.id
-            ))
+            .get(format!("/data/operation?operations_to_skip={operations_to_skip}"))
             .header(group.token_header())
             .dispatch()
             .await;
@@ -99,7 +96,7 @@ impl TestServer {
     }
 
     async fn upload_file(&self, group: &TestGroup, file_id: Uuid, data: &[u8]) -> LocalResponse<'_> {
-        self.post(format!("/file/{}/{file_id}", group.id))
+        self.post(format!("/group/file/{file_id}"))
             .header(group.token_header())
             .header(ContentType::Binary)
             .body(data)
@@ -108,7 +105,7 @@ impl TestServer {
     }
 
     async fn download_file(&self, group: &TestGroup, file_id: Uuid) -> LocalResponse<'_> {
-        self.get(format!("/file/{}/{file_id}", group.id))
+        self.get(format!("/group/file/{file_id}"))
             .header(group.token_header())
             .dispatch()
             .await
@@ -166,6 +163,6 @@ fn operation(group_id: Uuid, index: i64) -> Operation {
         group_id: group_id.into(),
         created_at: (OffsetDateTime::UNIX_EPOCH + time::Duration::seconds(index)).into(),
         checksum: data.iter().rev().copied().collect::<Vec<_>>().into(),
-        data: data.into(),
+        data: Some(data.into()),
     }
 }

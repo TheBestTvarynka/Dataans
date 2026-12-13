@@ -14,7 +14,7 @@ use rocket::request::{FromRequest, Outcome, Request};
 use rocket::response::{self, Responder, Response};
 use serde::Deserialize;
 use uuid::Uuid;
-use web_api_types::{GROUP_TOKEN_HEADER, VERSION_HEADER};
+use web_api_types::{GROUP_TOKEN_HEADER, GroupId, VERSION_HEADER};
 
 use crate::{Error, WebServerState};
 
@@ -59,27 +59,7 @@ pub async fn cf_token(_u: UserContext) -> AuthorizationPage {
 /// The sync server version without the patch number.
 ///
 /// Clients must send the same version in the [VERSION_HEADER] header.
-pub const SERVER_VERSION: &str = version_without_patch(env!("CARGO_PKG_VERSION"));
-
-const fn version_without_patch(version: &'static str) -> &'static str {
-    let bytes = version.as_bytes();
-    let mut dots = 0;
-    let mut i = 0;
-
-    while i < bytes.len() {
-        if bytes[i] == b'.' {
-            dots += 1;
-
-            if dots == 2 {
-                return version.split_at(i).0;
-            }
-        }
-
-        i += 1;
-    }
-
-    version
-}
+pub const SERVER_VERSION: &str = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"));
 
 fn state<'r>(req: &'r Request<'_>) -> Result<&'r WebServerState, Error> {
     req.rocket()
@@ -115,24 +95,14 @@ impl<'r> FromRequest<'r> for ClientVersion {
 /// Group access guard.
 ///
 /// Verifies the group access token from the [GROUP_TOKEN_HEADER] header and checks that the group is not deleted.
+///
+/// Authenticated endpoints take the group id from the token, so a token grants access only to its own group.
 #[derive(Debug)]
 pub struct GroupContext {
-    group_id: Uuid,
-}
-
-impl GroupContext {
-    /// Checks that the token allows access to the requested group.
-    pub fn authorize(&self, group_id: impl Into<Uuid>) -> Result<Uuid, Error> {
-        let group_id = group_id.into();
-
-        if self.group_id != group_id {
-            return Err(Error::AccessDenied(
-                "group token does not grant access to the requested group",
-            ));
-        }
-
-        Ok(group_id)
-    }
+    /// The group id from the verified group token.
+    ///
+    /// INVARIANT: The group exists and was not deleted at the time of the request.
+    pub group_id: GroupId,
 }
 
 #[rocket::async_trait]
@@ -150,7 +120,9 @@ impl<'r> FromRequest<'r> for GroupContext {
         };
 
         match state.group_service.authorize(token).await {
-            Ok(group_id) => Outcome::Success(GroupContext { group_id }),
+            Ok(group_id) => Outcome::Success(GroupContext {
+                group_id: group_id.into(),
+            }),
             Err(err @ Error::Unauthorized(_)) => Outcome::Error((Status::Unauthorized, err)),
             Err(err @ Error::Gone(_)) => Outcome::Error((Status::Gone, err)),
             Err(err) => {
@@ -267,16 +239,4 @@ async fn verify_auth_token(team_name: &str, aud: &str, token: &str) -> Result<()
     trace!(?token_data, "Decoded authentication token");
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn server_version_has_no_patch_number() {
-        assert_eq!(version_without_patch("0.4.0"), "0.4");
-        assert_eq!(version_without_patch("12.34.56-rc.1"), "12.34");
-        assert!(env!("CARGO_PKG_VERSION").starts_with(&format!("{SERVER_VERSION}.")));
-    }
 }

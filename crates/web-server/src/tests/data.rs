@@ -1,7 +1,7 @@
-use rocket::http::Status;
+use rocket::http::{Header, Status};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use web_api_types::{Blocks, OperationId, PurgeOperations};
+use web_api_types::{Blocks, GROUP_TOKEN_HEADER, OperationId, PurgeOperations};
 
 use super::*;
 
@@ -11,7 +11,7 @@ fn ids(operations: &[Operation]) -> Vec<Uuid> {
 
 async fn blocks(server: &TestServer, group: &TestGroup, items_per_block: usize) -> Vec<Vec<u8>> {
     let response = server
-        .get(format!("/data/{}/block?items_per_block={items_per_block}", group.id))
+        .get(format!("/data/block?items_per_block={items_per_block}"))
         .header(group.token_header())
         .dispatch()
         .await;
@@ -29,7 +29,7 @@ async fn blocks(server: &TestServer, group: &TestGroup, items_per_block: usize) 
 
 async fn purge(server: &TestServer, group: &TestGroup, operation_ids: &[Uuid]) -> Status {
     server
-        .post(format!("/data/{}/operation/purge", group.id))
+        .post("/data/operation/purge")
         .header(group.token_header())
         .json(&PurgeOperations {
             operation_ids: operation_ids.iter().copied().map(OperationId::from).collect(),
@@ -147,32 +147,26 @@ async fn operations_access_without_valid_token_fails(pool: PgPool) {
     let other_group = server.create_group().await;
 
     // Without token.
-    let response = server
-        .get(format!("/data/{}/operation?operations_to_skip=0", group.id))
-        .dispatch()
-        .await;
+    let response = server.get("/data/operation?operations_to_skip=0").dispatch().await;
     assert_eq!(response.status(), Status::Unauthorized);
     let response = server
-        .post(format!("/data/{}/operation", group.id))
+        .post("/data/operation")
         .json(&[operation(group.id, 1)])
         .dispatch()
         .await;
     assert_eq!(response.status(), Status::Unauthorized);
 
-    // With another group token.
+    // With an invalid token.
     let response = server
-        .get(format!("/data/{}/operation?operations_to_skip=0", group.id))
-        .header(other_group.token_header())
+        .get("/data/operation?operations_to_skip=0")
+        .header(Header::new(GROUP_TOKEN_HEADER, "not a token"))
         .dispatch()
         .await;
-    assert_eq!(response.status(), Status::Forbidden);
-    let response = server
-        .post(format!("/data/{}/operation", group.id))
-        .header(other_group.token_header())
-        .json(&[operation(group.id, 1)])
-        .dispatch()
-        .await;
-    assert_eq!(response.status(), Status::Forbidden);
+    assert_eq!(response.status(), Status::Unauthorized);
+
+    // Another group token cannot be used to upload operations to the group.
+    let response = server.upload_operations(&other_group, &[operation(group.id, 1)]).await;
+    assert_eq!(response.status(), Status::BadRequest);
 
     assert!(server.operations(&group, 0).await.is_empty());
 }
@@ -204,21 +198,16 @@ async fn query_blocks(pool: PgPool) {
 #[sqlx::test]
 async fn query_blocks_without_valid_token_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
-    let group = server.create_group().await;
-    let other_group = server.create_group().await;
 
-    let response = server
-        .get(format!("/data/{}/block?items_per_block=2", group.id))
-        .dispatch()
-        .await;
+    let response = server.get("/data/block?items_per_block=2").dispatch().await;
     assert_eq!(response.status(), Status::Unauthorized);
 
     let response = server
-        .get(format!("/data/{}/block?items_per_block=2", group.id))
-        .header(other_group.token_header())
+        .get("/data/block?items_per_block=2")
+        .header(Header::new(GROUP_TOKEN_HEADER, "not a token"))
         .dispatch()
         .await;
-    assert_eq!(response.status(), Status::Forbidden);
+    assert_eq!(response.status(), Status::Unauthorized);
 }
 
 #[sqlx::test]
@@ -242,7 +231,7 @@ async fn purge_operations(pool: PgPool) {
     for (received, original) in received.iter().zip(&operations) {
         // The body is wiped out, but the id, checksum, and creation time are kept.
         let is_purged = purged_ids.contains(&received.id.into());
-        assert_eq!(received.data.as_ref().is_empty(), is_purged);
+        assert_eq!(received.data.is_none(), is_purged);
         assert_eq!(received.checksum.as_ref(), original.checksum.as_ref());
         assert_eq!(received.created_at.as_ref(), original.created_at.as_ref());
     }
@@ -255,7 +244,7 @@ async fn purge_operations(pool: PgPool) {
     let response = server.upload_operations(&group, &operations).await;
     assert_eq!(response.status(), Status::Ok);
     let received = server.operations(&group, 0).await;
-    assert!(received[0].data.as_ref().is_empty());
+    assert!(received[0].data.is_none());
 }
 
 #[sqlx::test]
@@ -290,20 +279,9 @@ async fn purge_operation_of_another_group_fails(pool: PgPool) {
     // The operation does not belong to the group.
     assert_eq!(purge(&server, &group, &[operation.id.into()]).await, Status::BadRequest);
 
-    // The token does not grant access to the other group.
-    let response = server
-        .post(format!("/data/{}/operation/purge", other_group.id))
-        .header(group.token_header())
-        .json(&PurgeOperations {
-            operation_ids: vec![operation.id],
-        })
-        .dispatch()
-        .await;
-    assert_eq!(response.status(), Status::Forbidden);
-
     // Without token.
     let response = server
-        .post(format!("/data/{}/operation/purge", other_group.id))
+        .post("/data/operation/purge")
         .json(&PurgeOperations {
             operation_ids: vec![operation.id],
         })

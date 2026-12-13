@@ -3,23 +3,22 @@ use rocket::http::{ContentType, Header, Status};
 use rocket::serde::json::Json;
 use rocket::tokio::io::AsyncRead;
 use rocket::{Response, State, delete, get, post};
-use web_api_types::{FileId, GroupId, Result};
+use web_api_types::{FileId, Result};
 
 use crate::WebServerState;
 use crate::routes::{ClientVersion, GroupContext, UserContext};
 use crate::services::FileSaver;
 
-#[post("/<group_id>/<id>", data = "<data>")]
+#[post("/file/<id>", data = "<data>")]
 pub async fn upload(
     _u: UserContext,
     _v: ClientVersion,
     group: GroupContext,
     server: &State<WebServerState>,
-    group_id: GroupId,
     id: FileId,
     data: Data<'_>,
 ) -> Result<()> {
-    let group_id = group.authorize(group_id)?;
+    let group_id = group.group_id.into();
 
     server
         .file_saver
@@ -29,46 +28,43 @@ pub async fn upload(
     Ok(())
 }
 
-#[get("/<group_id>/<id>/exists")]
+#[get("/file/<id>/exists")]
 pub async fn exists(
     _u: UserContext,
     _v: ClientVersion,
     group: GroupContext,
     server: &State<WebServerState>,
-    group_id: GroupId,
     id: FileId,
 ) -> Result<Json<bool>> {
-    let group_id = group.authorize(group_id)?;
+    let group_id = group.group_id.into();
 
     Ok(Json(server.file_saver.exists(group_id, id.into()).await?))
 }
 
-#[get("/<group_id>/<id>")]
+#[get("/file/<id>")]
 pub async fn download(
     _u: UserContext,
     _v: ClientVersion,
     group: GroupContext,
     server: &State<WebServerState>,
-    group_id: GroupId,
     id: FileId,
 ) -> Result<Resp<'_>> {
-    let group_id = group.authorize(group_id)?;
+    let group_id = group.group_id.into();
 
     let (size, data) = server.file_saver.open_file(group_id, id.into()).await?;
 
     Ok(file_response(size, data))
 }
 
-#[delete("/<group_id>/<id>")]
+#[delete("/file/<id>")]
 pub async fn delete(
     _u: UserContext,
     _v: ClientVersion,
     group: GroupContext,
     server: &State<WebServerState>,
-    group_id: GroupId,
     id: FileId,
 ) -> Result<()> {
-    let group_id = group.authorize(group_id)?;
+    let group_id = group.group_id.into();
 
     Ok(server.file_saver.delete_file(group_id, id.into()).await?)
 }

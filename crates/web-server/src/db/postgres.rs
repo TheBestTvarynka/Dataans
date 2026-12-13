@@ -141,6 +141,7 @@ impl OperationsDb for PostgresDb {
 
         lock_active_group(&mut transaction, group_id).await?;
 
+        // TODO: replace with `join_all`.
         for operation in operations {
             let Operation {
                 id,
@@ -187,7 +188,7 @@ impl OperationsDb for PostgresDb {
                     id,
                     group_id,
                     created_at,
-                    data,
+                    data.as_deref(),
                     checksum
                 )
                 .execute(&mut *transaction)
@@ -213,7 +214,7 @@ impl OperationsDb for PostgresDb {
         lock_active_group(&mut transaction, group_id).await?;
 
         let purged_operations = sqlx::query!(
-            "update operation set data = '' where group_id = $1 and id = any($2)",
+            "update operation set data = null where group_id = $1 and id = any($2)",
             group_id,
             &operation_ids
         )

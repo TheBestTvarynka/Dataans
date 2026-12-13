@@ -49,9 +49,13 @@ The `dev` feature (debug builds only):
   The `DATAANS_WEB_SERVER_CF_TEAM_NAME` and `DATAANS_WEB_CF_AUD` env vars are not required.
 * Serves [`authorize.dev.html`](./authorize.dev.html) instead of [`authorize.html`](./authorize.html).
   This page generates a dummy (unsigned) JWT, so the Dataans app can sign in without Cloudflare Access.
-* Uses a well-known group token signing key when `DATAANS_WEB_SERVER_GROUP_TOKEN_KEY` is not set.
 
 Group tokens and the `dataans_version` header are still checked in the `dev` build.
+Set the group token signing key (at least 32 bytes) before running the server:
+
+```bash
+export DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=$(openssl rand -base64 48)
+```
 
 ### Tests
 

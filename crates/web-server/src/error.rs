@@ -28,9 +28,6 @@ pub enum Error {
     #[error("unauthorized: {0}")]
     Unauthorized(&'static str),
 
-    #[error("access denied: {0}")]
-    AccessDenied(&'static str),
-
     #[error("conflict: {0}")]
     Conflict(&'static str),
 
@@ -77,7 +74,6 @@ impl From<Error> for web_api_types::Error {
             Error::Io(_) => Self::Internal("internal IO error".into()),
             Error::FileSaver(_) => Self::Internal("internal file saver error".into()),
             Error::Unauthorized(err) => Self::Unauthorized(err.into()),
-            Error::AccessDenied(err) => Self::AccessDenied(err.into()),
             Error::Conflict(err) => Self::Conflict(err.into()),
             Error::Gone(err) => Self::Gone(err.into()),
             Error::IncompatibleVersion(_) => Self::IncompatibleVersion(error.to_string()),

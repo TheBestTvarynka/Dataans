@@ -1,6 +1,6 @@
 use rocket::serde::json::Json;
 use rocket::{State, delete, post};
-use web_api_types::{AuthenticateGroup, CreateGroup, GroupAccess, GroupId, Result};
+use web_api_types::{AuthenticateGroup, CreateGroup, GroupAccess, Result};
 
 use crate::WebServerState;
 use crate::routes::{ClientVersion, GroupContext, UserContext};
@@ -27,16 +27,13 @@ pub async fn authenticate_group(
     Ok(Json(server.group_service.authenticate(data.into_inner()).await?))
 }
 
-/// Deletes the group with all its operations and files.
-#[delete("/<group_id>")]
+/// Deletes the token's group with all its operations and files.
+#[delete("/")]
 pub async fn delete_group(
     _u: UserContext,
     _v: ClientVersion,
     group: GroupContext,
     server: &State<WebServerState>,
-    group_id: GroupId,
 ) -> Result<()> {
-    let group_id = group.authorize(group_id)?;
-
-    Ok(server.group_service.delete(group_id).await?)
+    Ok(server.group_service.delete(group.group_id.into()).await?)
 }

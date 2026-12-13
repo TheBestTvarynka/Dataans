@@ -1,11 +1,12 @@
-use rocket::http::{ContentType, Status};
+use rocket::http::{ContentType, Header, Status};
 use sqlx::PgPool;
+use web_api_types::GROUP_TOKEN_HEADER;
 
 use super::*;
 
 async fn exists<'s>(server: &'s TestServer, group: &TestGroup, file_id: Uuid) -> LocalResponse<'s> {
     server
-        .get(format!("/file/{}/{file_id}/exists", group.id))
+        .get(format!("/group/file/{file_id}/exists"))
         .header(group.token_header())
         .dispatch()
         .await
@@ -13,7 +14,7 @@ async fn exists<'s>(server: &'s TestServer, group: &TestGroup, file_id: Uuid) ->
 
 async fn delete(server: &TestServer, group: &TestGroup, file_id: Uuid) -> Status {
     server
-        .delete(format!("/file/{}/{file_id}", group.id))
+        .delete(format!("/group/file/{file_id}"))
         .header(group.token_header())
         .dispatch()
         .await
@@ -92,13 +93,12 @@ async fn file_is_isolated_within_its_group(pool: PgPool) {
 async fn file_access_without_valid_token_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
     let group = server.create_group().await;
-    let other_group = server.create_group().await;
     let file_id = Uuid::new_v4();
     let response = server.upload_file(&group, file_id, b"data").await;
     assert_eq!(response.status(), Status::Ok);
 
-    let uri = format!("/file/{}/{file_id}", group.id);
-    let exists_uri = format!("/file/{}/{file_id}/exists", group.id);
+    let uri = format!("/group/file/{file_id}");
+    let exists_uri = format!("/group/file/{file_id}/exists");
 
     // Without token.
     let response = server
@@ -118,22 +118,23 @@ async fn file_access_without_valid_token_fails(pool: PgPool) {
         Status::Unauthorized
     );
 
-    // With another group token.
+    // With an invalid token.
+    let invalid_token = || Header::new(GROUP_TOKEN_HEADER, "not a token");
     let response = server
         .post(uri.clone())
-        .header(other_group.token_header())
+        .header(invalid_token())
         .header(ContentType::Binary)
         .body("other data")
         .dispatch()
         .await;
-    assert_eq!(response.status(), Status::Forbidden);
+    assert_eq!(response.status(), Status::Unauthorized);
     for request in [
         server.get(uri.clone()),
         server.get(exists_uri.clone()),
         server.delete(uri.clone()),
     ] {
-        let response = request.header(other_group.token_header()).dispatch().await;
-        assert_eq!(response.status(), Status::Forbidden);
+        let response = request.header(invalid_token()).dispatch().await;
+        assert_eq!(response.status(), Status::Unauthorized);
     }
 
     // The file is untouched.

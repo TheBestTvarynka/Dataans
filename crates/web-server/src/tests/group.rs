@@ -31,7 +31,7 @@ async fn create_group(pool: PgPool) {
 
     // The issued token grants access to the group.
     let response = server
-        .get(format!("/data/{}/block?items_per_block=10", group.id))
+        .get("/data/block?items_per_block=10")
         .header(group.token_header())
         .dispatch()
         .await;
@@ -66,11 +66,7 @@ async fn create_group_with_existing_name_fails(pool: PgPool) {
 async fn create_deleted_group_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
     let group = server.create_group().await;
-    let response = server
-        .delete(format!("/group/{}", group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
+    let response = server.delete("/group").header(group.token_header()).dispatch().await;
     assert_eq!(response.status(), Status::Ok);
 
     // Other devices must not be able to recreate the deleted group from their local history.
@@ -114,7 +110,7 @@ async fn authenticate_group(pool: PgPool) {
 
     let token: String = access.token.into();
     let response = server
-        .get(format!("/data/{}/block?items_per_block=10", group.id))
+        .get("/data/block?items_per_block=10")
         .header(Header::new(GROUP_TOKEN_HEADER, token))
         .dispatch()
         .await;
@@ -153,11 +149,7 @@ async fn authenticate_unknown_group_fails(pool: PgPool) {
 async fn authenticate_deleted_group_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
     let group = server.create_group().await;
-    let response = server
-        .delete(format!("/group/{}", group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
+    let response = server.delete("/group").header(group.token_header()).dispatch().await;
     assert_eq!(response.status(), Status::Ok);
 
     let response = server
@@ -187,11 +179,7 @@ async fn delete_group(pool: PgPool) {
     let response = server.upload_file(&group, file_id, b"file data").await;
     assert_eq!(response.status(), Status::Ok);
 
-    let response = server
-        .delete(format!("/group/{}", group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
+    let response = server.delete("/group").header(group.token_header()).dispatch().await;
     assert_eq!(response.status(), Status::Ok);
 
     // The group row is kept, but its credentials are wiped out.
@@ -219,7 +207,7 @@ async fn delete_group(pool: PgPool) {
 
     // The old token is no longer accepted.
     let response = server
-        .get(format!("/data/{}/operation?operations_to_skip=0", group.id))
+        .get("/data/operation?operations_to_skip=0")
         .header(group.token_header())
         .dispatch()
         .await;
@@ -231,9 +219,11 @@ async fn delete_group_without_token_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
     let group = server.create_group().await;
 
-    let response = server.delete(format!("/group/{}", group.id)).dispatch().await;
-
+    let response = server.delete("/group").dispatch().await;
     assert_eq!(response.status(), Status::Unauthorized);
+
+    // The group is not deleted.
+    assert!(server.operations(&group, 0).await.is_empty());
 }
 
 #[sqlx::test]
@@ -248,7 +238,7 @@ async fn delete_group_with_invalid_token_fails(pool: PgPool) {
         .unwrap()
         .into();
     let response = server
-        .delete(format!("/group/{}", group.id))
+        .delete("/group")
         .header(Header::new(GROUP_TOKEN_HEADER, token))
         .dispatch()
         .await;
@@ -256,7 +246,7 @@ async fn delete_group_with_invalid_token_fails(pool: PgPool) {
 
     // Malformed token.
     let response = server
-        .delete(format!("/group/{}", group.id))
+        .delete("/group")
         .header(Header::new(GROUP_TOKEN_HEADER, "not a token"))
         .dispatch()
         .await;
@@ -264,36 +254,13 @@ async fn delete_group_with_invalid_token_fails(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn delete_another_group_fails(pool: PgPool) {
-    let server = TestServer::new(pool).await;
-    let group = server.create_group().await;
-    let other_group = server.create_group().await;
-
-    let response = server
-        .delete(format!("/group/{}", other_group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
-
-    assert_eq!(response.status(), Status::Forbidden);
-}
-
-#[sqlx::test]
 async fn delete_deleted_group_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
     let group = server.create_group().await;
-    let response = server
-        .delete(format!("/group/{}", group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
+    let response = server.delete("/group").header(group.token_header()).dispatch().await;
     assert_eq!(response.status(), Status::Ok);
 
-    let response = server
-        .delete(format!("/group/{}", group.id))
-        .header(group.token_header())
-        .dispatch()
-        .await;
+    let response = server.delete("/group").header(group.token_header()).dispatch().await;
 
     assert_eq!(response.status(), Status::Gone);
 }

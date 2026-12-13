@@ -10,8 +10,8 @@ pub struct Operation {
     pub created_at: OffsetDateTime,
     /// Encrypted operation body.
     ///
-    /// INVARIANT: The body is empty when the operation is purged.
-    pub data: Vec<u8>,
+    /// INVARIANT: `None` if and only if the operation is purged.
+    pub data: Option<Vec<u8>>,
     pub checksum: Vec<u8>,
 }
 
