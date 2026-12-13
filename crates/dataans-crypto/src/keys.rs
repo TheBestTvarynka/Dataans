@@ -113,7 +113,10 @@ impl MasterKey {
 }
 
 impl EncryptionKey {
-    /// Encrypts the data.
+    /// Encrypts the data with AES-256-GCM.
+    ///
+    /// Returns `nonce | cipher text | tag`.
+    /// The key is used only for encryption: checksums are computed with the [ChecksumKey].
     pub fn encrypt(&self, data: &[u8]) -> CryptoResult<Vec<u8>> {
         let nonce = Nonce::try_generate().map_err(|_| CryptoError::Encryption("failed to generate nonce"))?;
 
@@ -122,40 +125,27 @@ impl EncryptionKey {
             .encrypt(&nonce, data)
             .map_err(|_| CryptoError::Encryption("AES-GCM encryption failed"))?;
 
-        let mut mac = hmac(self.expose_secret());
-        mac.update(&nonce);
-        mac.update(data);
-
-        let mut result = Vec::with_capacity(NONCE_LEN + cipher_text.len() + HMAC_LEN);
+        let mut result = Vec::with_capacity(NONCE_LEN + cipher_text.len());
         result.extend_from_slice(&nonce);
         result.extend_from_slice(&cipher_text);
-        result.extend_from_slice(&mac.finalize().into_bytes());
 
         Ok(result)
     }
 
     /// Decrypts the data encrypted with [EncryptionKey::encrypt].
+    ///
+    /// AES-GCM authenticates the data, so altered data or another key fails the decryption.
     pub fn decrypt(&self, data: &[u8]) -> CryptoResult<Vec<u8>> {
-        if data.len() < NONCE_LEN + HMAC_LEN {
+        if data.len() < NONCE_LEN {
             return Err(CryptoError::Decryption("encrypted data is too short"));
         }
 
-        let (nonce, data) = data.split_at(NONCE_LEN);
-        let (cipher_text, checksum) = data.split_at(data.len() - HMAC_LEN);
+        let (nonce, cipher_text) = data.split_at(NONCE_LEN);
         let nonce = Nonce::try_from(nonce).expect("nonce length is checked above");
 
-        let data = self
-            .cipher()
+        self.cipher()
             .decrypt(&nonce, cipher_text)
-            .map_err(|_| CryptoError::Decryption("AES-GCM decryption failed"))?;
-
-        let mut mac = hmac(self.expose_secret());
-        mac.update(&nonce);
-        mac.update(&data);
-        mac.verify_slice(checksum)
-            .map_err(|_| CryptoError::Decryption("HMAC-SHA256 checksum mismatch"))?;
-
-        Ok(data)
+            .map_err(|_| CryptoError::Decryption("AES-GCM decryption failed"))
     }
 
     fn cipher(&self) -> Aes256Gcm {
@@ -167,12 +157,66 @@ impl ChecksumKey {
     /// Computes the operation checksum.
     ///
     /// `operation` is the unencrypted operation body.
-    pub fn checksum(&self, operation: &[u8]) -> [u8; HMAC_LEN] {
+    pub fn checksum(&self, operation: &[u8]) -> OperationChecksum {
         let mut mac = hmac(self.expose_secret());
         mac.update(operation);
 
-        mac.finalize().into_bytes().into()
+        OperationChecksum(mac.finalize().into_bytes().into())
     }
+
+    /// Verifies the operation checksum in constant time.
+    pub fn verify(&self, operation: &[u8], checksum: &[u8]) -> CryptoResult<()> {
+        let mut mac = hmac(self.expose_secret());
+        mac.update(operation);
+
+        mac.verify_slice(checksum).map_err(|_| CryptoError::ChecksumMismatch)
+    }
+}
+
+/// SHA-256 hash of the group name.
+///
+/// The sync server never sees the group name, only its hash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GroupNameHash([u8; 32]);
+
+impl GroupNameHash {
+    pub fn new(group_name: &str) -> Self {
+        Self(Sha256::digest(group_name.as_bytes()).into())
+    }
+
+    pub fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+/// Operation checksum: HMAC-SHA256 of the unencrypted operation body with the [ChecksumKey].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OperationChecksum([u8; HMAC_LEN]);
+
+impl OperationChecksum {
+    pub fn as_bytes(&self) -> &[u8; HMAC_LEN] {
+        &self.0
+    }
+}
+
+impl TryFrom<&[u8]> for OperationChecksum {
+    type Error = CryptoError;
+
+    fn try_from(checksum: &[u8]) -> CryptoResult<Self> {
+        checksum
+            .try_into()
+            .map(Self)
+            .map_err(|_| CryptoError::InvalidChecksumLength(checksum.len()))
+    }
+}
+
+/// Encrypted operation body with its checksum.
+#[derive(Debug, Clone)]
+pub struct EncryptedOperation {
+    /// Operation body encrypted with the [EncryptionKey].
+    pub data: Vec<u8>,
+    /// Checksum of the unencrypted operation body.
+    pub checksum: OperationChecksum,
 }
 
 /// Group keys derived from the group master key.
@@ -180,7 +224,7 @@ impl ChecksumKey {
 /// The keys do not need a sync server, so the device can compute operation checksums offline.
 #[derive(Debug, Clone)]
 pub struct GroupKeys {
-    name_hash: [u8; 32],
+    name_hash: GroupNameHash,
     authentication_key: AuthenticationKey,
     encryption_key: EncryptionKey,
     checksum_key: ChecksumKey,
@@ -196,15 +240,14 @@ impl GroupKeys {
         };
 
         Self {
-            name_hash: Sha256::digest(group_name.as_bytes()).into(),
+            name_hash: GroupNameHash::new(group_name),
             authentication_key: AuthenticationKey::init_with(|key| expand(AUTHENTICATION_KEY_INFO, key)),
             encryption_key: EncryptionKey::init_with(|key| expand(ENCRYPTION_KEY_INFO, key)),
             checksum_key: ChecksumKey::init_with(|key| expand(CHECKSUM_KEY_INFO, key)),
         }
     }
 
-    /// SHA-256 hash of the group name.
-    pub fn name_hash(&self) -> &[u8; 32] {
+    pub fn name_hash(&self) -> &GroupNameHash {
         &self.name_hash
     }
 
@@ -218,6 +261,24 @@ impl GroupKeys {
 
     pub fn checksum_key(&self) -> &ChecksumKey {
         &self.checksum_key
+    }
+
+    /// Encrypts the operation body and computes its checksum.
+    ///
+    /// The encryption key encrypts the body, and the checksum key computes the checksum of the unencrypted body.
+    pub fn encrypt_operation(&self, operation: &[u8]) -> CryptoResult<EncryptedOperation> {
+        Ok(EncryptedOperation {
+            data: self.encryption_key.encrypt(operation)?,
+            checksum: self.checksum_key.checksum(operation),
+        })
+    }
+
+    /// Decrypts the operation body and verifies its checksum.
+    pub fn decrypt_operation(&self, data: &[u8], checksum: &[u8]) -> CryptoResult<Vec<u8>> {
+        let operation = self.encryption_key.decrypt(data)?;
+        self.checksum_key.verify(&operation, checksum)?;
+
+        Ok(operation)
     }
 }
 
@@ -274,7 +335,10 @@ mod tests {
         assert_ne!(authentication_key, encryption_key);
         assert_ne!(authentication_key, checksum_key);
         assert_ne!(encryption_key, checksum_key);
-        assert_eq!(keys.name_hash().as_slice(), Sha256::digest(b"work").as_slice());
+        assert_eq!(
+            keys.name_hash().as_bytes().as_slice(),
+            Sha256::digest(b"work").as_slice()
+        );
     }
 
     #[test]
@@ -283,7 +347,40 @@ mod tests {
 
         assert_eq!(checksum(1), checksum(1));
         assert_ne!(checksum(1), checksum(2));
-        assert_ne!(checksum(1).as_slice(), Sha256::digest(b"data").as_slice());
+        assert_ne!(checksum(1).as_bytes().as_slice(), Sha256::digest(b"data").as_slice());
+    }
+
+    #[test]
+    fn operation_encryption_round_trip() {
+        let keys = keys(1);
+        let operation = b"operation data";
+
+        let encrypted = keys.encrypt_operation(operation).unwrap();
+
+        assert_eq!(encrypted.checksum, keys.checksum_key().checksum(operation));
+        assert_eq!(
+            keys.decrypt_operation(&encrypted.data, encrypted.checksum.as_bytes())
+                .unwrap(),
+            operation
+        );
+    }
+
+    #[test]
+    fn operation_with_invalid_checksum_fails() {
+        let group_keys = keys(1);
+        let encrypted = group_keys.encrypt_operation(b"operation data").unwrap();
+        let checksum = group_keys.checksum_key().checksum(b"another operation");
+
+        assert!(matches!(
+            group_keys.decrypt_operation(&encrypted.data, checksum.as_bytes()),
+            Err(CryptoError::ChecksumMismatch)
+        ));
+        // The checksum is computed with the checksum key, not the encryption key.
+        let checksum = keys(2).checksum_key().checksum(b"operation data");
+        assert!(matches!(
+            group_keys.decrypt_operation(&encrypted.data, checksum.as_bytes()),
+            Err(CryptoError::ChecksumMismatch)
+        ));
     }
 
     #[test]

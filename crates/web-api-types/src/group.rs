@@ -1,6 +1,7 @@
 use derive_more::{AsRef, From, Into};
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use time::OffsetDateTime;
 
 /// HTTP header that carries the group access token.
 ///
@@ -83,6 +84,28 @@ impl<'de> Deserialize<'de> for GroupToken {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer).map(Self::from)
     }
+}
+
+/// JWT timestamp (`NumericDate`): seconds since the Unix epoch.
+///
+/// JWT claims must use the numeric format instead of RFC 3339 ([RFC 7519][1], section "NumericDate").
+///
+/// [1]: https://www.rfc-editor.org/rfc/rfc7519#section-2
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, AsRef, From, Into)]
+pub struct TokenTimestamp(#[serde(with = "time::serde::timestamp")] OffsetDateTime);
+
+/// Group access token claims.
+///
+/// The sync server signs them with HMAC-SHA256.
+/// The client reads them without verification to know when the token expires.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupTokenClaims {
+    pub group_id: GroupId,
+    /// Issued at.
+    pub iat: TokenTimestamp,
+    /// Expiration time.
+    pub exp: TokenTimestamp,
 }
 
 /// Group registration request.

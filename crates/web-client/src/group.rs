@@ -1,35 +1,43 @@
 use std::sync::{Arc, RwLock};
 
 use bytes::Bytes;
+use dataans_crypto::{CryptoError, OperationChecksum};
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use secrecy::ExposeSecret;
 use time::{Duration, OffsetDateTime};
 use web_api_types::{
-    Blocks, CreationDate, FileId, GROUP_TOKEN_HEADER, GroupId, GroupToken, Operation, OperationChecksumValue,
-    OperationId, PurgeOperations,
+    Blocks, CreationDate, FileId, GROUP_TOKEN_HEADER, GroupId, GroupToken, Operation, OperationId, PurgeOperations,
 };
 
 use crate::{Client, ClientResult, Error, GroupKeys, jwt};
 
 /// The group token is reissued when it expires earlier than this period from now.
 ///
-/// It prevents requests with a token that expires while the request is in flight.
-const TOKEN_EXPIRATION_LEEWAY: Duration = Duration::minutes(1);
+/// The sync server issues tokens valid for 7 days.
+/// A token is reissued in advance, so a token never expires in the middle of the sync process.
+const TOKEN_EXPIRATION_LEEWAY: Duration = Duration::days(1);
 
 /// Unencrypted group operation.
 #[derive(Debug, Clone)]
 pub struct PlainOperation {
     pub id: OperationId,
     pub created_at: CreationDate,
+    pub body: OperationBody,
+}
+
+/// Group operation body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OperationBody {
     /// Unencrypted operation body.
     ///
-    /// A purged operation does not have a body.
-    pub data: Option<Vec<u8>>,
-    /// Operation checksum computed with [dataans_crypto::ChecksumKey::checksum].
+    /// The client encrypts it and computes its checksum before uploading.
+    /// After downloading, the client decrypts it and verifies its checksum.
+    Data(Vec<u8>),
+    /// Purged operation.
     ///
-    /// The checksum is kept when the operation is purged.
-    pub checksum: OperationChecksumValue,
+    /// The body is wiped out, but the checksum is kept.
+    Purged(OperationChecksum),
 }
 
 #[derive(Clone)]
@@ -41,10 +49,21 @@ struct CachedToken {
 }
 
 impl CachedToken {
-    fn new(token: GroupToken) -> Self {
-        let expires_at = jwt::expiration_time(token.expose_secret())
-            .inspect_err(|error| warn!(%error, "Failed to extract the group token expiration time"))
-            .ok();
+    fn new(group_id: GroupId, token: GroupToken) -> Self {
+        let expires_at = match jwt::group_token_claims(token.expose_secret()) {
+            Ok(claims) if claims.group_id == group_id => Some(claims.exp.into()),
+            Ok(claims) => {
+                warn!(?group_id, token_group_id = ?claims.group_id, "Group token belongs to another group");
+
+                // The token is useless, so it is reissued before the next request.
+                Some(OffsetDateTime::UNIX_EPOCH)
+            }
+            Err(error) => {
+                warn!(%error, "Failed to extract the group token claims");
+
+                None
+            }
+        };
 
         Self { token, expires_at }
     }
@@ -68,14 +87,14 @@ impl CachedToken {
 ///
 /// Read more: [Sync Device Groups][1], section "Access model".
 ///
-/// The client is cheap to clone: clones share the same group token.
+/// The client is cheap to clone: clones share the same [Client], keys, and group token.
 ///
 /// [1]: ../../../doc/sync_groups.md#access-model
 #[derive(Clone)]
 pub struct GroupClient {
-    client: Client,
+    client: Arc<Client>,
     id: GroupId,
-    keys: GroupKeys,
+    keys: Arc<GroupKeys>,
     token: Arc<RwLock<Option<CachedToken>>>,
 }
 
@@ -88,12 +107,12 @@ impl std::fmt::Debug for GroupClient {
 }
 
 impl GroupClient {
-    pub(crate) fn new(client: Client, id: GroupId, keys: GroupKeys, token: Option<GroupToken>) -> Self {
+    pub(crate) fn new(client: Arc<Client>, id: GroupId, keys: Arc<GroupKeys>, token: Option<GroupToken>) -> Self {
         Self {
             client,
             id,
             keys,
-            token: Arc::new(RwLock::new(token.map(CachedToken::new))),
+            token: Arc::new(RwLock::new(token.map(|token| CachedToken::new(id, token)))),
         }
     }
 
@@ -103,7 +122,7 @@ impl GroupClient {
     }
 
     /// Returns the group keys.
-    pub fn keys(&self) -> &GroupKeys {
+    pub fn keys(&self) -> &Arc<GroupKeys> {
         &self.keys
     }
 
@@ -125,7 +144,6 @@ impl GroupClient {
     ///
     /// The sync server skips the first `operations_to_skip` operations and returns the rest of them.
     /// Operation bodies are decrypted and verified against their checksums.
-    /// Purged operations do not have bodies.
     pub async fn operations(&self, operations_to_skip: usize) -> ClientResult<Vec<PlainOperation>> {
         let path = format!("data/operation?operations_to_skip={operations_to_skip}");
 
@@ -134,22 +152,22 @@ impl GroupClient {
         operations
             .into_iter()
             .map(|operation| {
-                let data = operation
-                    .data
-                    .map(|data| self.keys.encryption_key().decrypt(data.as_ref()))
-                    .transpose()?;
-
-                if let Some(data) = &data
-                    && self.keys.checksum_key().checksum(data).as_slice() != operation.checksum.as_ref().as_slice()
-                {
-                    return Err(Error::ChecksumMismatch(operation.id));
-                }
+                let body = match operation.data {
+                    Some(data) => OperationBody::Data(
+                        self.keys
+                            .decrypt_operation(data.as_ref(), operation.checksum.as_ref())
+                            .map_err(|error| match error {
+                                CryptoError::ChecksumMismatch => Error::ChecksumMismatch(operation.id),
+                                error => error.into(),
+                            })?,
+                    ),
+                    None => OperationBody::Purged(OperationChecksum::try_from(operation.checksum.as_ref().as_slice())?),
+                };
 
                 Ok(PlainOperation {
                     id: operation.id,
                     created_at: operation.created_at,
-                    data,
-                    checksum: operation.checksum,
+                    body,
                 })
             })
             .collect()
@@ -157,22 +175,26 @@ impl GroupClient {
 
     /// Encrypts and uploads operations to the group.
     ///
-    /// Operations without bodies are uploaded as purged stubs.
+    /// Purged operations are uploaded as stubs with checksums only.
     pub async fn upload_operations(&self, operations: &[PlainOperation]) -> ClientResult<()> {
         let operations = operations
             .iter()
             .map(|operation| {
+                let (data, checksum) = match &operation.body {
+                    OperationBody::Data(data) => {
+                        let encrypted = self.keys.encrypt_operation(data)?;
+
+                        (Some(encrypted.data.into()), encrypted.checksum)
+                    }
+                    OperationBody::Purged(checksum) => (None, *checksum),
+                };
+
                 Ok(Operation {
                     id: operation.id,
                     group_id: self.id,
                     created_at: operation.created_at,
-                    data: operation
-                        .data
-                        .as_deref()
-                        .map(|data| self.keys.encryption_key().encrypt(data))
-                        .transpose()?
-                        .map(Into::into),
-                    checksum: operation.checksum.clone(),
+                    data,
+                    checksum: checksum.as_bytes().to_vec().into(),
                 })
             })
             .collect::<ClientResult<Vec<_>>>()?;
@@ -278,7 +300,10 @@ impl GroupClient {
     async fn reissue_token(&self) -> ClientResult<GroupToken> {
         debug!(group_id = ?self.id, "Reissuing the group token");
 
-        let access = self.client.authenticate_group(&self.keys).await?;
+        let access = self
+            .client
+            .authenticate_group(self.keys.name_hash(), self.keys.authentication_key())
+            .await?;
         if access.id != self.id {
             return Err(Error::GroupMismatch {
                 expected: self.id,
@@ -287,7 +312,7 @@ impl GroupClient {
         }
 
         *self.token.write().unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            Some(CachedToken::new(access.token.clone()));
+            Some(CachedToken::new(self.id, access.token.clone()));
 
         Ok(access.token)
     }

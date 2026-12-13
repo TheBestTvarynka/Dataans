@@ -15,12 +15,14 @@ The Sync Device Groups design is described in [`sync_groups.md`][1].
 * The client encrypts and decrypts operations and files using the [`dataans-crypto`](../dataans-crypto/AGENTS.md) crate.
   Do not implement cryptography in this crate.
   Callers pass and receive only unencrypted data; operation bodies are serialized by the desktop application.
+* The application shares one `Client` and each `GroupKeys` through `Arc`.
 * Keep all keys and tokens in `secrecy` types and mark HTTP headers that carry them as sensitive.
 * Request and response bodies use types from the [`web-api-types`](../web-api-types/AGENTS.md) crate.
 
 ## Group tokens
 
-`GroupClient` reissues the group token using the group authentication key when the token is missing, about to expire, or rejected by the server with `401 Unauthorized`.
+`GroupClient` reissues the group token using the group name hash and authentication key when the token is missing, belongs to another group, expires within a day (the server issues 7-day tokens), or is rejected by the server with `401 Unauthorized`.
+Pass a method only the keys it needs (principle of least privilege).
 A rejected request is retried once, so request bodies must be cheap to clone.
 The reissued token must belong to the same group id: a deleted group name may be reused by another group.
 

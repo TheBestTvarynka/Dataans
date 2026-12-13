@@ -28,7 +28,7 @@ mod jwt;
 pub use client::Client;
 pub use dataans_crypto::{self, GroupKeys, MasterKey};
 pub use error::{ClientResult, Error};
-pub use group::{GroupClient, PlainOperation};
+pub use group::{GroupClient, OperationBody, PlainOperation};
 
 /// Client version without the patch number.
 ///

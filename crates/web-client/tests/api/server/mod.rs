@@ -6,6 +6,7 @@
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use base64ct::{Base64UrlUnpadded, Encoding};
 use jsonwebtoken::{EncodingKey, Header, encode};
@@ -13,14 +14,13 @@ use rocket::config::LogLevel;
 use rocket::fairing::AdHoc;
 use rocket::{Config, Shutdown};
 use secrecy::SecretString;
-use serde::Serialize;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tokio::sync::oneshot;
 use url::Url;
 use uuid::Uuid;
-use web_api_types::{GroupId, GroupToken};
-use web_client::{Client, GroupClient, GroupKeys, MasterKey, PlainOperation};
+use web_api_types::{GroupId, GroupToken, GroupTokenClaims};
+use web_client::{Client, GroupClient, GroupKeys, MasterKey, OperationBody, PlainOperation};
 use web_server::WebServerState;
 use web_server::services::{Fs, TokenService};
 
@@ -78,12 +78,14 @@ impl TestServer {
     }
 
     /// Creates a client with a valid authentication token.
-    pub fn client(&self) -> Client {
-        Client::new(
-            self.url.clone(),
-            auth_token(OffsetDateTime::now_utc() + Duration::hours(1)),
+    pub fn client(&self) -> Arc<Client> {
+        Arc::new(
+            Client::new(
+                self.url.clone(),
+                auth_token(OffsetDateTime::now_utc() + Duration::hours(1)),
+            )
+            .unwrap(),
         )
-        .unwrap()
     }
 }
 
@@ -106,17 +108,10 @@ pub fn auth_token(expires_at: OffsetDateTime) -> SecretString {
 
 /// Creates a group token signed with `key`.
 pub fn group_token(key: &[u8], group_id: GroupId, expires_at: OffsetDateTime) -> GroupToken {
-    #[derive(Serialize)]
-    struct Claims {
-        group_id: Uuid,
-        iat: i64,
-        exp: i64,
-    }
-
-    let claims = Claims {
-        group_id: group_id.into(),
-        iat: (expires_at - Duration::hours(24)).unix_timestamp(),
-        exp: expires_at.unix_timestamp(),
+    let claims = GroupTokenClaims {
+        group_id,
+        iat: (expires_at - Duration::days(7)).into(),
+        exp: expires_at.into(),
     };
 
     encode(&Header::default(), &claims, &EncodingKey::from_secret(key).unwrap())
@@ -133,25 +128,34 @@ pub fn random_master_key() -> MasterKey {
 /// Derives group keys from a random group name and master key.
 ///
 /// [MasterKey::derive] is not used because it is too slow for tests.
-pub fn random_keys() -> GroupKeys {
-    GroupKeys::new(&Uuid::new_v4().to_string(), &random_master_key())
+pub fn random_keys() -> Arc<GroupKeys> {
+    group_keys(&Uuid::new_v4().to_string(), &random_master_key())
+}
+
+pub fn group_keys(group_name: &str, master_key: &MasterKey) -> Arc<GroupKeys> {
+    Arc::new(GroupKeys::new(group_name, master_key))
 }
 
 /// Registers a new group with random keys.
-pub async fn create_group(client: &Client) -> GroupClient {
+pub async fn create_group(client: &Arc<Client>) -> GroupClient {
     client.create_group(Uuid::new_v4().into(), random_keys()).await.unwrap()
 }
 
 /// Creates an operation with a random body.
 ///
 /// Operations are created one second apart from each other, so their order is deterministic.
-pub fn operation(group: &GroupClient, index: i64) -> PlainOperation {
-    let data = Uuid::new_v4().as_bytes().to_vec();
-
+pub fn operation(index: i64) -> PlainOperation {
     PlainOperation {
         id: Uuid::new_v4().into(),
         created_at: (OffsetDateTime::UNIX_EPOCH + Duration::seconds(index)).into(),
-        checksum: group.keys().checksum_key().checksum(&data).to_vec().into(),
-        data: Some(data),
+        body: OperationBody::Data(Uuid::new_v4().as_bytes().to_vec()),
+    }
+}
+
+/// Returns the unencrypted operation body.
+pub fn data(operation: &PlainOperation) -> &[u8] {
+    match &operation.body {
+        OperationBody::Data(data) => data,
+        OperationBody::Purged(_) => panic!("operation is purged"),
     }
 }

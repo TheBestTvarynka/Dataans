@@ -1,9 +1,9 @@
 use reqwest::StatusCode;
 use sqlx::PgPool;
 use uuid::Uuid;
-use web_client::{Error, GroupKeys};
+use web_client::Error;
 
-use crate::server::{TestServer, create_group, random_keys, random_master_key};
+use crate::server::{TestServer, create_group, group_keys, random_keys, random_master_key};
 
 #[sqlx::test(migrations = "../web-server/migrations")]
 async fn create_group_issues_token(pool: PgPool) {
@@ -49,13 +49,13 @@ async fn join_group_with_invalid_key_fails(pool: PgPool) {
     let client = server.client();
     let name = Uuid::new_v4().to_string();
     client
-        .create_group(Uuid::new_v4().into(), GroupKeys::new(&name, &random_master_key()))
+        .create_group(Uuid::new_v4().into(), group_keys(&name, &random_master_key()))
         .await
         .unwrap();
 
     // The same group name but another password.
     let error = client
-        .join_group(GroupKeys::new(&name, &random_master_key()))
+        .join_group(group_keys(&name, &random_master_key()))
         .await
         .unwrap_err();
 

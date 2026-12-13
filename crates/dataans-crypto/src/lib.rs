@@ -15,14 +15,17 @@
 //!
 //! # Encryption
 //!
-//! The data is encrypted with AES-256-GCM using a random nonce.
-//! The HMAC-SHA256 of the nonce and the unencrypted data is appended to the result:
+//! The data is encrypted with AES-256-GCM using a random nonce:
 //!
 //! ```text
-//! nonce (12 bytes) | cipher text | HMAC-SHA256(encryption_key, nonce | data) (32 bytes)
+//! nonce (12 bytes) | cipher text | AES-GCM tag (16 bytes)
 //! ```
 //!
+//! The encryption key is used only for encryption.
+//!
 //! # Operation checksum
+//!
+//! The checksum is computed over the unencrypted operation body during the operation encryption and verified after decryption:
 //!
 //! ```text
 //! checksum = HMAC-SHA256(checksum_key, operation)
@@ -38,5 +41,8 @@ mod error;
 mod keys;
 
 pub use error::{CryptoError, CryptoResult};
-pub use keys::{AuthenticationKey, ChecksumKey, EncryptionKey, GroupKeys, KEY_LEN, MasterKey};
+pub use keys::{
+    AuthenticationKey, ChecksumKey, EncryptedOperation, EncryptionKey, GroupKeys, GroupNameHash, KEY_LEN, MasterKey,
+    OperationChecksum,
+};
 pub use secrecy;

@@ -2,10 +2,10 @@ use reqwest::StatusCode;
 use sqlx::PgPool;
 use uuid::Uuid;
 use web_api_types::FileId;
+use web_client::Error;
 use web_client::dataans_crypto::CryptoError;
-use web_client::{Error, GroupKeys};
 
-use crate::server::{TestServer, create_group, random_master_key};
+use crate::server::{TestServer, create_group, group_keys, random_master_key};
 
 #[sqlx::test(migrations = "../web-server/migrations")]
 async fn file_lifecycle(pool: PgPool) {
@@ -47,7 +47,7 @@ async fn file_decryption_with_another_key_fails(pool: PgPool) {
     group.upload_file(id, b"data").await.unwrap();
 
     // The token is valid, but the encryption key is not.
-    let another_keys = GroupKeys::new("another", &random_master_key());
+    let another_keys = group_keys("another", &random_master_key());
     let error = client
         .group(group.id(), another_keys, group.token())
         .download_file(id)

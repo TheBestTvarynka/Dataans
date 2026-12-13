@@ -1,5 +1,7 @@
+use std::sync::Arc;
 use std::time::Duration;
 
+use dataans_crypto::GroupNameHash;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue};
 use reqwest::redirect::Policy;
 use reqwest::{Method, RequestBuilder, Response};
@@ -17,15 +19,15 @@ use crate::{CLIENT_VERSION, ClientResult, Error, GroupKeys, jwt};
 /// The client performs requests that do not need a group access token.
 /// Use [GroupClient] for group data.
 ///
-/// The client is cheap to clone: clones share the same connection pool.
-#[derive(Debug, Clone)]
+/// The application usually has one client shared through [Arc]: group clients keep a reference to it.
+#[derive(Debug)]
 pub struct Client {
     http: reqwest::Client,
     /// INVARIANT: The URL path ends with `/`, so endpoint paths can be joined to it.
     sync_server: Url,
-    /// Cloudflare Access token expiration time.
     /// Cloudflare Access token.
     auth_token: SecretString,
+    /// Cloudflare Access token expiration time.
     auth_token_expires_at: OffsetDateTime,
 }
 
@@ -81,11 +83,11 @@ impl Client {
     /// Registers a new group on the sync server.
     ///
     /// Returns the group client with the issued group token.
-    pub async fn create_group(&self, id: GroupId, keys: GroupKeys) -> ClientResult<GroupClient> {
+    pub async fn create_group(self: &Arc<Self>, id: GroupId, keys: Arc<GroupKeys>) -> ClientResult<GroupClient> {
         let request = CreateGroup {
             id,
-            name_hash: keys.name_hash().to_vec().into(),
-            authentication_key: authentication_key(&keys),
+            name_hash: name_hash(keys.name_hash()),
+            authentication_key: authentication_key(keys.authentication_key()),
         };
         let access = self
             .send(self.request(Method::POST, "group")?.json(&request))
@@ -100,25 +102,32 @@ impl Client {
             });
         }
 
-        Ok(GroupClient::new(self.clone(), id, keys, Some(access.token)))
+        Ok(GroupClient::new(Arc::clone(self), id, keys, Some(access.token)))
     }
 
     /// Joins the existing group.
     ///
     /// The group is looked up by the group name hash.
     /// Returns the group client with the issued group token.
-    pub async fn join_group(&self, keys: GroupKeys) -> ClientResult<GroupClient> {
-        let access = self.authenticate_group(&keys).await?;
+    pub async fn join_group(self: &Arc<Self>, keys: Arc<GroupKeys>) -> ClientResult<GroupClient> {
+        let access = self
+            .authenticate_group(keys.name_hash(), keys.authentication_key())
+            .await?;
 
-        Ok(GroupClient::new(self.clone(), access.id, keys, Some(access.token)))
+        Ok(GroupClient::new(Arc::clone(self), access.id, keys, Some(access.token)))
     }
 
     /// Creates a client for the group known to the device.
     ///
     /// `token` is the previously issued group token, if any.
     /// No requests are sent: the group token is issued on the first request when it is missing or expired.
-    pub fn group(&self, id: GroupId, keys: GroupKeys, token: Option<web_api_types::GroupToken>) -> GroupClient {
-        GroupClient::new(self.clone(), id, keys, token)
+    pub fn group(
+        self: &Arc<Self>,
+        id: GroupId,
+        keys: Arc<GroupKeys>,
+        token: Option<web_api_types::GroupToken>,
+    ) -> GroupClient {
+        GroupClient::new(Arc::clone(self), id, keys, token)
     }
 
     /// Downloads the file stored before sync device groups were introduced.
@@ -143,11 +152,15 @@ impl Client {
         Ok(())
     }
 
-    /// Exchanges the group keys for a new group token.
-    pub(crate) async fn authenticate_group(&self, keys: &GroupKeys) -> ClientResult<GroupAccess> {
+    /// Exchanges the group name hash and authentication key for a new group token.
+    pub(crate) async fn authenticate_group(
+        &self,
+        name_hash: &GroupNameHash,
+        authentication_key: &dataans_crypto::AuthenticationKey,
+    ) -> ClientResult<GroupAccess> {
         let request = AuthenticateGroup {
-            name_hash: keys.name_hash().to_vec().into(),
-            authentication_key: authentication_key(keys),
+            name_hash: self::name_hash(name_hash),
+            authentication_key: self::authentication_key(authentication_key),
         };
 
         Ok(self
@@ -199,7 +212,11 @@ fn auth_cookie(auth_token: &SecretString) -> ClientResult<HeaderValue> {
     Ok(header)
 }
 
-fn authentication_key(keys: &GroupKeys) -> AuthenticationKey {
+fn authentication_key(key: &dataans_crypto::AuthenticationKey) -> AuthenticationKey {
     // The key is copied into the secret box directly, so the copy is zeroized on drop too.
-    SecretSlice::from(keys.authentication_key().expose_secret().to_vec()).into()
+    SecretSlice::from(key.expose_secret().to_vec()).into()
+}
+
+fn name_hash(name_hash: &GroupNameHash) -> web_api_types::GroupNameHash {
+    name_hash.as_bytes().to_vec().into()
 }

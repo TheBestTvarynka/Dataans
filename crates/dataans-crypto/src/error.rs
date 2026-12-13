@@ -11,6 +11,13 @@ pub enum CryptoError {
     /// The data is altered or encrypted with another key.
     #[error("failed to decrypt data: {0}")]
     Decryption(&'static str),
+
+    #[error("invalid operation checksum length: {0} bytes")]
+    InvalidChecksumLength(usize),
+
+    /// The operation body does not match its checksum.
+    #[error("operation checksum mismatch")]
+    ChecksumMismatch,
 }
 
 pub type CryptoResult<T> = Result<T, CryptoError>;
