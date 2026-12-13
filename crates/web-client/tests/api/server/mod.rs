@@ -18,8 +18,8 @@ use time::{Duration, OffsetDateTime};
 use tokio::sync::oneshot;
 use url::Url;
 use uuid::Uuid;
-use web_api_types::{AuthenticationKey, GroupId, GroupNameHash, GroupToken, Operation};
-use web_client::{Client, GroupClient, GroupCredentials};
+use web_api_types::{GroupId, GroupToken};
+use web_client::{Client, GroupClient, GroupKeys, MasterKey, PlainOperation};
 use web_server::WebServerState;
 use web_server::services::{Fs, TokenService};
 
@@ -123,32 +123,36 @@ pub fn group_token(key: &[u8], group_id: GroupId, expires_at: OffsetDateTime) ->
         .into()
 }
 
-pub fn random_credentials() -> GroupCredentials {
-    GroupCredentials {
-        name_hash: GroupNameHash::from(Uuid::new_v4().as_bytes().to_vec()),
-        authentication_key: AuthenticationKey::from(Uuid::new_v4().as_bytes().to_vec()),
-    }
+pub fn random_master_key() -> MasterKey {
+    let mut key = [0; 32];
+    key[..16].copy_from_slice(Uuid::new_v4().as_bytes());
+    key[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+
+    key.into()
 }
 
-/// Registers a new group with random credentials.
+/// Derives group keys from a random group name and master key.
+///
+/// [MasterKey::derive] is not used because it is too slow for tests.
+pub fn random_keys() -> GroupKeys {
+    GroupKeys::new(&Uuid::new_v4().to_string(), &random_master_key())
+}
+
+/// Registers a new group with random keys.
 pub async fn create_group(client: &Client) -> GroupClient {
-    client
-        .create_group(Uuid::new_v4().into(), random_credentials())
-        .await
-        .unwrap()
+    client.create_group(Uuid::new_v4().into(), random_keys()).await.unwrap()
 }
 
 /// Creates an operation with a random body.
 ///
 /// Operations are created one second apart from each other, so their order is deterministic.
-pub fn operation(group_id: GroupId, index: i64) -> Operation {
+pub fn operation(group: &GroupClient, index: i64) -> PlainOperation {
     let data = Uuid::new_v4().as_bytes().to_vec();
 
-    Operation {
+    PlainOperation {
         id: Uuid::new_v4().into(),
-        group_id,
         created_at: (OffsetDateTime::UNIX_EPOCH + Duration::seconds(index)).into(),
-        checksum: data.iter().rev().copied().collect::<Vec<_>>().into(),
-        data: Some(data.into()),
+        checksum: group.keys().checksum(&data),
+        data: Some(data),
     }
 }

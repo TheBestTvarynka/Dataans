@@ -17,6 +17,13 @@ tracing.workspace = true
 reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
 url.workspace = true
 
+# Crypto
+aes-gcm.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+pbkdf2 = "0.13"
+hkdf = "0.13"
+
 # Utils
 web-api-types.workspace = true
 thiserror.workspace = true

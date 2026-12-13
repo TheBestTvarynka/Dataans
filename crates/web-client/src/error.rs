@@ -2,7 +2,7 @@ use reqwest::StatusCode;
 use reqwest::header::InvalidHeaderValue;
 use thiserror::Error;
 use time::OffsetDateTime;
-use web_api_types::GroupId;
+use web_api_types::{GroupId, OperationId};
 
 /// Sync server API client error.
 #[derive(Debug, Error)]
@@ -32,6 +32,17 @@ pub enum Error {
     /// The group credentials belong to another group.
     ///
     /// It happens when the group was deleted and another group was registered with the same name and password.
+    #[error("failed to encrypt data: {0}")]
+    Encryption(&'static str),
+
+    /// The data is altered or encrypted with another key.
+    #[error("failed to decrypt data: {0}")]
+    Decryption(&'static str),
+
+    /// The decrypted operation does not match its checksum.
+    #[error("operation {0:?} checksum mismatch")]
+    ChecksumMismatch(OperationId),
+
     #[error("group credentials belong to group {actual:?} instead of {expected:?}")]
     GroupMismatch { expected: GroupId, actual: GroupId },
 }

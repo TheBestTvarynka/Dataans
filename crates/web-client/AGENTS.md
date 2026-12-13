@@ -12,13 +12,14 @@ The Sync Device Groups design is described in [`sync_groups.md`][1].
   The client sends its major and minor versions in the `dataans_version` header, and the server rejects other versions.
 * The client must not depend on the environment (env vars, files, global state).
   All keys and tokens are passed in constructors.
-* The client sends and receives only encrypted blobs.
-  Encryption and key derivation belong to the desktop application.
+* The client derives group keys and encrypts/decrypts operations and files (`src/crypto.rs`).
+  Follow the "Encryption key derivation" section of [`sync_groups.md`][1].
+  Callers pass and receive only unencrypted data; operation bodies are serialized by the desktop application.
 * Request and response bodies use types from the [`web-api-types`](../web-api-types/AGENTS.md) crate.
 
 ## Group tokens
 
-`GroupClient` reissues the group token using the group credentials when the token is missing, about to expire, or rejected by the server with `401 Unauthorized`.
+`GroupClient` reissues the group token using the group authentication key when the token is missing, about to expire, or rejected by the server with `401 Unauthorized`.
 A rejected request is retried once, so request bodies must be cheap to clone.
 The reissued token must belong to the same group id: a deleted group name may be reused by another group.
 
@@ -32,6 +33,7 @@ The server uses a fresh PostgreSQL database per test (created with `sqlx::test`)
 DATABASE_URL=postgres://postgres:<password>@localhost:5432/postgres cargo test -p web-client
 ```
 
+Tests derive group keys from random master keys: `MasterKey::derive` runs 1 200 000 PBKDF2 iterations and is slow in debug builds.
 The tests enable the `web-server` `fs` and `dev` features, so Cloudflare Access authentication is disabled.
 
 [1]: ../../doc/sync_groups.md

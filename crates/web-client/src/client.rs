@@ -7,8 +7,8 @@ use time::OffsetDateTime;
 use url::Url;
 use web_api_types::{AuthenticateGroup, CreateGroup, FileId, GroupAccess, GroupId, VERSION_HEADER};
 
-use crate::group::{GroupClient, GroupCredentials};
-use crate::{CLIENT_VERSION, ClientResult, Error, jwt};
+use crate::group::GroupClient;
+use crate::{CLIENT_VERSION, ClientResult, Error, GroupKeys, jwt};
 
 /// Sync server API client.
 ///
@@ -77,11 +77,11 @@ impl Client {
     /// Registers a new group on the sync server.
     ///
     /// Returns the group client with the issued group token.
-    pub async fn create_group(&self, id: GroupId, credentials: GroupCredentials) -> ClientResult<GroupClient> {
+    pub async fn create_group(&self, id: GroupId, keys: GroupKeys) -> ClientResult<GroupClient> {
         let request = CreateGroup {
             id,
-            name_hash: credentials.name_hash.clone(),
-            authentication_key: credentials.authentication_key.clone(),
+            name_hash: keys.name_hash().clone(),
+            authentication_key: keys.authentication_key().clone(),
         };
         let access = self
             .send(self.request(Method::POST, "group")?.json(&request))
@@ -96,38 +96,30 @@ impl Client {
             });
         }
 
-        Ok(GroupClient::new(self.clone(), id, credentials, Some(access.token)))
+        Ok(GroupClient::new(self.clone(), id, keys, Some(access.token)))
     }
 
     /// Joins the existing group.
     ///
     /// The group is looked up by the group name hash.
     /// Returns the group client with the issued group token.
-    pub async fn join_group(&self, credentials: GroupCredentials) -> ClientResult<GroupClient> {
-        let access = self.authenticate_group(&credentials).await?;
+    pub async fn join_group(&self, keys: GroupKeys) -> ClientResult<GroupClient> {
+        let access = self.authenticate_group(&keys).await?;
 
-        Ok(GroupClient::new(
-            self.clone(),
-            access.id,
-            credentials,
-            Some(access.token),
-        ))
+        Ok(GroupClient::new(self.clone(), access.id, keys, Some(access.token)))
     }
 
     /// Creates a client for the group known to the device.
     ///
     /// `token` is the previously issued group token, if any.
     /// No requests are sent: the group token is issued on the first request when it is missing or expired.
-    pub fn group(
-        &self,
-        id: GroupId,
-        credentials: GroupCredentials,
-        token: Option<web_api_types::GroupToken>,
-    ) -> GroupClient {
-        GroupClient::new(self.clone(), id, credentials, token)
+    pub fn group(&self, id: GroupId, keys: GroupKeys, token: Option<web_api_types::GroupToken>) -> GroupClient {
+        GroupClient::new(self.clone(), id, keys, token)
     }
 
     /// Downloads the file stored before sync device groups were introduced.
+    ///
+    /// The file is returned as is: it is encrypted with the key used before sync device groups.
     // TODO(#222): remove when all clients have migrated their files to groups.
     #[deprecated = "files must be downloaded from their groups"]
     pub async fn download_legacy_file(&self, id: FileId) -> ClientResult<Vec<u8>> {
@@ -147,11 +139,11 @@ impl Client {
         Ok(())
     }
 
-    /// Exchanges the group credentials for a new group token.
-    pub(crate) async fn authenticate_group(&self, credentials: &GroupCredentials) -> ClientResult<GroupAccess> {
+    /// Exchanges the group keys for a new group token.
+    pub(crate) async fn authenticate_group(&self, keys: &GroupKeys) -> ClientResult<GroupAccess> {
         let request = AuthenticateGroup {
-            name_hash: credentials.name_hash.clone(),
-            authentication_key: credentials.authentication_key.clone(),
+            name_hash: keys.name_hash().clone(),
+            authentication_key: keys.authentication_key().clone(),
         };
 
         Ok(self

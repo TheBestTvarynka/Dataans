@@ -9164,13 +9164,18 @@ dependencies = [
 name = "web-client"
 version = "0.4.0"
 dependencies = [
+ "aes-gcm",
  "base64ct",
  "bytes",
+ "hkdf",
+ "hmac",
  "jsonwebtoken",
+ "pbkdf2",
  "reqwest",
  "rocket",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "sqlx",
  "thiserror 2.0.21",
  "time",
