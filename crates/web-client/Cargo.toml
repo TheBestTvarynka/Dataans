@@ -1,0 +1,45 @@
+[package]
+name = "web-client"
+# The version must be the same as the `web-server` version: the client sends its major and minor versions in the `dataans_version` header.
+version = "0.4.0"
+description = "Dataans sync server API client"
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# Logging
+tracing.workspace = true
+
+# Web
+reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
+url.workspace = true
+
+# Utils
+web-api-types.workspace = true
+thiserror.workspace = true
+time = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1.0"
+base64ct = { version = "1.8", features = ["alloc"] }
+bytes = "1.11"
+
+[dev-dependencies]
+# Db
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "migrate", "tls-rustls"] }
+
+# Web
+# The `dev` feature disables Cloudflare Access authentication, and the `fs` feature stores files in the local file system.
+web-server = { path = "../web-server", default-features = false, features = ["fs", "dev"] }
+rocket = { workspace = true }
+
+# Crypto
+jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
+
+# Utils
+uuid = { workspace = true, features = ["v4"] }
+
+# Runtime
+tokio = { workspace = true, features = ["full"] }

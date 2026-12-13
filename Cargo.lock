@@ -9161,6 +9161,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "web-client"
+version = "0.4.0"
+dependencies = [
+ "base64ct",
+ "bytes",
+ "jsonwebtoken",
+ "reqwest",
+ "rocket",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "web-api-types",
+ "web-server",
+]
+
+[[package]]
 name = "web-server"
 version = "0.4.0"
 dependencies = [
