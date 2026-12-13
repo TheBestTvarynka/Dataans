@@ -168,6 +168,8 @@ pub fn derive_encryption_key(password: &[u8], salt: &[u8]) -> CryptoResult<Encry
 }
 
 /// Computes argon2 hash of the encryption key.
+// TODO(#221): remove when the client supports sync device groups.
+#[allow(dead_code)]
 pub fn hash_encryption_key(key: &EncryptionKey) -> Result<String, CryptoError> {
     let hash: PasswordHash = Argon2::default().hash_password(key.as_ref())?;
     let hash = hash.to_string();
@@ -176,6 +178,8 @@ pub fn hash_encryption_key(key: &EncryptionKey) -> Result<String, CryptoError> {
 }
 
 /// Verifies that the provided encryption key matches the hash.
+// TODO(#221): remove when the client supports sync device groups.
+#[allow(dead_code)]
 pub fn verify_encryption_key_hash(key: &EncryptionKey, hash: &str) -> Result<(), CryptoError> {
     let parsed_hash = PasswordHash::new(hash).map_err(argon2::password_hash::Error::from)?;
 

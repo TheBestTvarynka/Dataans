@@ -13,6 +13,9 @@ pub enum Error {
     #[error("invalid {0}")]
     InvalidData(&'static str),
 
+    #[error("invalid operation: {0}")]
+    InvalidOperation(&'static str),
+
     #[error("internal error: {0}")]
     Internal(&'static str),
 
@@ -25,6 +28,15 @@ pub enum Error {
     #[error("unauthorized: {0}")]
     Unauthorized(&'static str),
 
+    #[error("conflict: {0}")]
+    Conflict(&'static str),
+
+    #[error("gone: {0}")]
+    Gone(&'static str),
+
+    #[error("incompatible client version: {0}")]
+    IncompatibleVersion(String),
+
     #[error("reqwest error: {0}")]
     Reqwest(#[from] reqwest::Error),
 
@@ -34,10 +46,12 @@ pub enum Error {
 
 impl From<DbError> for Error {
     fn from(err: DbError) -> Self {
-        if let DbError::SqlxError(sqlx::Error::RowNotFound) = err {
-            Self::NotFound
-        } else {
-            Self::DbError(err)
+        match err {
+            DbError::SqlxError(sqlx::Error::RowNotFound) => Self::NotFound,
+            DbError::InvalidOperation(reason) => Self::InvalidOperation(reason),
+            DbError::GroupAlreadyExists => Self::Conflict("group with the same id or name already exists"),
+            DbError::GroupDeleted => Self::Gone("group is deleted"),
+            err => Self::DbError(err),
         }
     }
 }
@@ -56,10 +70,13 @@ impl From<Error> for web_api_types::Error {
                 error!(err);
                 Self::Internal("internal error".into())
             }
-            Error::InvalidData(_) => Self::InvalidData(error.to_string()),
+            Error::InvalidData(_) | Error::InvalidOperation(_) => Self::InvalidData(error.to_string()),
             Error::Io(_) => Self::Internal("internal IO error".into()),
             Error::FileSaver(_) => Self::Internal("internal file saver error".into()),
             Error::Unauthorized(err) => Self::Unauthorized(err.into()),
+            Error::Conflict(err) => Self::Conflict(err.into()),
+            Error::Gone(err) => Self::Gone(err.into()),
+            Error::IncompatibleVersion(_) => Self::IncompatibleVersion(error.to_string()),
             Error::Reqwest(err) => {
                 error!(?err);
                 Self::Internal("failed to fetch".into())

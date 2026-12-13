@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
-use web_api_types::{BlockChecksum, Blocks, Operation};
+use uuid::Uuid;
+use web_api_types::{BlockChecksum, Blocks, Operation, OperationId};
 
 use crate::Result;
 use crate::db::{Operation as OperationModel, OperationsDb};
@@ -17,16 +18,16 @@ impl<D> Data<D> {
 }
 
 impl<D: OperationsDb> Data<D> {
-    pub async fn blocks(&self, items_per_block: usize) -> Result<Blocks> {
-        let operations = self.db.operations(0).await?;
+    pub async fn blocks(&self, group_id: Uuid, items_per_block: usize) -> Result<Blocks> {
+        let checksums = self.db.checksums(group_id).await?;
 
-        let blocks = operations
+        let blocks = checksums
             .chunks(items_per_block)
-            .map(|operations| {
+            .map(|checksums| {
                 let mut hasher = Sha256::new();
 
-                for operation in operations {
-                    hasher.update(&operation.checksum);
+                for checksum in checksums {
+                    hasher.update(checksum);
                 }
 
                 BlockChecksum::from(hasher.finalize().to_vec())
@@ -36,32 +37,47 @@ impl<D: OperationsDb> Data<D> {
         Ok(Blocks::from(blocks))
     }
 
-    pub async fn operations(&self, operations_to_skip: usize) -> Result<Vec<Operation>> {
-        let operations = self.db.operations(operations_to_skip).await?;
+    pub async fn operations(&self, group_id: Uuid, operations_to_skip: usize) -> Result<Vec<Operation>> {
+        let operations = self.db.operations(group_id, operations_to_skip).await?;
 
         Ok(operations
             .into_iter()
             .map(|operation| Operation {
                 id: operation.id.into(),
+                group_id: operation.group_id.into(),
                 created_at: operation.created_at.into(),
-                data: operation.data.into(),
+                data: operation.data.map(Into::into),
                 checksum: operation.checksum.into(),
             })
             .collect())
     }
 
-    pub async fn add_operations(&self, operations: Vec<Operation>) -> Result<()> {
+    pub async fn add_operations(&self, group_id: Uuid, operations: Vec<Operation>) -> Result<()> {
         let operations_models: Vec<OperationModel> = operations
             .into_iter()
             .map(|operation| OperationModel {
                 id: operation.id.into(),
+                group_id: operation.group_id.into(),
                 created_at: operation.created_at.into(),
-                data: operation.data.into(),
+                data: operation.data.map(Into::into),
                 checksum: operation.checksum.into(),
             })
             .collect();
 
-        self.db.add_operations(&operations_models).await?;
+        self.db.add_operations(group_id, &operations_models).await?;
+
+        Ok(())
+    }
+
+    /// Wipes out bodies of the group operations.
+    ///
+    /// Read more: [Sync Device Groups][1], section "Purging".
+    ///
+    /// [1]: ../../../../doc/sync_groups.md#purging
+    pub async fn purge_operations(&self, group_id: Uuid, operation_ids: Vec<OperationId>) -> Result<()> {
+        let operation_ids = operation_ids.into_iter().map(Uuid::from).collect::<Vec<_>>();
+
+        self.db.purge_operations(group_id, &operation_ids).await?;
 
         Ok(())
     }

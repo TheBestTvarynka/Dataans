@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update groups set is_deleted = true, name_hash = null, key_hash = null where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d453ccf3f65fff1e014031e92e6580dab1c9e07f42497eee4ff5b5b68815f7ff"
+}

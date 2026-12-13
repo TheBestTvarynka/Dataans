@@ -13,33 +13,38 @@ mod error;
 mod logging;
 mod routes;
 pub mod services;
+#[cfg(test)]
+mod tests;
 
 use std::env;
 use std::sync::Arc;
 
 pub use error::{Error, Result};
-use rocket::routes;
+use rocket::{Build, Rocket, routes};
+use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::db::PostgresDb;
-use crate::services::{Data as DataService, UserService};
+use crate::services::{Data as DataService, GroupService, TokenService};
 
 const CF_TEAM_NAME: &str = "DATAANS_WEB_SERVER_CF_TEAM_NAME";
 const CF_AUD: &str = "DATAANS_WEB_CF_AUD";
 const DATABASE_URL: &str = "DATAANS_WEB_SERVER_DATABASE_URL";
+const GROUP_TOKEN_KEY: &str = "DATAANS_WEB_SERVER_GROUP_TOKEN_KEY";
 
 pub struct State<D, S> {
     pub cf_team_name: String,
     pub cf_aud: String,
     pub data_service: DataService<D>,
-    pub user_service: UserService<D>,
-    pub file_saver: S,
+    pub group_service: GroupService<D, S>,
+    pub file_saver: Arc<S>,
 }
 
-#[cfg(feature = "fs")]
+// Tests always use the local file system storage.
+#[cfg(any(feature = "fs", test))]
 pub type WebServerState = State<PostgresDb, crate::services::Fs>;
 
-#[cfg(feature = "fs")]
+#[cfg(any(feature = "fs", test))]
 async fn prepare_file_loader() -> crate::services::Fs {
     use std::path::PathBuf;
 
@@ -57,7 +62,7 @@ async fn prepare_file_loader() -> crate::services::Fs {
     crate::services::Fs::new(files_dir)
 }
 
-#[cfg(feature = "tigris")]
+#[cfg(all(feature = "tigris", not(feature = "fs"), not(test)))]
 async fn prepare_file_loader() -> crate::services::Tigris {
     use aws_config::{BehaviorVersion, load_defaults};
 
@@ -69,7 +74,7 @@ async fn prepare_file_loader() -> crate::services::Tigris {
     )
 }
 
-#[cfg(feature = "tigris")]
+#[cfg(all(feature = "tigris", not(feature = "fs"), not(test)))]
 pub type WebServerState = State<PostgresDb, crate::services::Tigris>;
 
 impl WebServerState {
@@ -95,16 +100,71 @@ impl WebServerState {
 
         sqlx::migrate!().run(&pool).await.expect("Failed to run migrations");
 
+        let group_token_key = env::var(GROUP_TOKEN_KEY).expect("group token signing key env var should be set");
+        let token_service =
+            TokenService::new(group_token_key.as_bytes()).expect("group token signing key should be valid");
+
+        Self::with(cf_team_name, cf_aud, pool, prepare_file_loader().await, token_service)
+    }
+}
+
+impl<S> State<PostgresDb, S> {
+    pub fn with(
+        cf_team_name: String,
+        cf_aud: String,
+        pool: PgPool,
+        file_saver: S,
+        token_service: TokenService,
+    ) -> Self {
         let db = Arc::new(PostgresDb::new(pool));
+        let file_saver = Arc::new(file_saver);
 
         Self {
             cf_team_name,
             cf_aud,
             data_service: DataService::new(Arc::clone(&db)),
-            user_service: UserService::new(Arc::clone(&db)),
-            file_saver: prepare_file_loader().await,
+            group_service: GroupService::new(db, Arc::clone(&file_saver), token_service),
+            file_saver,
         }
     }
+}
+
+/// Builds the web server with all routes mounted.
+fn build_rocket(state: WebServerState) -> Rocket<Build> {
+    rocket::build()
+        .manage(state)
+        .mount(
+            "/data",
+            routes![
+                routes::blocks,
+                routes::operations,
+                routes::add_operations,
+                routes::purge_operations,
+            ],
+        )
+        .mount("/file", legacy_file_routes())
+        .mount(
+            "/group",
+            routes![
+                routes::create_group,
+                routes::authenticate_group,
+                routes::delete_group,
+                routes::upload,
+                routes::download,
+                routes::exists,
+                routes::delete,
+            ],
+        )
+        .mount(
+            "/health",
+            routes![routes::health, routes::health_auth, routes::cf_token],
+        )
+}
+
+// TODO(#222): remove legacy file routes when all clients have migrated their files to groups.
+#[allow(deprecated)]
+fn legacy_file_routes() -> Vec<rocket::Route> {
+    routes![routes::download_legacy, routes::delete_legacy]
 }
 
 #[rocket::main]
@@ -116,20 +176,7 @@ async fn main() -> std::result::Result<(), Box<rocket::Error>> {
 
     let state = WebServerState::new().await;
 
-    let _rocket = rocket::build()
-        .manage(state)
-        .mount(
-            "/data",
-            routes![routes::blocks, routes::operations, routes::add_operations,],
-        )
-        .mount("/file", routes![routes::upload, routes::download, routes::exists,])
-        .mount("/user", routes![routes::get_user, routes::init_user,])
-        .mount(
-            "/health",
-            routes![routes::health, routes::health_auth, routes::cf_token],
-        )
-        .launch()
-        .await?;
+    let _rocket = build_rocket(state).launch().await?;
 
     Ok(())
 }

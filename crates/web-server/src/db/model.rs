@@ -6,13 +6,31 @@ use uuid::Uuid;
 #[derive(Debug, FromRow, Serialize, Deserialize)]
 pub struct Operation {
     pub id: Uuid,
+    pub group_id: Uuid,
     pub created_at: OffsetDateTime,
-    pub data: Vec<u8>,
+    /// Encrypted operation body.
+    ///
+    /// INVARIANT: `None` if and only if the operation is purged.
+    pub data: Option<Vec<u8>>,
     pub checksum: Vec<u8>,
 }
 
-#[derive(Debug, FromRow, Serialize, Deserialize)]
-pub struct User {
+#[derive(Debug, FromRow)]
+pub struct Group {
     pub id: Uuid,
-    pub secret_key_hash: String,
+    /// INVARIANT: `None` if and only if the group is deleted.
+    pub name_hash: Option<Vec<u8>>,
+    /// Argon2 hash of the group authentication key in the PHC string format.
+    ///
+    /// INVARIANT: `None` if and only if the group is deleted.
+    pub key_hash: Option<Vec<u8>>,
+    pub is_deleted: bool,
+}
+
+/// New group data.
+#[derive(Debug)]
+pub struct NewGroup {
+    pub id: Uuid,
+    pub name_hash: Vec<u8>,
+    pub key_hash: Vec<u8>,
 }

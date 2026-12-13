@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select checksum from operation where group_id = $1 order by created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "checksum",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "operation",
+            "name": "checksum"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "26d7c6afeaee2109a000886864de4de72b03658534be96787d0567412ccc34dc"
+}
