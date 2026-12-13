@@ -77,6 +77,8 @@ impl TokenService {
 
 #[cfg(test)]
 mod tests {
+    use secrecy::ExposeSecret;
+
     use super::*;
 
     const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
@@ -88,7 +90,7 @@ mod tests {
 
         let token = service.issue(group_id).unwrap();
 
-        assert_eq!(service.verify(token.as_ref()).unwrap(), group_id);
+        assert_eq!(service.verify(token.expose_secret()).unwrap(), group_id);
     }
 
     #[test]
@@ -98,7 +100,10 @@ mod tests {
 
         let token = another_service.issue(Uuid::new_v4()).unwrap();
 
-        assert!(matches!(service.verify(token.as_ref()), Err(Error::Unauthorized(_))));
+        assert!(matches!(
+            service.verify(token.expose_secret()),
+            Err(Error::Unauthorized(_))
+        ));
     }
 
     #[test]

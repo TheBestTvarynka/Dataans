@@ -12,9 +12,10 @@ The Sync Device Groups design is described in [`sync_groups.md`][1].
   The client sends its major and minor versions in the `dataans_version` header, and the server rejects other versions.
 * The client must not depend on the environment (env vars, files, global state).
   All keys and tokens are passed in constructors.
-* The client derives group keys and encrypts/decrypts operations and files (`src/crypto.rs`).
-  Follow the "Encryption key derivation" section of [`sync_groups.md`][1].
+* The client encrypts and decrypts operations and files using the [`dataans-crypto`](../dataans-crypto/AGENTS.md) crate.
+  Do not implement cryptography in this crate.
   Callers pass and receive only unencrypted data; operation bodies are serialized by the desktop application.
+* Keep all keys and tokens in `secrecy` types and mark HTTP headers that carry them as sensitive.
 * Request and response bodies use types from the [`web-api-types`](../web-api-types/AGENTS.md) crate.
 
 ## Group tokens

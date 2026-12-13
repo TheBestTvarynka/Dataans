@@ -2,6 +2,7 @@ use reqwest::StatusCode;
 use sqlx::PgPool;
 use uuid::Uuid;
 use web_api_types::FileId;
+use web_client::dataans_crypto::CryptoError;
 use web_client::{Error, GroupKeys};
 
 use crate::server::{TestServer, create_group, random_master_key};
@@ -53,7 +54,7 @@ async fn file_decryption_with_another_key_fails(pool: PgPool) {
         .await
         .unwrap_err();
 
-    assert!(matches!(error, Error::Decryption(_)));
+    assert!(matches!(error, Error::Crypto(CryptoError::Decryption(_))));
 }
 
 #[sqlx::test(migrations = "../web-server/migrations")]

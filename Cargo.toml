@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["dataans/common", "dataans/src-tauri", "dataans", "crates/web-server", "crates/web-api-types", "crates/web-client"]
+members = ["dataans/common", "dataans/src-tauri", "dataans", "crates/web-server", "crates/web-api-types", "crates/web-client", "crates/dataans-crypto"]
 
 [workspace.package]
 edition = "2024"
@@ -25,9 +25,14 @@ url = "2.5"
 sha2 = "0.11"
 aes-gcm = "0.11"
 hmac = "0.13"
+pbkdf2 = "0.13"
+hkdf = "0.13"
+secrecy = "0.10"
+zeroize = "1.9"
 
 # Utils
 web-api-types = { path = "crates/web-api-types" }
+dataans-crypto = { path = "crates/dataans-crypto" }
 thiserror = "2.0"
 time = { version = "0.3", default-features = false }
 uuid = { version = "1.29", default-features = false }

@@ -12,6 +12,7 @@ use jsonwebtoken::{EncodingKey, Header, encode};
 use rocket::config::LogLevel;
 use rocket::fairing::AdHoc;
 use rocket::{Config, Shutdown};
+use secrecy::SecretString;
 use serde::Serialize;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -80,7 +81,7 @@ impl TestServer {
     pub fn client(&self) -> Client {
         Client::new(
             self.url.clone(),
-            &auth_token(OffsetDateTime::now_utc() + Duration::hours(1)),
+            auth_token(OffsetDateTime::now_utc() + Duration::hours(1)),
         )
         .unwrap()
     }
@@ -96,11 +97,11 @@ impl Drop for TestServer {
 /// Creates a dummy Cloudflare Access token.
 ///
 /// The test server does not verify it, but the client needs its expiration time.
-pub fn auth_token(expires_at: OffsetDateTime) -> String {
+pub fn auth_token(expires_at: OffsetDateTime) -> SecretString {
     let header = Base64UrlUnpadded::encode_string(br#"{"alg":"none","typ":"JWT"}"#);
     let body = Base64UrlUnpadded::encode_string(format!(r#"{{"exp":{}}}"#, expires_at.unix_timestamp()).as_bytes());
 
-    format!("{header}.{body}.dev")
+    format!("{header}.{body}.dev").into()
 }
 
 /// Creates a group token signed with `key`.
@@ -124,11 +125,9 @@ pub fn group_token(key: &[u8], group_id: GroupId, expires_at: OffsetDateTime) ->
 }
 
 pub fn random_master_key() -> MasterKey {
-    let mut key = [0; 32];
-    key[..16].copy_from_slice(Uuid::new_v4().as_bytes());
-    key[16..].copy_from_slice(Uuid::new_v4().as_bytes());
+    let key = [*Uuid::new_v4().as_bytes(), *Uuid::new_v4().as_bytes()].concat();
 
-    key.into()
+    MasterKey::from_slice(&key).unwrap()
 }
 
 /// Derives group keys from a random group name and master key.
@@ -152,7 +151,7 @@ pub fn operation(group: &GroupClient, index: i64) -> PlainOperation {
     PlainOperation {
         id: Uuid::new_v4().into(),
         created_at: (OffsetDateTime::UNIX_EPOCH + Duration::seconds(index)).into(),
-        checksum: group.keys().checksum(&data),
+        checksum: group.keys().checksum_key().checksum(&data).to_vec().into(),
         data: Some(data),
     }
 }

@@ -1,4 +1,5 @@
 use rocket::http::{Header, Status};
+use secrecy::ExposeSecret;
 use sqlx::PgPool;
 use web_api_types::{AuthenticateGroup, AuthenticationKey, GROUP_TOKEN_HEADER, GroupAccess, GroupNameHash};
 
@@ -108,7 +109,7 @@ async fn authenticate_group(pool: PgPool) {
     let access = response.into_json::<GroupAccess>().await.unwrap();
     assert_eq!(Uuid::from(access.id), group.id);
 
-    let token: String = access.token.into();
+    let token = access.token.expose_secret().to_owned();
     let response = server
         .get("/data/block?items_per_block=10")
         .header(Header::new(GROUP_TOKEN_HEADER, token))
@@ -232,11 +233,12 @@ async fn delete_group_with_invalid_token_fails(pool: PgPool) {
     let group = server.create_group().await;
 
     // Token signed with another key.
-    let token: String = TokenService::new(b"another-group-token-signing-key-0123456789")
+    let token = TokenService::new(b"another-group-token-signing-key-0123456789")
         .unwrap()
         .issue(group.id)
         .unwrap()
-        .into();
+        .expose_secret()
+        .to_owned();
     let response = server
         .delete("/group")
         .header(Header::new(GROUP_TOKEN_HEADER, token))

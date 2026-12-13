@@ -2023,6 +2023,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dataans-crypto"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "hkdf",
+ "hmac",
+ "pbkdf2",
+ "secrecy",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "dataans-ui"
 version = "0.4.0"
 dependencies = [
@@ -6846,6 +6860,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrecy"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9154,6 +9177,7 @@ version = "0.2.0"
 dependencies = [
  "derive_more",
  "rocket",
+ "secrecy",
  "serde",
  "serde_json",
  "time",
@@ -9164,18 +9188,15 @@ dependencies = [
 name = "web-client"
 version = "0.4.0"
 dependencies = [
- "aes-gcm",
  "base64ct",
  "bytes",
- "hkdf",
- "hmac",
+ "dataans-crypto",
  "jsonwebtoken",
- "pbkdf2",
  "reqwest",
  "rocket",
+ "secrecy",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "sqlx",
  "thiserror 2.0.21",
  "time",
@@ -9185,6 +9206,7 @@ dependencies = [
  "uuid",
  "web-api-types",
  "web-server",
+ "zeroize",
 ]
 
 [[package]]
@@ -9198,6 +9220,7 @@ dependencies = [
  "jsonwebtoken",
  "reqwest",
  "rocket",
+ "secrecy",
  "serde",
  "sha2 0.11.3",
  "sqlx",

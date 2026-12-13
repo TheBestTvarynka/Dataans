@@ -1,4 +1,5 @@
 use reqwest::StatusCode;
+use secrecy::SecretString;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use web_client::{Client, Error};
@@ -21,7 +22,7 @@ async fn sync_server_url_without_trailing_slash(pool: PgPool) {
     url.set_path("");
     let url = format!("{}api", url).parse().unwrap();
 
-    let client = Client::new(url, &auth_token(OffsetDateTime::now_utc() + Duration::hours(1))).unwrap();
+    let client = Client::new(url, auth_token(OffsetDateTime::now_utc() + Duration::hours(1))).unwrap();
 
     // The client appends the slash, so endpoints are joined to the `api` path instead of replacing it.
     let error = client.health().await.unwrap_err();
@@ -33,7 +34,7 @@ async fn expired_auth_token_fails(pool: PgPool) {
     let server = TestServer::spawn(pool).await;
     let client = Client::new(
         server.url.clone(),
-        &auth_token(OffsetDateTime::now_utc() - Duration::minutes(1)),
+        auth_token(OffsetDateTime::now_utc() - Duration::minutes(1)),
     )
     .unwrap();
 
@@ -44,5 +45,8 @@ async fn expired_auth_token_fails(pool: PgPool) {
 fn malformed_auth_token_fails() {
     let url = "http://localhost/".parse().unwrap();
 
-    assert!(matches!(Client::new(url, "not a jwt"), Err(Error::InvalidAuthToken(_))));
+    assert!(matches!(
+        Client::new(url, SecretString::from("not a jwt")),
+        Err(Error::InvalidAuthToken(_))
+    ));
 }

@@ -32,12 +32,11 @@ pub enum Error {
     /// The group credentials belong to another group.
     ///
     /// It happens when the group was deleted and another group was registered with the same name and password.
-    #[error("failed to encrypt data: {0}")]
-    Encryption(&'static str),
-
-    /// The data is altered or encrypted with another key.
-    #[error("failed to decrypt data: {0}")]
-    Decryption(&'static str),
+    /// Encryption or decryption failed.
+    ///
+    /// Decryption fails when the data is altered or encrypted with another key.
+    #[error("cryptography error")]
+    Crypto(#[from] dataans_crypto::CryptoError),
 
     /// The decrypted operation does not match its checksum.
     #[error("operation {0:?} checksum mismatch")]

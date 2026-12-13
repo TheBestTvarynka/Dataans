@@ -3,9 +3,11 @@ use std::time::Duration;
 use reqwest::header::{COOKIE, HeaderMap, HeaderValue};
 use reqwest::redirect::Policy;
 use reqwest::{Method, RequestBuilder, Response};
+use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use time::OffsetDateTime;
 use url::Url;
-use web_api_types::{AuthenticateGroup, CreateGroup, FileId, GroupAccess, GroupId, VERSION_HEADER};
+use web_api_types::{AuthenticateGroup, AuthenticationKey, CreateGroup, FileId, GroupAccess, GroupId, VERSION_HEADER};
+use zeroize::Zeroizing;
 
 use crate::group::GroupClient;
 use crate::{CLIENT_VERSION, ClientResult, Error, GroupKeys, jwt};
@@ -22,6 +24,8 @@ pub struct Client {
     /// INVARIANT: The URL path ends with `/`, so endpoint paths can be joined to it.
     sync_server: Url,
     /// Cloudflare Access token expiration time.
+    /// Cloudflare Access token.
+    auth_token: SecretString,
     auth_token_expires_at: OffsetDateTime,
 }
 
@@ -29,8 +33,8 @@ impl Client {
     /// Creates a new sync server API client.
     ///
     /// `auth_token` is the Cloudflare Access token (JWT) obtained during the sign-in.
-    pub fn new(mut sync_server: Url, auth_token: &str) -> ClientResult<Self> {
-        let auth_token_expires_at = jwt::expiration_time(auth_token)?;
+    pub fn new(mut sync_server: Url, auth_token: SecretString) -> ClientResult<Self> {
+        let auth_token_expires_at = jwt::expiration_time(auth_token.expose_secret())?;
 
         if !sync_server.path().ends_with('/') {
             let path = format!("{}/", sync_server.path());
@@ -38,9 +42,8 @@ impl Client {
         }
 
         let mut headers = HeaderMap::new();
-        let mut cookie = HeaderValue::from_str(&format!("CF_Authorization={auth_token}"))?;
-        cookie.set_sensitive(true);
-        headers.insert(COOKIE, cookie);
+        // Check the token once, so requests do not fail on an invalid header value.
+        auth_cookie(&auth_token)?;
         headers.insert(VERSION_HEADER, HeaderValue::from_static(CLIENT_VERSION));
 
         let http = reqwest::Client::builder()
@@ -56,6 +59,7 @@ impl Client {
         Ok(Self {
             http,
             sync_server,
+            auth_token,
             auth_token_expires_at,
         })
     }
@@ -80,8 +84,8 @@ impl Client {
     pub async fn create_group(&self, id: GroupId, keys: GroupKeys) -> ClientResult<GroupClient> {
         let request = CreateGroup {
             id,
-            name_hash: keys.name_hash().clone(),
-            authentication_key: keys.authentication_key().clone(),
+            name_hash: keys.name_hash().to_vec().into(),
+            authentication_key: authentication_key(&keys),
         };
         let access = self
             .send(self.request(Method::POST, "group")?.json(&request))
@@ -142,8 +146,8 @@ impl Client {
     /// Exchanges the group keys for a new group token.
     pub(crate) async fn authenticate_group(&self, keys: &GroupKeys) -> ClientResult<GroupAccess> {
         let request = AuthenticateGroup {
-            name_hash: keys.name_hash().clone(),
-            authentication_key: keys.authentication_key().clone(),
+            name_hash: keys.name_hash().to_vec().into(),
+            authentication_key: authentication_key(keys),
         };
 
         Ok(self
@@ -161,7 +165,10 @@ impl Client {
             return Err(Error::AuthTokenExpired(self.auth_token_expires_at));
         }
 
-        Ok(self.http.request(method, self.sync_server.join(path)?))
+        Ok(self
+            .http
+            .request(method, self.sync_server.join(path)?)
+            .header(COOKIE, auth_cookie(&self.auth_token)?))
     }
 
     /// Sends the request and converts unsuccessful responses into [Error::Api].
@@ -178,4 +185,21 @@ impl Client {
 
         Err(Error::Api { status, message })
     }
+}
+
+/// Creates the Cloudflare Access cookie header value.
+///
+/// The header value is marked as sensitive, so it is not printed.
+fn auth_cookie(auth_token: &SecretString) -> ClientResult<HeaderValue> {
+    let cookie = Zeroizing::new(format!("CF_Authorization={}", auth_token.expose_secret()));
+
+    let mut header = HeaderValue::from_str(&cookie)?;
+    header.set_sensitive(true);
+
+    Ok(header)
+}
+
+fn authentication_key(keys: &GroupKeys) -> AuthenticationKey {
+    // The key is copied into the secret box directly, so the copy is zeroized on drop too.
+    SecretSlice::from(keys.authentication_key().expose_secret().to_vec()).into()
 }

@@ -1,7 +1,9 @@
 use std::sync::{Arc, RwLock};
 
 use bytes::Bytes;
+use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
+use secrecy::ExposeSecret;
 use time::{Duration, OffsetDateTime};
 use web_api_types::{
     Blocks, CreationDate, FileId, GROUP_TOKEN_HEADER, GroupId, GroupToken, Operation, OperationChecksumValue,
@@ -24,7 +26,7 @@ pub struct PlainOperation {
     ///
     /// A purged operation does not have a body.
     pub data: Option<Vec<u8>>,
-    /// Operation checksum computed with [GroupKeys::checksum].
+    /// Operation checksum computed with [dataans_crypto::ChecksumKey::checksum].
     ///
     /// The checksum is kept when the operation is purged.
     pub checksum: OperationChecksumValue,
@@ -40,7 +42,7 @@ struct CachedToken {
 
 impl CachedToken {
     fn new(token: GroupToken) -> Self {
-        let expires_at = jwt::expiration_time(token.as_ref())
+        let expires_at = jwt::expiration_time(token.expose_secret())
             .inspect_err(|error| warn!(%error, "Failed to extract the group token expiration time"))
             .ok();
 
@@ -134,11 +136,11 @@ impl GroupClient {
             .map(|operation| {
                 let data = operation
                     .data
-                    .map(|data| self.keys.decrypt(data.as_ref()))
+                    .map(|data| self.keys.encryption_key().decrypt(data.as_ref()))
                     .transpose()?;
 
                 if let Some(data) = &data
-                    && self.keys.checksum(data).as_ref() != operation.checksum.as_ref()
+                    && self.keys.checksum_key().checksum(data).as_slice() != operation.checksum.as_ref().as_slice()
                 {
                     return Err(Error::ChecksumMismatch(operation.id));
                 }
@@ -167,7 +169,7 @@ impl GroupClient {
                     data: operation
                         .data
                         .as_deref()
-                        .map(|data| self.keys.encrypt(data))
+                        .map(|data| self.keys.encryption_key().encrypt(data))
                         .transpose()?
                         .map(Into::into),
                     checksum: operation.checksum.clone(),
@@ -197,7 +199,7 @@ impl GroupClient {
     pub async fn upload_file(&self, id: FileId, data: &[u8]) -> ClientResult<()> {
         let path = format!("group/file/{}", id.as_ref());
         // `Bytes` is cheap to clone, so the request can be retried without copying the file.
-        let data = Bytes::from(self.keys.encrypt(data)?);
+        let data = Bytes::from(self.keys.encryption_key().encrypt(data)?);
 
         self.send(Method::POST, &path, &|request| request.body(data.clone()))
             .await?;
@@ -218,7 +220,7 @@ impl GroupClient {
 
         let data = self.send(Method::GET, &path, &|request| request).await?.bytes().await?;
 
-        self.keys.decrypt(&data)
+        Ok(self.keys.encryption_key().decrypt(&data)?)
     }
 
     /// Deletes the group file.
@@ -253,7 +255,8 @@ impl GroupClient {
             None => self.reissue_token().await?,
         };
 
-        let request = build(self.client.request(method.clone(), path)?).header(GROUP_TOKEN_HEADER, token.as_ref());
+        let request =
+            build(self.client.request(method.clone(), path)?).header(GROUP_TOKEN_HEADER, token_header(&token)?);
         match self.client.send(request).await {
             Err(Error::Api {
                 status: StatusCode::UNAUTHORIZED,
@@ -262,7 +265,8 @@ impl GroupClient {
                 debug!(group_id = ?self.id, %message, "Sync server rejected the group token");
 
                 let token = self.reissue_token().await?;
-                let request = build(self.client.request(method, path)?).header(GROUP_TOKEN_HEADER, token.as_ref());
+                let request =
+                    build(self.client.request(method, path)?).header(GROUP_TOKEN_HEADER, token_header(&token)?);
 
                 self.client.send(request).await
             }
@@ -294,4 +298,14 @@ impl GroupClient {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
+}
+
+/// Creates the group token header value.
+///
+/// The header value is marked as sensitive, so it is not printed.
+fn token_header(token: &GroupToken) -> ClientResult<HeaderValue> {
+    let mut header = HeaderValue::from_str(token.expose_secret())?;
+    header.set_sensitive(true);
+
+    Ok(header)
 }

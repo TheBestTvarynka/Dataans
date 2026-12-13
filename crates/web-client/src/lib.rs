@@ -1,13 +1,15 @@
 //! Dataans sync server API client.
 //!
 //! The client covers every operation the [`web-server`][1] supports.
-//! It derives group keys, encrypts operations and files before uploading, and decrypts them after downloading.
+//! It encrypts operations and files before uploading and decrypts them after downloading using keys from the [dataans_crypto] crate.
 //! Read more: [Sync Device Groups][2], sections "Encryption key derivation" and "Access model".
 //!
 //! The client does not read the environment.
 //! All tokens and keys are passed in constructors:
 //!
 //! * [Client::new] takes the Cloudflare Access token.
+//!
+//! All keys and tokens are kept in [secrecy] types: they are zeroized on drop and never logged.
 //! * [Client::create_group], [Client::join_group], and [Client::group] take the group keys derived from the group master key and, optionally, a previously issued group token.
 //!
 //! [GroupClient] reissues the group token automatically when it expires.
@@ -19,13 +21,12 @@
 extern crate tracing;
 
 mod client;
-mod crypto;
 mod error;
 mod group;
 mod jwt;
 
 pub use client::Client;
-pub use crypto::{GroupKeys, MasterKey};
+pub use dataans_crypto::{self, GroupKeys, MasterKey};
 pub use error::{ClientResult, Error};
 pub use group::{GroupClient, PlainOperation};
 

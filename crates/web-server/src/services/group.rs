@@ -4,6 +4,7 @@ use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use rocket::tokio::task::spawn_blocking;
+use secrecy::ExposeSecret;
 use uuid::Uuid;
 use web_api_types::{AuthenticateGroup, AuthenticationKey, CreateGroup, GroupAccess};
 
@@ -133,9 +134,8 @@ impl<D: GroupDb, S: FileSaver> GroupService<D, S> {
 async fn hash_key(key: AuthenticationKey) -> Result<Vec<u8>> {
     // Argon2 hashing is CPU-intensive, so it must not block the async runtime.
     spawn_blocking(move || {
-        let key: Vec<u8> = key.into();
         let hash: PasswordHash = Argon2::default()
-            .hash_password(&key)
+            .hash_password(key.expose_secret())
             .map_err(|_| Error::Internal("failed to hash the authentication key"))?;
 
         Ok(hash.to_string().into_bytes())
@@ -146,12 +146,13 @@ async fn hash_key(key: AuthenticationKey) -> Result<Vec<u8>> {
 
 async fn verify_key(key: AuthenticationKey, key_hash: Vec<u8>) -> Result<bool> {
     spawn_blocking(move || {
-        let key: Vec<u8> = key.into();
         let key_hash =
             String::from_utf8(key_hash).map_err(|_| Error::Internal("key hash is not a valid UTF-8 string"))?;
         let key_hash = PasswordHash::new(&key_hash).map_err(|_| Error::Internal("invalid key hash format"))?;
 
-        Ok(Argon2::default().verify_password(&key, &key_hash).is_ok())
+        Ok(Argon2::default()
+            .verify_password(key.expose_secret(), &key_hash)
+            .is_ok())
     })
     .await
     .map_err(|_| Error::Internal("authentication key verification task failed"))?

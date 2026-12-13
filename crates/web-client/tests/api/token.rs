@@ -1,4 +1,5 @@
 use reqwest::StatusCode;
+use secrecy::ExposeSecret;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -32,7 +33,7 @@ async fn stored_token_is_reused(pool: PgPool) {
     let group = client.group(id, random_keys(), Some(token.clone()));
     group.blocks(10).await.unwrap();
 
-    assert_eq!(group.token().unwrap().as_ref(), token.as_ref());
+    assert_eq!(group.token().unwrap().expose_secret(), token.expose_secret());
 }
 
 #[sqlx::test(migrations = "../web-server/migrations")]
@@ -47,7 +48,7 @@ async fn expired_token_is_reissued(pool: PgPool) {
     let group = client.group(id, keys, Some(expired_token.clone()));
     group.blocks(10).await.unwrap();
 
-    assert_ne!(group.token().unwrap().as_ref(), expired_token.as_ref());
+    assert_ne!(group.token().unwrap().expose_secret(), expired_token.expose_secret());
 }
 
 #[sqlx::test(migrations = "../web-server/migrations")]
@@ -68,7 +69,7 @@ async fn rejected_token_is_reissued(pool: PgPool) {
     let group = client.group(id, keys, Some(rejected_token.clone()));
     group.blocks(10).await.unwrap();
 
-    assert_ne!(group.token().unwrap().as_ref(), rejected_token.as_ref());
+    assert_ne!(group.token().unwrap().expose_secret(), rejected_token.expose_secret());
 }
 
 #[sqlx::test(migrations = "../web-server/migrations")]

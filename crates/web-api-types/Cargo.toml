@@ -15,6 +15,9 @@ server = ["dep:rocket"]
 # Web
 rocket = { workspace = true, optional = true, features = ["json", "uuid"] }
 
+# Crypto
+secrecy.workspace = true
+
 # Utils
 serde = { workspace = true, features = ["derive"] }
 uuid = { workspace = true, features = ["serde"] }
