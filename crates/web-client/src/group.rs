@@ -153,14 +153,14 @@ impl GroupClient {
             .into_iter()
             .map(|operation| {
                 let body = match operation.data {
-                    Some(data) => OperationBody::Data(
-                        self.keys
-                            .decrypt_operation(data.as_ref(), operation.checksum.as_ref())
-                            .map_err(|error| match error {
+                    Some(data) => {
+                        OperationBody::Data(self.keys.decrypt(data.as_ref(), operation.checksum.as_ref()).map_err(
+                            |error| match error {
                                 CryptoError::ChecksumMismatch => Error::ChecksumMismatch(operation.id),
                                 error => error.into(),
-                            })?,
-                    ),
+                            },
+                        )?)
+                    }
                     None => OperationBody::Purged(OperationChecksum::try_from(operation.checksum.as_ref().as_slice())?),
                 };
 
@@ -182,9 +182,9 @@ impl GroupClient {
             .map(|operation| {
                 let (data, checksum) = match &operation.body {
                     OperationBody::Data(data) => {
-                        let encrypted = self.keys.encrypt_operation(data)?;
+                        let encrypted = self.keys.encrypt(data)?;
 
-                        (Some(encrypted.data.into()), encrypted.checksum)
+                        (Some(encrypted.cipher_text.into()), encrypted.checksum)
                     }
                     OperationBody::Purged(checksum) => (None, *checksum),
                 };

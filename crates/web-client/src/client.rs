@@ -14,6 +14,31 @@ use zeroize::Zeroizing;
 use crate::group::GroupClient;
 use crate::{CLIENT_VERSION, ClientResult, Error, GroupKeys, jwt};
 
+/// Cloudflare Access token (JWT).
+///
+/// The app obtains it during the sign-in.
+/// The token is zeroized on drop and redacted in `Debug` output.
+#[derive(Debug, Clone)]
+pub struct AuthToken(SecretString);
+
+impl From<String> for AuthToken {
+    fn from(token: String) -> Self {
+        Self(token.into())
+    }
+}
+
+impl From<SecretString> for AuthToken {
+    fn from(token: SecretString) -> Self {
+        Self(token)
+    }
+}
+
+impl ExposeSecret<str> for AuthToken {
+    fn expose_secret(&self) -> &str {
+        self.0.expose_secret()
+    }
+}
+
 /// Sync server API client.
 ///
 /// The client performs requests that do not need a group access token.
@@ -25,8 +50,7 @@ pub struct Client {
     http: reqwest::Client,
     /// INVARIANT: The URL path ends with `/`, so endpoint paths can be joined to it.
     sync_server: Url,
-    /// Cloudflare Access token.
-    auth_token: SecretString,
+    auth_token: AuthToken,
     /// Cloudflare Access token expiration time.
     auth_token_expires_at: OffsetDateTime,
 }
@@ -35,7 +59,7 @@ impl Client {
     /// Creates a new sync server API client.
     ///
     /// `auth_token` is the Cloudflare Access token (JWT) obtained during the sign-in.
-    pub fn new(mut sync_server: Url, auth_token: SecretString) -> ClientResult<Self> {
+    pub fn new(mut sync_server: Url, auth_token: AuthToken) -> ClientResult<Self> {
         let auth_token_expires_at = jwt::expiration_time(auth_token.expose_secret())?;
 
         if !sync_server.path().ends_with('/') {
@@ -203,7 +227,7 @@ impl Client {
 /// Creates the Cloudflare Access cookie header value.
 ///
 /// The header value is marked as sensitive, so it is not printed.
-fn auth_cookie(auth_token: &SecretString) -> ClientResult<HeaderValue> {
+fn auth_cookie(auth_token: &AuthToken) -> ClientResult<HeaderValue> {
     let cookie = Zeroizing::new(format!("CF_Authorization={}", auth_token.expose_secret()));
 
     let mut header = HeaderValue::from_str(&cookie)?;

@@ -1,8 +1,7 @@
 use reqwest::StatusCode;
-use secrecy::SecretString;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
-use web_client::{Client, Error};
+use web_client::{AuthToken, Client, Error};
 
 use crate::server::{TestServer, auth_token};
 
@@ -46,7 +45,7 @@ fn malformed_auth_token_fails() {
     let url = "http://localhost/".parse().unwrap();
 
     assert!(matches!(
-        Client::new(url, SecretString::from("not a jwt")),
+        Client::new(url, AuthToken::from(String::from("not a jwt"))),
         Err(Error::InvalidAuthToken(_))
     ));
 }

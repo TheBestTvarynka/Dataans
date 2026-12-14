@@ -18,12 +18,17 @@ const PBKDF2_ITERATIONS: u32 = 1_200_000;
 /// AES-GCM 96-bit (12-byte) nonce length.
 const NONCE_LEN: usize = <Aes256Gcm as AeadCore>::NonceSize::USIZE;
 
+/// AES-GCM 128-bit (16-byte) authentication tag length.
+const TAG_LEN: usize = <Aes256Gcm as AeadCore>::TagSize::USIZE;
+
 /// HMAC-SHA256 output length.
 const HMAC_LEN: usize = 32;
 
 const AUTHENTICATION_KEY_INFO: &[u8] = b"dataans-auth";
 const ENCRYPTION_KEY_INFO: &[u8] = b"dataans-encryption";
 const CHECKSUM_KEY_INFO: &[u8] = b"dataans-checksum";
+const ENCRYPTION_CIPHER_KEY_INFO: &[u8] = b"dataans-encryption-aes-256-gcm";
+const ENCRYPTION_MAC_KEY_INFO: &[u8] = b"dataans-encryption-hmac-sha256";
 
 /// Defines a new type for a 32-byte secret key.
 ///
@@ -83,13 +88,6 @@ secret_key!(
 );
 
 secret_key!(
-    /// Group data encryption key.
-    ///
-    /// It never leaves the device.
-    EncryptionKey
-);
-
-secret_key!(
     /// Operation checksum key (HMAC-SHA256 key).
     ///
     /// The `hmac` crate key type (`Key<Hmac<Sha256>>`) has the SHA-256 block size (64 bytes),
@@ -112,35 +110,93 @@ impl MasterKey {
     }
 }
 
+/// Group data encryption key.
+///
+/// Under the hood, it consists of two keys derived from the encryption key material on creation:
+///
+/// * The AES-256-GCM key encrypts the data.
+/// * The HMAC-SHA256 key authenticates the encrypted data (encrypt-then-MAC).
+///
+/// ```text
+/// cipher_key  = hkdf::<Sha256>(encryption_key, "dataans-encryption-aes-256-gcm")
+/// mac_key     = hkdf::<Sha256>(encryption_key, "dataans-encryption-hmac-sha256")
+///
+/// encrypted   = nonce (12 bytes) | AES-256-GCM(cipher_key, nonce, data) | tag (16 bytes)
+/// cipher_text = encrypted | HMAC-SHA256(mac_key, encrypted) (32 bytes)
+/// ```
+///
+/// The key never leaves the device.
+#[derive(Debug)]
+pub struct EncryptionKey {
+    cipher_key: SecretBox<[u8; KEY_LEN]>,
+    mac_key: SecretBox<[u8; KEY_LEN]>,
+}
+
 impl EncryptionKey {
-    /// Encrypts the data with AES-256-GCM.
+    /// Derives the internal keys from the encryption key material.
+    fn derive(key: &[u8; KEY_LEN]) -> Self {
+        let hkdf = Hkdf::<Sha256>::new(None, key);
+        let expand = |info: &[u8]| {
+            SecretBox::init_with_mut(|key: &mut [u8; KEY_LEN]| {
+                hkdf.expand(info, key)
+                    .expect("32 bytes is a valid HKDF-SHA256 output length");
+            })
+        };
+
+        Self {
+            cipher_key: expand(ENCRYPTION_CIPHER_KEY_INFO),
+            mac_key: expand(ENCRYPTION_MAC_KEY_INFO),
+        }
+    }
+
+    /// Creates the key from the encryption key material.
+    pub fn from_slice(key: &[u8]) -> CryptoResult<Self> {
+        let key: &[u8; KEY_LEN] = key.try_into().map_err(|_| CryptoError::InvalidKeyLength {
+            expected: KEY_LEN,
+            actual: key.len(),
+        })?;
+
+        Ok(Self::derive(key))
+    }
+
+    /// Encrypts the data: AES-256-GCM, then HMAC-SHA256 over the encrypted data.
     ///
-    /// Returns `nonce | cipher text | tag`.
-    /// The key is used only for encryption: checksums are computed with the [ChecksumKey].
+    /// Returns `nonce | cipher text | tag | HMAC`.
     pub fn encrypt(&self, data: &[u8]) -> CryptoResult<Vec<u8>> {
         let nonce = Nonce::try_generate().map_err(|_| CryptoError::Encryption("failed to generate nonce"))?;
 
-        let cipher_text = self
+        let encrypted = self
             .cipher()
             .encrypt(&nonce, data)
             .map_err(|_| CryptoError::Encryption("AES-GCM encryption failed"))?;
 
-        let mut result = Vec::with_capacity(NONCE_LEN + cipher_text.len());
+        let mut result = Vec::with_capacity(NONCE_LEN + encrypted.len() + HMAC_LEN);
         result.extend_from_slice(&nonce);
-        result.extend_from_slice(&cipher_text);
+        result.extend_from_slice(&encrypted);
+
+        let mut mac = hmac(self.mac_key.expose_secret());
+        mac.update(&result);
+        result.extend_from_slice(&mac.finalize().into_bytes());
 
         Ok(result)
     }
 
     /// Decrypts the data encrypted with [EncryptionKey::encrypt].
     ///
-    /// AES-GCM authenticates the data, so altered data or another key fails the decryption.
+    /// The HMAC is verified (in constant time) before the decryption.
     pub fn decrypt(&self, data: &[u8]) -> CryptoResult<Vec<u8>> {
-        if data.len() < NONCE_LEN {
+        if data.len() < NONCE_LEN + TAG_LEN + HMAC_LEN {
             return Err(CryptoError::Decryption("encrypted data is too short"));
         }
 
-        let (nonce, cipher_text) = data.split_at(NONCE_LEN);
+        let (encrypted, checksum) = data.split_at(data.len() - HMAC_LEN);
+
+        let mut mac = hmac(self.mac_key.expose_secret());
+        mac.update(encrypted);
+        mac.verify_slice(checksum)
+            .map_err(|_| CryptoError::Decryption("HMAC-SHA256 checksum mismatch"))?;
+
+        let (nonce, cipher_text) = encrypted.split_at(NONCE_LEN);
         let nonce = Nonce::try_from(nonce).expect("nonce length is checked above");
 
         self.cipher()
@@ -149,7 +205,20 @@ impl EncryptionKey {
     }
 
     fn cipher(&self) -> Aes256Gcm {
-        Aes256Gcm::new_from_slice(self.expose_secret()).expect("AES-256 key length is always correct")
+        Aes256Gcm::new_from_slice(self.cipher_key.expose_secret()).expect("AES-256 key length is always correct")
+    }
+}
+
+impl Clone for EncryptionKey {
+    fn clone(&self) -> Self {
+        let copy = |key: &SecretBox<[u8; KEY_LEN]>| {
+            SecretBox::init_with_mut(|bytes: &mut [u8; KEY_LEN]| bytes.copy_from_slice(key.expose_secret()))
+        };
+
+        Self {
+            cipher_key: copy(&self.cipher_key),
+            mac_key: copy(&self.mac_key),
+        }
     }
 }
 
@@ -210,12 +279,14 @@ impl TryFrom<&[u8]> for OperationChecksum {
     }
 }
 
-/// Encrypted operation body with its checksum.
+/// Encrypted data with its checksum.
 #[derive(Debug, Clone)]
-pub struct EncryptedOperation {
-    /// Operation body encrypted with the [EncryptionKey].
-    pub data: Vec<u8>,
-    /// Checksum of the unencrypted operation body.
+pub struct EncryptedData {
+    /// Data encrypted with the [EncryptionKey] (see [EncryptionKey::encrypt]).
+    pub cipher_text: Vec<u8>,
+    /// Checksum over the **unencrypted** data computed with the [ChecksumKey].
+    ///
+    /// Every encryption produces different bytes (the nonce is random), but the checksum stays the same for the same data.
     pub checksum: OperationChecksum,
 }
 
@@ -231,8 +302,10 @@ pub struct GroupKeys {
 }
 
 impl GroupKeys {
-    /// Derives group keys from the group name and the master key.
-    pub fn new(group_name: &str, master_key: &MasterKey) -> Self {
+    /// Derives group keys from the master key.
+    ///
+    /// The group name is needed for the group name hash: the master key cannot be converted back to the group name.
+    pub fn from_master_key(group_name: &str, master_key: &MasterKey) -> Self {
         let hkdf = Hkdf::<Sha256>::new(None, master_key.expose_secret());
         let expand = |info: &[u8], key: &mut [u8; KEY_LEN]| {
             hkdf.expand(info, key)
@@ -242,7 +315,12 @@ impl GroupKeys {
         Self {
             name_hash: GroupNameHash::new(group_name),
             authentication_key: AuthenticationKey::init_with(|key| expand(AUTHENTICATION_KEY_INFO, key)),
-            encryption_key: EncryptionKey::init_with(|key| expand(ENCRYPTION_KEY_INFO, key)),
+            encryption_key: {
+                let mut key = Zeroizing::new([0; KEY_LEN]);
+                expand(ENCRYPTION_KEY_INFO, &mut key);
+
+                EncryptionKey::derive(&key)
+            },
             checksum_key: ChecksumKey::init_with(|key| expand(CHECKSUM_KEY_INFO, key)),
         }
     }
@@ -263,22 +341,22 @@ impl GroupKeys {
         &self.checksum_key
     }
 
-    /// Encrypts the operation body and computes its checksum.
+    /// Encrypts the data and computes the checksum over the unencrypted data.
     ///
-    /// The encryption key encrypts the body, and the checksum key computes the checksum of the unencrypted body.
-    pub fn encrypt_operation(&self, operation: &[u8]) -> CryptoResult<EncryptedOperation> {
-        Ok(EncryptedOperation {
-            data: self.encryption_key.encrypt(operation)?,
-            checksum: self.checksum_key.checksum(operation),
+    /// The encryption key encrypts the data, and the checksum key computes the checksum.
+    pub fn encrypt(&self, data: &[u8]) -> CryptoResult<EncryptedData> {
+        Ok(EncryptedData {
+            cipher_text: self.encryption_key.encrypt(data)?,
+            checksum: self.checksum_key.checksum(data),
         })
     }
 
-    /// Decrypts the operation body and verifies its checksum.
-    pub fn decrypt_operation(&self, data: &[u8], checksum: &[u8]) -> CryptoResult<Vec<u8>> {
-        let operation = self.encryption_key.decrypt(data)?;
-        self.checksum_key.verify(&operation, checksum)?;
+    /// Decrypts the data and verifies the checksum over the unencrypted data.
+    pub fn decrypt(&self, cipher_text: &[u8], checksum: &[u8]) -> CryptoResult<Vec<u8>> {
+        let data = self.encryption_key.decrypt(cipher_text)?;
+        self.checksum_key.verify(&data, checksum)?;
 
-        Ok(operation)
+        Ok(data)
     }
 }
 
@@ -291,7 +369,7 @@ mod tests {
     use super::*;
 
     fn keys(seed: u8) -> GroupKeys {
-        GroupKeys::new("work", &MasterKey::from_slice(&[seed; KEY_LEN]).unwrap())
+        GroupKeys::from_master_key("work", &MasterKey::from_slice(&[seed; KEY_LEN]).unwrap())
     }
 
     #[test]
@@ -323,18 +401,42 @@ mod tests {
 
         assert!(matches!(key.decrypt(&encrypted), Err(CryptoError::Decryption(_))));
         assert!(matches!(key.decrypt(&[0; 10]), Err(CryptoError::Decryption(_))));
+
+        // Altered HMAC.
+        let mut encrypted = key.encrypt(b"operation data").unwrap();
+        let last = encrypted.len() - 1;
+        encrypted[last] ^= 1;
+        assert!(matches!(key.decrypt(&encrypted), Err(CryptoError::Decryption(_))));
+    }
+
+    #[test]
+    fn encrypt_then_mac_format() {
+        let key = keys(1).encryption_key().clone();
+        let data = b"operation data";
+
+        let encrypted = key.encrypt(data).unwrap();
+
+        assert_eq!(encrypted.len(), NONCE_LEN + data.len() + TAG_LEN + HMAC_LEN);
+        let (encrypted_data, checksum) = encrypted.split_at(encrypted.len() - HMAC_LEN);
+        let mut mac = hmac(key.mac_key.expose_secret());
+        mac.update(encrypted_data);
+        mac.verify_slice(checksum).unwrap();
     }
 
     #[test]
     fn derived_keys_are_different() {
         let keys = keys(1);
         let authentication_key = keys.authentication_key().expose_secret();
-        let encryption_key = keys.encryption_key().expose_secret();
+        let cipher_key = keys.encryption_key().cipher_key.expose_secret();
+        let mac_key = keys.encryption_key().mac_key.expose_secret();
         let checksum_key = keys.checksum_key().expose_secret();
 
-        assert_ne!(authentication_key, encryption_key);
-        assert_ne!(authentication_key, checksum_key);
-        assert_ne!(encryption_key, checksum_key);
+        let all = [authentication_key, cipher_key, mac_key, checksum_key];
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
         assert_eq!(
             keys.name_hash().as_bytes().as_slice(),
             Sha256::digest(b"work").as_slice()
@@ -355,11 +457,11 @@ mod tests {
         let keys = keys(1);
         let operation = b"operation data";
 
-        let encrypted = keys.encrypt_operation(operation).unwrap();
+        let encrypted = keys.encrypt(operation).unwrap();
 
         assert_eq!(encrypted.checksum, keys.checksum_key().checksum(operation));
         assert_eq!(
-            keys.decrypt_operation(&encrypted.data, encrypted.checksum.as_bytes())
+            keys.decrypt(&encrypted.cipher_text, encrypted.checksum.as_bytes())
                 .unwrap(),
             operation
         );
@@ -368,17 +470,17 @@ mod tests {
     #[test]
     fn operation_with_invalid_checksum_fails() {
         let group_keys = keys(1);
-        let encrypted = group_keys.encrypt_operation(b"operation data").unwrap();
+        let encrypted = group_keys.encrypt(b"operation data").unwrap();
         let checksum = group_keys.checksum_key().checksum(b"another operation");
 
         assert!(matches!(
-            group_keys.decrypt_operation(&encrypted.data, checksum.as_bytes()),
+            group_keys.decrypt(&encrypted.cipher_text, checksum.as_bytes()),
             Err(CryptoError::ChecksumMismatch)
         ));
         // The checksum is computed with the checksum key, not the encryption key.
         let checksum = keys(2).checksum_key().checksum(b"operation data");
         assert!(matches!(
-            group_keys.decrypt_operation(&encrypted.data, checksum.as_bytes()),
+            group_keys.decrypt(&encrypted.cipher_text, checksum.as_bytes()),
             Err(CryptoError::ChecksumMismatch)
         ));
     }
@@ -390,7 +492,8 @@ mod tests {
 
         for key in [
             keys.authentication_key().expose_secret(),
-            keys.encryption_key().expose_secret(),
+            keys.encryption_key().cipher_key.expose_secret(),
+            keys.encryption_key().mac_key.expose_secret(),
             keys.checksum_key().expose_secret(),
         ] {
             assert!(!debug.contains(&format!("{key:?}")));

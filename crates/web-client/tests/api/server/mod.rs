@@ -13,14 +13,13 @@ use jsonwebtoken::{EncodingKey, Header, encode};
 use rocket::config::LogLevel;
 use rocket::fairing::AdHoc;
 use rocket::{Config, Shutdown};
-use secrecy::SecretString;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tokio::sync::oneshot;
 use url::Url;
 use uuid::Uuid;
 use web_api_types::{GroupId, GroupToken, GroupTokenClaims};
-use web_client::{Client, GroupClient, GroupKeys, MasterKey, OperationBody, PlainOperation};
+use web_client::{AuthToken, Client, GroupClient, GroupKeys, MasterKey, OperationBody, PlainOperation};
 use web_server::WebServerState;
 use web_server::services::{Fs, TokenService};
 
@@ -99,7 +98,7 @@ impl Drop for TestServer {
 /// Creates a dummy Cloudflare Access token.
 ///
 /// The test server does not verify it, but the client needs its expiration time.
-pub fn auth_token(expires_at: OffsetDateTime) -> SecretString {
+pub fn auth_token(expires_at: OffsetDateTime) -> AuthToken {
     let header = Base64UrlUnpadded::encode_string(br#"{"alg":"none","typ":"JWT"}"#);
     let body = Base64UrlUnpadded::encode_string(format!(r#"{{"exp":{}}}"#, expires_at.unix_timestamp()).as_bytes());
 
@@ -133,7 +132,7 @@ pub fn random_keys() -> Arc<GroupKeys> {
 }
 
 pub fn group_keys(group_name: &str, master_key: &MasterKey) -> Arc<GroupKeys> {
-    Arc::new(GroupKeys::new(group_name, master_key))
+    Arc::new(GroupKeys::from_master_key(group_name, master_key))
 }
 
 /// Registers a new group with random keys.

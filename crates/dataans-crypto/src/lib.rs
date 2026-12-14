@@ -15,13 +15,15 @@
 //!
 //! # Encryption
 //!
-//! The data is encrypted with AES-256-GCM using a random nonce:
+//! The data is encrypted using the encrypt-then-MAC approach.
+//! The encryption key consists of two internal keys derived from it: the AES-256-GCM key and the HMAC-SHA256 key.
 //!
 //! ```text
-//! nonce (12 bytes) | cipher text | AES-GCM tag (16 bytes)
+//! encrypted   = nonce (12 bytes) | AES-256-GCM(cipher_key, nonce, data) | tag (16 bytes)
+//! cipher_text = encrypted | HMAC-SHA256(mac_key, encrypted) (32 bytes)
 //! ```
 //!
-//! The encryption key is used only for encryption.
+//! Read more: [EncryptionKey].
 //!
 //! # Operation checksum
 //!
@@ -42,7 +44,7 @@ mod keys;
 
 pub use error::{CryptoError, CryptoResult};
 pub use keys::{
-    AuthenticationKey, ChecksumKey, EncryptedOperation, EncryptionKey, GroupKeys, GroupNameHash, KEY_LEN, MasterKey,
+    AuthenticationKey, ChecksumKey, EncryptedData, EncryptionKey, GroupKeys, GroupNameHash, KEY_LEN, MasterKey,
     OperationChecksum,
 };
 pub use secrecy;
