@@ -12,6 +12,7 @@ use std::path::PathBuf;
 
 use rocket::http::{ContentType, Header, Status};
 use rocket::local::asynchronous::{Client, LocalRequest, LocalResponse};
+use secrecy::ExposeSecret;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -71,7 +72,7 @@ impl TestServer {
         assert_eq!(Uuid::from(access.id), group.id);
 
         TestGroup {
-            token: access.token.into(),
+            token: access.token.expose_secret().to_owned(),
             ..group
         }
     }

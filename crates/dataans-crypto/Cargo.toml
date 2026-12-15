@@ -1,0 +1,24 @@
+[package]
+name = "dataans-crypto"
+version = "0.1.0"
+description = "Dataans cryptography: key derivation, data encryption, and checksums"
+edition.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+# Crypto
+aes-gcm.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+pbkdf2.workspace = true
+hkdf.workspace = true
+secrecy.workspace = true
+zeroize.workspace = true
+# Enables `Zeroize` for `Key<Aes256Gcm>` and `Key<Hmac<Sha256>>`, so they can be stored in `SecretBox`.
+hybrid-array = { version = "0.4", features = ["zeroize"] }
+
+# Utils
+thiserror.workspace = true

@@ -1,25 +1,17 @@
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
-use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
-use web_api_types::GroupToken;
+use web_api_types::{GroupToken, GroupTokenClaims};
 
 use crate::{Error, Result};
 
 /// Group access token validity period.
 ///
-/// The client requests a new token automatically when the old one expires.
-const GROUP_TOKEN_VALIDITY: Duration = Duration::hours(24);
+/// The client requests a new token automatically when the old one is about to expire.
+const GROUP_TOKEN_VALIDITY: Duration = Duration::days(7);
 
 /// Minimal allowed group token signing key length in bytes.
 const MIN_KEY_LEN: usize = 32;
-
-#[derive(Debug, Serialize, Deserialize)]
-struct GroupTokenClaims {
-    group_id: Uuid,
-    iat: i64,
-    exp: i64,
-}
 
 /// Issues and verifies group access tokens.
 ///
@@ -49,9 +41,9 @@ impl TokenService {
     pub fn issue(&self, group_id: Uuid) -> Result<GroupToken> {
         let now = OffsetDateTime::now_utc();
         let claims = GroupTokenClaims {
-            group_id,
-            iat: now.unix_timestamp(),
-            exp: (now + GROUP_TOKEN_VALIDITY).unix_timestamp(),
+            group_id: group_id.into(),
+            iat: now.into(),
+            exp: (now + GROUP_TOKEN_VALIDITY).into(),
         };
 
         Ok(encode(&Header::new(Algorithm::HS256), &claims, &self.encoding_key)?.into())
@@ -71,12 +63,14 @@ impl TokenService {
             Error::Unauthorized("invalid or expired group token")
         })?;
 
-        Ok(token_data.claims.group_id)
+        Ok(token_data.claims.group_id.into())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use secrecy::ExposeSecret;
+
     use super::*;
 
     const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
@@ -88,7 +82,7 @@ mod tests {
 
         let token = service.issue(group_id).unwrap();
 
-        assert_eq!(service.verify(token.as_ref()).unwrap(), group_id);
+        assert_eq!(service.verify(token.expose_secret()).unwrap(), group_id);
     }
 
     #[test]
@@ -98,7 +92,10 @@ mod tests {
 
         let token = another_service.issue(Uuid::new_v4()).unwrap();
 
-        assert!(matches!(service.verify(token.as_ref()), Err(Error::Unauthorized(_))));
+        assert!(matches!(
+            service.verify(token.expose_secret()),
+            Err(Error::Unauthorized(_))
+        ));
     }
 
     #[test]
@@ -106,9 +103,9 @@ mod tests {
         let service = TokenService::new(KEY).unwrap();
         let now = OffsetDateTime::now_utc();
         let claims = GroupTokenClaims {
-            group_id: Uuid::new_v4(),
-            iat: (now - Duration::hours(2)).unix_timestamp(),
-            exp: (now - Duration::hours(1)).unix_timestamp(),
+            group_id: Uuid::new_v4().into(),
+            iat: (now - Duration::hours(2)).into(),
+            exp: (now - Duration::hours(1)).into(),
         };
         let token = encode(&Header::new(Algorithm::HS256), &claims, &service.encoding_key).unwrap();
 
