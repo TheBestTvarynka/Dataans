@@ -84,7 +84,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::dataans::crypto::{CryptoError, EncryptionKey};
-use crate::dataans::db::{DbError, OperationDb};
+use crate::dataans::db::{DbError, OperationDb, OperationRecord};
 use crate::dataans::sync::client::Client;
 
 const OPERATIONS_PER_BLOCK: usize = 16;
@@ -181,6 +181,8 @@ pub async fn sync_future<D: OperationDb, R: Runtime, E: Emitter<R>>(
 /// Does all the synchronization work.
 struct Synchronizer<D> {
     db: Arc<D>,
+    // TODO(#225): synchronize every sync device group.
+    group_id: Uuid,
     client: Client,
     files_path: Arc<Path>,
 }
@@ -196,6 +198,7 @@ impl<D: OperationDb> Synchronizer<D> {
     ) -> Result<Self, SyncError> {
         Ok(Self {
             db,
+            group_id: Uuid::nil(),
             client: Client::new(sync_server, encryption_key, auth_token)?,
             files_path,
         })
@@ -354,11 +357,22 @@ impl<D: OperationDb> Synchronizer<D> {
         sender: Sender<FileId>,
     ) -> Result<(), SyncError> {
         // Step 1: calculate local blocks and request server blocks.
-        let (local_operations, remote_blocks) =
-            futures::join!(self.db.operations(), self.client.blocks(OPERATIONS_PER_BLOCK),);
+        let (local_operations, remote_blocks) = futures::join!(
+            self.db.operations(self.group_id),
+            self.client.blocks(OPERATIONS_PER_BLOCK),
+        );
 
-        let mut local_operations = local_operations?;
-        local_operations.sort_by_key(|operation| operation.created_at);
+        // TODO(#225): purged operations must be synchronized as stubs.
+        let local_operations = local_operations?
+            .into_iter()
+            .filter_map(|operation| {
+                Some(OperationRecord {
+                    id: operation.id,
+                    created_at: operation.created_at,
+                    operation: operation.operation?,
+                })
+            })
+            .collect::<Vec<_>>();
         let remote_blocks = remote_blocks?;
 
         let local_blocks = local_operations
@@ -423,9 +437,14 @@ impl<D: OperationDb> Synchronizer<D> {
         let result = futures::join!(
             async {
                 for operation in operations_to_apply {
-                    if let Some(event) = self.db.apply_operation(&operation).await.inspect_err(|err| {
-                        error!(?err, ?operation, "Failed to apply operation");
-                    })? {
+                    let applied = self
+                        .db
+                        .apply_operation(self.group_id, &operation)
+                        .await
+                        .inspect_err(|err| {
+                            error!(?err, ?operation, "Failed to apply operation");
+                        })?;
+                    for event in applied.events {
                         if let DataEvent::FileAdded(file) = &event {
                             sender.send(file.id).await.map_err(|err| {
                                 error!(?err, "Failed to send file id into the channel");

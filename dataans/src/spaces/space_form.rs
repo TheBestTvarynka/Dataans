@@ -85,10 +85,11 @@ pub fn SpaceForm(
                 None
             } else {
                 let new_space_id = Uuid::new_v4();
+                // TODO(#224): let the user select the space group and set the picked avatar after the space creation.
                 create_space(CreateSpace {
                     id: new_space_id.into(),
                     name: name.into(),
-                    avatar,
+                    group_id: Default::default(),
                 })
                 .await
                 .expect("Space creation should not fail");

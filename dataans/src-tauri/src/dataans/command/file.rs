@@ -1,5 +1,6 @@
 use common::error::{CommandError, CommandResult, CommandResultEmpty};
 use common::note::File;
+use common::space::Id as SpaceId;
 use futures::channel::oneshot;
 use tauri::{AppHandle, Runtime, State};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -9,8 +10,17 @@ use crate::dataans::DataansState;
 
 #[instrument(ret, skip(state, data))]
 #[tauri::command]
-pub async fn upload_file(state: State<'_, DataansState>, id: Uuid, name: String, data: Vec<u8>) -> CommandResult<File> {
-    Ok(state.file_service.upload_file(id, name, &data).await?)
+pub async fn upload_file(
+    state: State<'_, DataansState>,
+    space_id: SpaceId,
+    id: Uuid,
+    name: String,
+    data: Vec<u8>,
+) -> CommandResult<File> {
+    Ok(state
+        .file_service
+        .upload_file(space_id.inner(), id, name, &data)
+        .await?)
 }
 
 #[instrument(ret, skip(state))]
@@ -21,13 +31,23 @@ pub async fn delete_file(state: State<'_, DataansState>, id: Uuid) -> CommandRes
 
 #[instrument(ret, skip(state))]
 #[tauri::command]
-pub async fn gen_random_avatar(state: State<'_, DataansState>) -> CommandResult<File> {
-    Ok(state.file_service.gen_random_avatar().await?)
+pub async fn purge_file(state: State<'_, DataansState>, id: Uuid) -> CommandResultEmpty {
+    Ok(state.file_service.purge_file(id).await?)
 }
 
 #[instrument(ret, skip(state))]
 #[tauri::command]
-pub async fn pick_avatar<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansState>) -> CommandResult<Option<File>> {
+pub async fn gen_random_avatar(state: State<'_, DataansState>, space_id: SpaceId) -> CommandResult<File> {
+    Ok(state.file_service.gen_random_avatar(space_id.inner()).await?)
+}
+
+#[instrument(ret, skip(state))]
+#[tauri::command]
+pub async fn pick_avatar<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, DataansState>,
+    space_id: SpaceId,
+) -> CommandResult<Option<File>> {
     let (tx, rx) = oneshot::channel();
 
     tauri::async_runtime::spawn(async move {
@@ -60,7 +80,9 @@ pub async fn pick_avatar<R: Runtime>(app: AppHandle<R>, state: State<'_, Dataans
                 return Ok(None);
             };
 
-            Ok(Some(state.file_service.pick_avatar(&image_path).await?))
+            Ok(Some(
+                state.file_service.pick_avatar(space_id.inner(), &image_path).await?,
+            ))
         }
         Err(e) => {
             let err = CommandError::Dataans(format!("failed to receive image path: {e}"));
@@ -73,8 +95,8 @@ pub async fn pick_avatar<R: Runtime>(app: AppHandle<R>, state: State<'_, Dataans
 
 #[instrument(ret, skip(state))]
 #[tauri::command]
-pub async fn handle_clipboard_image(state: State<'_, DataansState>) -> CommandResult<File> {
-    Ok(state.file_service.handle_clipboard_image().await?)
+pub async fn handle_clipboard_image(state: State<'_, DataansState>, space_id: SpaceId) -> CommandResult<File> {
+    Ok(state.file_service.handle_clipboard_image(space_id.inner()).await?)
 }
 
 #[tauri::command]

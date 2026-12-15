@@ -20,8 +20,36 @@ There two types of Tauri commands:
 
 Do not forget to edit the project [capabilities](./capabilities/) after adding or removing Tauri commands.
 
+## Sync Device Groups
+
+Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before changing groups, operations, or purging.
+
+* Every space belongs to a group. Every file belongs to a space.
+* The group is the root entity: its creation and removal are not operations.
+  The group password is never stored; the group master key is stored instead.
+  All group keys are loaded into the in-memory `Keyring` on start.
+* Every local database change goes through `OperationLogger::begin` and is recorded as an atomic operation.
+  Every operation stores its group id, its checksum (HMAC with the group checksum key), and the entities it involves (`entities` table).
+* Purging wipes out entity rows and bodies of all their operations, but keeps operation rows and checksums.
+  `Purge*` operations are linked only to the purged entity, so they are never purged.
+* The old (pre-groups) tables are kept with the `legacy_` prefix for the data migration.
+
 ## Sync
 
 Read the [`sync_server.md`](../../doc/sync_server.md) document to get synchronization and encryption algorithms description.
+
+The sync process is disabled in the `full_sync` command until it supports sync device groups.
+
+## Testing
+
+* Database-layer tests (`src/dataans/db/tests.rs`) use `#[sqlx::test]` with SQLite: every test gets a fresh database with all migrations applied.
+* Tauri command tests (`src/dataans/tests.rs`) build a mock Tauri app with the `dataans` plugin and send commands as the frontend does.
+* Tests create groups with random master keys: the master key derivation from the password is slow in debug builds.
+* After changing `sqlx::query!` macros, regenerate the offline query data:
+  ```bash
+  DATABASE_URL=sqlite:///tmp/dataans.sqlite sqlx database create
+  DATABASE_URL=sqlite:///tmp/dataans.sqlite sqlx migrate run
+  DATABASE_URL=sqlite:///tmp/dataans.sqlite cargo sqlx prepare
+  ```
 
 [Tauri](https://v2.tauri.app/)

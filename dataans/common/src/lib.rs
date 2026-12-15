@@ -7,6 +7,8 @@ pub mod error;
 pub mod event;
 /// Contains schema definitions for data export.
 pub mod export;
+/// Contains all sync device group-related structures.
+pub mod group;
 /// All possible frontend keybindings definitions.
 pub mod key_bindings;
 /// Contains all note-related structures.

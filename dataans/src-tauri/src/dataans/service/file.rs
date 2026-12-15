@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::dataans::DataansError;
 use crate::dataans::db::Db;
 use crate::dataans::db::model::File as FileModel;
+use crate::dataans::service::remove_files;
 
 // TODO: Introduce `FileServiceError`.
 
@@ -24,7 +25,10 @@ impl<D: Db> FileService<D> {
         Self { db, files_path }
     }
 
-    pub async fn register_file(&self, file: File) -> Result<(), DataansError> {
+    /// Registers the existing file in the local database.
+    ///
+    /// Every file belongs to a space.
+    pub async fn register_file(&self, space_id: Uuid, file: File) -> Result<(), DataansError> {
         let File {
             id,
             name,
@@ -36,6 +40,7 @@ impl<D: Db> FileService<D> {
         self.db
             .add_file(&FileModel::new(
                 id.into(),
+                space_id,
                 name,
                 path.file_name()
                     .ok_or_else(|| {
@@ -55,9 +60,23 @@ impl<D: Db> FileService<D> {
         Ok(())
     }
 
+    /// Adds the new file (that is already written to the file system) to the local database.
+    ///
+    /// Removes the written file if the database operation fails.
+    async fn add_new_file(&self, file: FileModel) -> Result<(), DataansError> {
+        if let Err(err) = self.db.add_file(&file).await {
+            remove_files(&self.files_path, [file.path.as_str()].into_iter());
+
+            return Err(err.into());
+        }
+
+        Ok(())
+    }
+
     pub async fn file_by_id(&self, file_id: FileId) -> Result<File, DataansError> {
         let FileModel {
             id,
+            space_id: _,
             name,
             path,
             created_at: _,
@@ -77,7 +96,7 @@ impl<D: Db> FileService<D> {
         })
     }
 
-    pub async fn upload_file(&self, id: Uuid, name: String, data: &[u8]) -> Result<File, DataansError> {
+    pub async fn upload_file(&self, space_id: Uuid, id: Uuid, name: String, data: &[u8]) -> Result<File, DataansError> {
         let file_name = format!("{id}_{name}");
 
         let file_path = self.files_path.join(&file_name);
@@ -85,8 +104,7 @@ impl<D: Db> FileService<D> {
         fs::write(&file_path, data)?;
 
         let now = OffsetDateTime::now_utc();
-        self.db
-            .add_file(&FileModel::new(id, name.clone(), file_name.clone(), now, now))
+        self.add_new_file(FileModel::new(id, space_id, name.clone(), file_name.clone(), now, now))
             .await?;
 
         let status = FileStatus::status_for_file(&file_path, false);
@@ -111,7 +129,22 @@ impl<D: Db> FileService<D> {
         Ok(())
     }
 
-    pub async fn pick_avatar(&self, avatar_file: &Path) -> Result<File, DataansError> {
+    /// Purges the file: wipes out the file and all its operations.
+    ///
+    /// Spaces that use the file as an avatar get the default avatar.
+    ///
+    /// Read more: [Sync Device Groups][1], section "Purging".
+    ///
+    /// [1]: ../../../../../doc/sync_groups.md#purging
+    pub async fn purge_file(&self, file_id: Uuid) -> Result<(), DataansError> {
+        let purged = self.db.purge_file(file_id).await?;
+
+        remove_files(&self.files_path, purged.files.iter().map(|file| file.path.as_str()));
+
+        Ok(())
+    }
+
+    pub async fn pick_avatar(&self, space_id: Uuid, avatar_file: &Path) -> Result<File, DataansError> {
         let id = Uuid::new_v4();
         let name = format!("{id}.png");
 
@@ -120,8 +153,7 @@ impl<D: Db> FileService<D> {
         fs::copy(avatar_file, &avatar_path)?;
 
         let now = OffsetDateTime::now_utc();
-        self.db
-            .add_file(&FileModel::new(id, name.clone(), name.clone(), now, now))
+        self.add_new_file(FileModel::new(id, space_id, name.clone(), name.clone(), now, now))
             .await?;
 
         let status = FileStatus::status_for_file(&avatar_path, false);
@@ -134,7 +166,7 @@ impl<D: Db> FileService<D> {
         })
     }
 
-    pub async fn gen_random_avatar(&self) -> Result<File, DataansError> {
+    pub async fn gen_random_avatar(&self, space_id: Uuid) -> Result<File, DataansError> {
         let avatar = avatar_generator::generate::avatar();
 
         let avatar_id = Uuid::new_v4();
@@ -148,15 +180,15 @@ impl<D: Db> FileService<D> {
         info!("Avatar image path: {:?}", avatar_path);
 
         let now = OffsetDateTime::now_utc();
-        self.db
-            .add_file(&FileModel::new(
-                avatar_id,
-                avatar_name.clone(),
-                avatar_name.clone(),
-                now,
-                now,
-            ))
-            .await?;
+        self.add_new_file(FileModel::new(
+            avatar_id,
+            space_id,
+            avatar_name.clone(),
+            avatar_name.clone(),
+            now,
+            now,
+        ))
+        .await?;
 
         let status = FileStatus::status_for_file(&avatar_path, false);
 
@@ -174,7 +206,7 @@ impl<D: Db> FileService<D> {
         Ok(())
     }
 
-    pub async fn handle_clipboard_image(&self) -> Result<File, DataansError> {
+    pub async fn handle_clipboard_image(&self, space_id: Uuid) -> Result<File, DataansError> {
         let mut clipboard = Clipboard::new()?;
         let image_data = clipboard.get_image()?;
 
@@ -192,8 +224,7 @@ impl<D: Db> FileService<D> {
         img.save(&image_path)?;
 
         let now = OffsetDateTime::now_utc();
-        self.db
-            .add_file(&FileModel::new(id, name.clone(), name.clone(), now, now))
+        self.add_new_file(FileModel::new(id, space_id, name.clone(), name.clone(), now, now))
             .await?;
 
         let status = FileStatus::status_for_file(&image_path, false);

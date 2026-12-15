@@ -29,6 +29,12 @@ pub async fn delete_note(state: State<'_, DataansState>, note_id: NoteId) -> Com
     Ok(state.note_service.delete_note(note_id).await?)
 }
 
+#[instrument(ret, skip(state))]
+#[tauri::command]
+pub async fn purge_note(state: State<'_, DataansState>, note_id: NoteId) -> CommandResultEmpty {
+    Ok(state.note_service.purge_note(note_id).await?)
+}
+
 #[instrument(level = "trace", ret, skip(state))]
 #[tauri::command]
 pub async fn search_notes_in_space(

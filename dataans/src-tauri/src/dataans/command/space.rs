@@ -1,5 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
-use common::space::{CreateSpaceOwned, DeleteSpace, OwnedSpace, UpdateSpace};
+use common::space::{CreateSpaceOwned, DeleteSpace, Id as SpaceId, OwnedSpace, UpdateSpace};
 use tauri::State;
 
 use crate::dataans::DataansState;
@@ -29,4 +29,10 @@ pub async fn update_space(
 #[tauri::command]
 pub async fn delete_space(state: State<'_, DataansState>, space_data: DeleteSpace) -> CommandResultEmpty {
     Ok(state.space_service.delete_space(space_data).await?)
+}
+
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn purge_space(state: State<'_, DataansState>, space_id: SpaceId) -> CommandResultEmpty {
+    Ok(state.space_service.purge_space(space_id).await?)
 }

@@ -1,13 +1,16 @@
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use common::DEFAULT_SPACE_AVATAR_ID;
 use common::event::{DATA_EVENT, DataEvent};
 use common::export::{Schema, SchemaV1};
-use common::note::{CreateNoteOwned, Note, UpdateNote};
-use common::space::{CreateSpaceOwned, Space, UpdateSpace};
+use common::group::Id as GroupId;
+use common::note::{CreateNoteOwned, FileStatus, Note, UpdateNote};
+use common::space::{Avatar, CreateSpaceOwned, Space, UpdateSpace};
 use futures::future::try_join_all;
 use serde_json;
 use tauri::{Emitter, Runtime};
+use uuid::Uuid;
 
 use crate::dataans::db::Db;
 use crate::dataans::service::note::{NoteService, NoteServiceError};
@@ -20,9 +23,13 @@ fn emit_data_event<R: Runtime, E: Emitter<R>>(emitter: &E, event: DataEvent) -> 
     Ok(())
 }
 
+/// Imports exported spaces and notes into the sync device group.
+///
+/// Imported spaces keep their ids, so a space that already exists locally is updated (last write wins).
 pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
     schema_v1: SchemaV1,
     emitter: &E,
+    group_id: GroupId,
     file_service: &FileService<D>,
     space_service: &SpaceService<D>,
     note_service: &NoteService<D>,
@@ -33,6 +40,7 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
 
         let Space {
             id,
+            group_id: _,
             name,
             created_at: _,
             updated_at,
@@ -42,9 +50,19 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
 
         match space_service.space_by_id(space.id).await {
             Err(SpaceServiceError::NotFound) => {
+                // Every space is created with the default avatar. The avatar file can be registered only when the space exists.
                 space_service
-                    .create_space(CreateSpaceOwned { id, name, avatar })
+                    .create_space(CreateSpaceOwned {
+                        id,
+                        name: name.clone(),
+                        group_id,
+                    })
                     .await?;
+
+                if avatar.id() != DEFAULT_SPACE_AVATAR_ID {
+                    register_file(emitter, file_service, id.inner(), avatar_file(&avatar)).await?;
+                    space_service.update_space(UpdateSpace { id, name, avatar }).await?;
+                }
 
                 emit_data_event(
                     emitter,
@@ -53,6 +71,9 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
             }
             Ok(space) => {
                 if space.updated_at < updated_at {
+                    if avatar.id() != DEFAULT_SPACE_AVATAR_ID {
+                        register_file(emitter, file_service, id.inner(), avatar_file(&avatar)).await?;
+                    }
                     space_service.update_space(UpdateSpace { id, name, avatar }).await?;
 
                     emit_data_event(
@@ -74,16 +95,10 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
                 space_id,
             } = note;
 
-            let files_futures = files.clone().into_iter().map(|file| async move {
-                if file_service.file_by_id(file.id).await.is_err() {
-                    let file_id = file.id;
-                    file_service.register_file(file).await?;
-
-                    emit_data_event(emitter, DataEvent::FileAdded(file_service.file_by_id(file_id).await?))?;
-                }
-
-                Ok::<(), DataansError>(())
-            });
+            let files_futures = files
+                .clone()
+                .into_iter()
+                .map(|file| register_file(emitter, file_service, space_id.inner(), file));
 
             try_join_all(files_futures).await?;
 
@@ -123,9 +138,42 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
     Ok(())
 }
 
+/// Converts the space avatar into the file.
+fn avatar_file(avatar: &Avatar<'_>) -> common::note::File {
+    let path = PathBuf::from(avatar.path());
+
+    common::note::File {
+        id: avatar.id().into(),
+        name: path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        status: FileStatus::status_for_file(&path, false),
+        path,
+    }
+}
+
+/// Registers the file in the local database if it is not registered yet.
+async fn register_file<D: Db, R: Runtime, E: Emitter<R>>(
+    emitter: &E,
+    file_service: &FileService<D>,
+    space_id: Uuid,
+    file: common::note::File,
+) -> Result<(), DataansError> {
+    if file_service.file_by_id(file.id).await.is_err() {
+        let file_id = file.id;
+        file_service.register_file(space_id, file).await?;
+
+        emit_data_event(emitter, DataEvent::FileAdded(file_service.file_by_id(file_id).await?))?;
+    }
+
+    Ok(())
+}
+
 pub async fn import<D: Db, R: Runtime, E: Emitter<R>>(
     emitter: &E,
     file_path: &Path,
+    group_id: GroupId,
     file_service: &FileService<D>,
     space_service: &SpaceService<D>,
     note_service: &NoteService<D>,
@@ -134,6 +182,8 @@ pub async fn import<D: Db, R: Runtime, E: Emitter<R>>(
     let schema: Schema = serde_json::from_reader(file)?;
 
     match schema {
-        Schema::V1(schema_v1) => import_v1(schema_v1, emitter, file_service, space_service, note_service).await,
+        Schema::V1(schema_v1) => {
+            import_v1(schema_v1, emitter, group_id, file_service, space_service, note_service).await
+        }
     }
 }

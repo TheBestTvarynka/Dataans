@@ -41,6 +41,7 @@ async fn write_space_notes_per_file<D: Db>(
                 } = note;
                 let OwnedSpace {
                     id: space_id,
+                    group_id: _,
                     name,
                     avatar,
                     created_at: space_created_at,
@@ -117,6 +118,7 @@ fn write_space_notes(notes: &[OwnedNote], file: &mut File) -> Result<(), Dataans
 fn write_space(space: &OwnedSpace, file: &mut File) -> Result<(), DataansError> {
     let OwnedSpace {
         id,
+        group_id: _,
         name,
         created_at,
         updated_at,

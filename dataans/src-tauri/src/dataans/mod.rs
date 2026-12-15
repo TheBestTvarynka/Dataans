@@ -16,11 +16,16 @@ mod command;
 mod crypto;
 mod db;
 pub mod error;
+mod keyring;
 mod service;
 mod sync;
+#[cfg(test)]
+mod tests;
 
 use crate::dataans::error::DataansError;
+use crate::dataans::keyring::Keyring;
 use crate::dataans::service::file::FileService;
+use crate::dataans::service::group::GroupService;
 use crate::dataans::service::note::NoteService;
 use crate::dataans::service::space::SpaceService;
 use crate::dataans::service::web::WebService;
@@ -29,6 +34,7 @@ pub struct State<D> {
     base_path: Arc<Path>,
     files_path: Arc<Path>,
 
+    group_service: Arc<GroupService<D>>,
     space_service: Arc<SpaceService<D>>,
     note_service: Arc<NoteService<D>>,
     file_service: Arc<FileService<D>>,
@@ -62,11 +68,19 @@ impl DataansState {
 
         sqlx::migrate!().run(&pool).await.expect("Failed to run migrations");
 
-        let operation_logger = Arc::new(OperationLogger::new(pool));
+        let keyring = Arc::new(Keyring::default());
+        let operation_logger = Arc::new(OperationLogger::new(pool, Arc::clone(&keyring)));
         let sqlite = Arc::new(SqliteDb::new(Arc::clone(&operation_logger)));
-        let files_path = base_path.join(FILES_DIR).into();
+        let files_path: Arc<Path> = base_path.join(FILES_DIR).into();
 
-        let space_service = Arc::new(SpaceService::new(Arc::clone(&sqlite)));
+        let group_service = Arc::new(GroupService::new(Arc::clone(&sqlite), keyring, Arc::clone(&files_path)));
+        // All groups are loaded into memory on start.
+        group_service
+            .load_keys()
+            .await
+            .expect("can not load sync device groups");
+
+        let space_service = Arc::new(SpaceService::new(Arc::clone(&sqlite), Arc::clone(&files_path)));
         let note_service = Arc::new(NoteService::new(
             Arc::clone(&sqlite),
             Arc::clone(&space_service),
@@ -83,6 +97,7 @@ impl DataansState {
             base_path,
             files_path,
 
+            group_service,
             space_service,
             note_service,
             file_service,
@@ -92,35 +107,47 @@ impl DataansState {
     }
 }
 
+/// Creates the `dataans` plugin builder with all plugin commands.
+///
+/// The plugin state ([DataansState]) must be managed by the plugin setup.
+fn plugin_builder<R: Runtime>() -> Builder<R> {
+    Builder::<R>::new(APP_PLUGIN_NAME).invoke_handler(tauri::generate_handler![
+        command::group::list_groups,
+        command::group::create_group,
+        command::group::delete_group,
+        command::space::list_spaces,
+        command::space::create_space,
+        command::space::update_space,
+        command::space::delete_space,
+        command::space::purge_space,
+        command::note::list_notes,
+        command::note::create_note,
+        command::note::update_note,
+        command::note::delete_note,
+        command::note::purge_note,
+        command::note::search_notes_in_space,
+        command::note::search_notes,
+        command::file::upload_file,
+        command::file::delete_file,
+        command::file::purge_file,
+        command::file::gen_random_avatar,
+        command::file::pick_avatar,
+        command::file::handle_clipboard_image,
+        command::file::save_file_as,
+        command::export::export_app_data,
+        command::import::import_app_data,
+        command::auth::profile,
+        command::auth::sign_in,
+        command::auth::sign_out,
+        command::sync::set_sync_options,
+        command::sync::full_sync,
+    ])
+}
+
 pub fn init_dataans_plugin<R: Runtime>() -> TauriPlugin<R> {
     debug!("init_dataans_plugin");
 
-    Builder::<R>::new(APP_PLUGIN_NAME)
-        .invoke_handler(tauri::generate_handler![
-            command::space::list_spaces,
-            command::space::create_space,
-            command::space::update_space,
-            command::space::delete_space,
-            command::note::list_notes,
-            command::note::create_note,
-            command::note::update_note,
-            command::note::delete_note,
-            command::note::search_notes_in_space,
-            command::note::search_notes,
-            command::file::upload_file,
-            command::file::delete_file,
-            command::file::gen_random_avatar,
-            command::file::pick_avatar,
-            command::file::handle_clipboard_image,
-            command::file::save_file_as,
-            command::export::export_app_data,
-            command::import::import_app_data,
-            command::auth::profile,
-            command::auth::sign_in,
-            command::auth::sign_out,
-            command::sync::set_sync_options,
-            command::sync::full_sync,
-        ])
+    plugin_builder::<R>()
         .setup(|app_handle, _api| {
             info!("Starting app setup...");
 

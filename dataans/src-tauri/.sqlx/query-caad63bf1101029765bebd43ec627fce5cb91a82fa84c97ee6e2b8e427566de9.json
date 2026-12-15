@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO notes_files (note_id, file_id, is_removed) VALUES (?1, ?2, FALSE)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "caad63bf1101029765bebd43ec627fce5cb91a82fa84c97ee6e2b8e427566de9"
+}

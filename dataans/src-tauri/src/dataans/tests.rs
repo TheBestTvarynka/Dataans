@@ -1,0 +1,469 @@
+//! Tauri command tests.
+//!
+//! Every test builds a mock Tauri app with the `dataans` plugin and a fresh app data directory,
+//! and sends Tauri commands to the plugin as the frontend does.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use common::group::{Group, Password};
+use common::note::{File, OwnedNote};
+use common::space::OwnedSpace;
+use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
+use dataans_crypto::MasterKey;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tauri::Manager;
+use tauri::async_runtime::block_on;
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+use tauri::webview::{InvokeRequest, WebviewWindow, WebviewWindowBuilder};
+use tempfile::TempDir;
+use uuid::Uuid;
+
+use super::{DataansState, plugin_builder};
+use crate::FILES_DIR;
+
+struct TestApp {
+    // The app must be dropped before the app data directory.
+    webview: WebviewWindow<MockRuntime>,
+    _app: tauri::App<MockRuntime>,
+    app_data: TempDir,
+}
+
+impl TestApp {
+    fn new() -> Self {
+        let app_data = TempDir::new().unwrap();
+        let db_dir = app_data.path().join("db");
+        std::fs::create_dir_all(&db_dir).unwrap();
+        std::fs::create_dir_all(app_data.path().join(FILES_DIR)).unwrap();
+        std::fs::create_dir_all(app_data.path().join(crate::PROFILE_DIR)).unwrap();
+
+        let state = block_on(DataansState::init(db_dir, Arc::from(app_data.path())));
+
+        let mut context = tauri::generate_context!(test = true);
+        // The tray icon needs system libraries that are not available in tests.
+        context.config_mut().app.tray_icon = None;
+        context.set_tray_icon(None);
+
+        let app = mock_builder()
+            .plugin(
+                plugin_builder()
+                    .setup(move |app, _api| {
+                        app.manage(state);
+
+                        Ok(())
+                    })
+                    .build(),
+            )
+            .build(context)
+            .unwrap();
+
+        // The `desktop` capability allows `dataans` plugin commands for the `main` window.
+        let webview = WebviewWindowBuilder::new(&app, crate::MAIN_WINDOW_NAME, Default::default())
+            .build()
+            .unwrap();
+
+        Self {
+            webview,
+            _app: app,
+            app_data,
+        }
+    }
+
+    fn state(&self) -> tauri::State<'_, DataansState> {
+        self.webview.state::<DataansState>()
+    }
+
+    fn files_path(&self) -> &Path {
+        &self.state().inner().files_path
+    }
+
+    /// Sends the command to the `dataans` plugin.
+    fn invoke(&self, command: &str, args: Value) -> Result<Value, Value> {
+        get_ipc_response(
+            &self.webview,
+            InvokeRequest {
+                cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body: InvokeBody::Json(args),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_owned(),
+            },
+        )
+        .map(|body| body.deserialize::<Value>().unwrap())
+    }
+
+    /// Sends the command and expects a successful result.
+    fn call<T: DeserializeOwned>(&self, command: &str, args: Value) -> T {
+        let result = self.invoke(command, args);
+
+        match result {
+            Ok(value) => serde_json::from_value(value).unwrap(),
+            Err(error) => panic!("command `{command}` failed: {error}"),
+        }
+    }
+
+    /// Sends the command and expects an error.
+    fn call_err(&self, command: &str, args: Value) -> String {
+        match self.invoke(command, args) {
+            Ok(value) => panic!("command `{command}` should fail, but returned: {value}"),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    /// Creates a group with a random master key.
+    ///
+    /// The master key derivation from the password is slow (especially in debug builds), so most tests use random keys.
+    fn add_group(&self, name: &str) -> Group {
+        let key = [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat();
+
+        block_on(
+            self.state()
+                .group_service
+                .add_group(name.to_owned(), MasterKey::from_slice(&key).unwrap()),
+        )
+        .unwrap()
+    }
+
+    fn create_space(&self, group: &Group, name: &str) -> OwnedSpace {
+        self.call(
+            "create_space",
+            json!({ "spaceData": { "id": Uuid::new_v4(), "name": name, "group_id": group.id } }),
+        )
+    }
+
+    fn upload_file(&self, space: &OwnedSpace, name: &str) -> File {
+        self.call(
+            "upload_file",
+            json!({ "spaceId": space.id, "id": Uuid::new_v4(), "name": name, "data": [1, 2, 3] }),
+        )
+    }
+
+    fn create_note(&self, space: &OwnedSpace, text: &str, files: &[&File]) -> OwnedNote {
+        self.call(
+            "create_note",
+            json!({ "note": { "id": Uuid::new_v4(), "text": text, "space_id": space.id, "files": files } }),
+        )
+    }
+
+    fn list_spaces(&self) -> Vec<OwnedSpace> {
+        self.call("list_spaces", json!({}))
+    }
+
+    fn list_notes(&self, space: &OwnedSpace) -> Vec<OwnedNote> {
+        self.call("list_notes", json!({ "spaceId": space.id }))
+    }
+
+    fn file_exists(&self, file: &File) -> bool {
+        self.files_path().join(&file.path).exists()
+    }
+}
+
+#[test]
+fn create_group_derives_master_key() {
+    let app = TestApp::new();
+
+    let group: Group = app.call(
+        "create_group",
+        json!({ "groupData": { "name": " work ", "password": "secret-password" } }),
+    );
+
+    // The group name is trimmed.
+    assert_eq!(group.name.as_ref(), "work");
+    assert_eq!(
+        app.call::<Vec<Group>>("list_groups", json!({})),
+        std::slice::from_ref(&group)
+    );
+    // The group keys are loaded, so the group can be used right away.
+    assert!(app.state().group_service.has_keys(group.id.inner()));
+
+    let expected_key = MasterKey::derive("work", Password::from("secret-password".to_owned()).secret());
+    let stored = block_on(app.state().group_service.master_key(group.id.inner()));
+    assert_eq!(
+        dataans_crypto::secrecy::ExposeSecret::expose_secret(&stored),
+        dataans_crypto::secrecy::ExposeSecret::expose_secret(&expected_key)
+    );
+
+    // The password is never stored.
+    let db = std::fs::read(app.app_data.path().join("db").join("dataans.sqlite")).unwrap();
+    assert!(
+        !db.windows(b"secret-password".len())
+            .any(|bytes| bytes == b"secret-password")
+    );
+}
+
+#[test]
+fn create_group_rejects_invalid_data() {
+    let app = TestApp::new();
+    app.add_group("work");
+
+    let error = app.call_err(
+        "create_group",
+        json!({ "groupData": { "name": "  ", "password": "password" } }),
+    );
+    assert!(error.contains("group name must not be empty"), "{error}");
+
+    let error = app.call_err(
+        "create_group",
+        json!({ "groupData": { "name": "personal", "password": "" } }),
+    );
+    assert!(error.contains("group password must not be empty"), "{error}");
+
+    let error = app.call_err(
+        "create_group",
+        json!({ "groupData": { "name": "work", "password": "password" } }),
+    );
+    assert!(error.contains("group with the same name already exists"), "{error}");
+
+    assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})).len(), 1);
+}
+
+#[test]
+fn groups_are_loaded_on_start() {
+    let app_data = TempDir::new().unwrap();
+    let db_dir = app_data.path().join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+
+    let group_id = {
+        let state = block_on(DataansState::init(db_dir.clone(), Arc::from(app_data.path())));
+        let key = [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat();
+
+        block_on(
+            state
+                .group_service
+                .add_group("work".to_owned(), MasterKey::from_slice(&key).unwrap()),
+        )
+        .unwrap()
+        .id
+    };
+
+    // The app restart.
+    let state = block_on(DataansState::init(db_dir, Arc::from(app_data.path())));
+
+    assert!(state.group_service.has_keys(group_id.inner()));
+}
+
+#[test]
+fn delete_group_removes_group_data() {
+    let app = TestApp::new();
+    let work = app.add_group("work");
+    let personal = app.add_group("personal");
+    let work_space = app.create_space(&work, "work space");
+    let personal_space = app.create_space(&personal, "personal space");
+    let file = app.upload_file(&work_space, "file.txt");
+    app.create_note(&work_space, "note", &[&file]);
+
+    app.call::<()>("delete_group", json!({ "groupId": work.id }));
+
+    assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})), [personal]);
+    assert_eq!(app.list_spaces(), [personal_space]);
+    assert!(!app.file_exists(&file));
+    assert!(!app.state().group_service.has_keys(work.id.inner()));
+
+    let error = app.call_err("delete_group", json!({ "groupId": work.id }));
+    assert!(error.contains("not found"), "{error}");
+}
+
+#[test]
+fn space_lifecycle() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+
+    let space = app.create_space(&group, "space");
+
+    // Every space is created with the default avatar.
+    assert_eq!(space.group_id, group.id);
+    assert_eq!(space.avatar.id(), DEFAULT_SPACE_AVATAR_ID);
+    assert_eq!(space.avatar.path(), DEFAULT_SPACE_AVATAR_PATH);
+    assert_eq!(app.list_spaces(), std::slice::from_ref(&space));
+
+    let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": space.id }));
+    assert!(app.file_exists(&avatar));
+
+    let updated: OwnedSpace = app.call(
+        "update_space",
+        json!({ "spaceData": { "id": space.id, "name": "renamed", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+    );
+    assert_eq!(updated.name.as_ref(), "renamed");
+    assert_eq!(updated.avatar.id(), *avatar.id.as_ref());
+    assert_eq!(app.list_spaces(), std::slice::from_ref(&updated));
+
+    // Reset to the default avatar.
+    let updated: OwnedSpace = app.call(
+        "update_space",
+        json!({ "spaceData": { "id": space.id, "name": "renamed", "avatar": { "id": DEFAULT_SPACE_AVATAR_ID, "path": DEFAULT_SPACE_AVATAR_PATH } } }),
+    );
+    assert_eq!(updated.avatar.id(), DEFAULT_SPACE_AVATAR_ID);
+
+    app.call::<()>("delete_space", json!({ "spaceData": { "id": space.id } }));
+    assert!(app.list_spaces().is_empty());
+}
+
+#[test]
+fn create_space_in_unknown_group_fails() {
+    let app = TestApp::new();
+
+    let error = app.call_err(
+        "create_space",
+        json!({ "spaceData": { "id": Uuid::new_v4(), "name": "space", "group_id": Uuid::new_v4() } }),
+    );
+
+    assert!(error.contains("sync device group not found"), "{error}");
+    assert!(app.list_spaces().is_empty());
+}
+
+#[test]
+fn space_avatar_must_belong_to_space() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let other_space = app.create_space(&group, "other space");
+    let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": other_space.id }));
+
+    let error = app.call_err(
+        "update_space",
+        json!({ "spaceData": { "id": space.id, "name": "space", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+    );
+
+    assert!(error.contains("space avatar file must belong to the space"), "{error}");
+}
+
+#[test]
+fn file_upload_requires_space() {
+    let app = TestApp::new();
+
+    let error = app.call_err(
+        "upload_file",
+        json!({ "spaceId": Uuid::new_v4(), "id": Uuid::new_v4(), "name": "file.txt", "data": [1] }),
+    );
+
+    assert!(error.contains("RowNotFound"), "{error}");
+    // The written file is removed.
+    assert_eq!(std::fs::read_dir(app.files_path()).unwrap().count(), 0);
+}
+
+#[test]
+fn note_files() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file_1 = app.upload_file(&space, "1.txt");
+    let file_2 = app.upload_file(&space, "2.txt");
+
+    let note = app.create_note(&space, "note", &[&file_1]);
+    assert_eq!(note.files.iter().map(|file| file.id).collect::<Vec<_>>(), [file_1.id]);
+
+    let updated: OwnedNote = app.call(
+        "update_note",
+        json!({ "noteData": { "id": note.id, "text": "updated", "files": [file_2] } }),
+    );
+    assert_eq!(updated.text.as_ref(), "updated");
+    assert_eq!(
+        updated.files.iter().map(|file| file.id).collect::<Vec<_>>(),
+        [file_2.id]
+    );
+
+    // A removed file is never reattached.
+    let updated: OwnedNote = app.call(
+        "update_note",
+        json!({ "noteData": { "id": note.id, "text": "updated", "files": [file_1, file_2] } }),
+    );
+    assert_eq!(
+        updated.files.iter().map(|file| file.id).collect::<Vec<_>>(),
+        [file_2.id]
+    );
+    assert_eq!(app.list_notes(&space), [updated]);
+}
+
+#[test]
+fn note_file_must_belong_to_note_space() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let other_space = app.create_space(&group, "other space");
+    let file = app.upload_file(&other_space, "file.txt");
+
+    let error = app.call_err(
+        "create_note",
+        json!({ "note": { "id": Uuid::new_v4(), "text": "note", "space_id": space.id, "files": [file] } }),
+    );
+    assert!(error.contains("does not belong to the note space"), "{error}");
+
+    let file = app.upload_file(&space, "file.txt");
+    app.create_note(&space, "note", &[&file]);
+    let error = app.call_err(
+        "create_note",
+        json!({ "note": { "id": Uuid::new_v4(), "text": "note", "space_id": space.id, "files": [file] } }),
+    );
+    assert!(error.contains("is attached to another note"), "{error}");
+}
+
+#[test]
+fn purge_file() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": space.id }));
+    app.call::<OwnedSpace>(
+        "update_space",
+        json!({ "spaceData": { "id": space.id, "name": "space", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+    );
+
+    app.call::<()>("purge_file", json!({ "id": avatar.id }));
+
+    // Space avatar purging sets the default avatar.
+    assert_eq!(app.list_spaces()[0].avatar.id(), DEFAULT_SPACE_AVATAR_ID);
+    assert!(!app.file_exists(&avatar));
+
+    let error = app.call_err("purge_file", json!({ "id": avatar.id }));
+    assert!(error.contains("RowNotFound"), "{error}");
+}
+
+#[test]
+fn purge_note() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file = app.upload_file(&space, "file.txt");
+    let note = app.create_note(&space, "secret", &[&file]);
+    let other_note = app.create_note(&space, "note", &[]);
+
+    app.call::<()>("purge_note", json!({ "noteId": note.id }));
+
+    assert_eq!(app.list_notes(&space), [other_note]);
+    assert!(!app.file_exists(&file));
+
+    let error = app.call_err("purge_note", json!({ "noteId": note.id }));
+    assert!(error.contains("not found"), "{error}");
+}
+
+#[test]
+fn purge_space() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let other_space = app.create_space(&group, "other space");
+    let file = app.upload_file(&space, "file.txt");
+    app.create_note(&space, "secret", &[&file]);
+
+    app.call::<()>("purge_space", json!({ "spaceId": space.id }));
+
+    assert_eq!(app.list_spaces(), [other_space]);
+    assert!(!app.file_exists(&file));
+
+    let error = app.call_err("purge_space", json!({ "spaceId": space.id }));
+    assert!(error.contains("not found"), "{error}");
+}
+
+#[test]
+fn sync_is_disabled() {
+    let app = TestApp::new();
+
+    // The user is not signed in.
+    let error = app.call_err("full_sync", json!({}));
+
+    assert!(error.contains("user is not signed in"), "{error}");
+}

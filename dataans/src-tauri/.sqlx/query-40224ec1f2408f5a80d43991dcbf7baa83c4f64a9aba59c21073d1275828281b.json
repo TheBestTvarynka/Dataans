@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE spaces SET name = ?1, updated_at = ?2, is_deleted = ?3 WHERE id = ?4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "40224ec1f2408f5a80d43991dcbf7baa83c4f64a9aba59c21073d1275828281b"
+}

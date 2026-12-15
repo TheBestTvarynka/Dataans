@@ -11,11 +11,11 @@ pub async fn list_spaces() -> CommandResult<Vec<OwnedSpace>> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct CreateSpaceArgs<'name, 'avatar> {
-    space_data: CreateSpace<'name, 'avatar>,
+struct CreateSpaceArgs<'name> {
+    space_data: CreateSpace<'name>,
 }
 
-pub async fn create_space(space_data: CreateSpace<'_, '_>) -> CommandResult<OwnedSpace> {
+pub async fn create_space(space_data: CreateSpace<'_>) -> CommandResult<OwnedSpace> {
     invoke_command(
         &format!("plugin:{APP_PLUGIN_NAME}|create_space"),
         &CreateSpaceArgs { space_data },

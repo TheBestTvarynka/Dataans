@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO spaces (id, group_id, name, avatar_id, avatar_updated_at, created_at, updated_at) VALUES (?1, ?2, ?3, NULL, ?4, ?4, ?4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c1700e8249cd6b8fde7cbdd69b8d47924d3483779ec8d6196d3f3f52f46cac69"
+}
