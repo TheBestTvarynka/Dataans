@@ -3,6 +3,7 @@ use aes_gcm::{AeadCore, Aes256Gcm, KeyInit, KeySizeUser, Nonce};
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use secrecy::{ExposeSecret, SecretBox, SecretString};
+use sha2::digest::OutputSizeUser;
 use sha2::digest::typenum::Unsigned;
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
@@ -30,7 +31,13 @@ const NONCE_LEN: usize = <Aes256Gcm as AeadCore>::NonceSize::USIZE;
 const TAG_LEN: usize = <Aes256Gcm as AeadCore>::TagSize::USIZE;
 
 /// HMAC-SHA256 output length.
-const HMAC_LEN: usize = 32;
+const HMAC_LEN: usize = <Hmac<Sha256> as OutputSizeUser>::OutputSize::USIZE;
+
+/// SHA-256 hash value.
+pub type Sha256Hash = sha2::digest::Output<Sha256>;
+
+/// HMAC-SHA256 value.
+pub type HmacSha256 = sha2::digest::Output<Hmac<Sha256>>;
 
 const AUTHENTICATION_KEY_INFO: &[u8] = b"dataans-auth";
 const ENCRYPTION_KEY_INFO: &[u8] = b"dataans-encryption";
@@ -101,9 +108,7 @@ impl MasterKey {
     /// The derivation is intentionally slow (PBKDF2 with 1 200 000 iterations).
     /// Run it outside of the async runtime threads.
     pub fn derive(group_name: &str, group_password: &SecretString) -> Self {
-        let password = Zeroizing::new(<[u8; 32]>::from(Sha256::digest(
-            group_password.expose_secret().as_bytes(),
-        )));
+        let password: Zeroizing<Sha256Hash> = Zeroizing::new(Sha256::digest(group_password.expose_secret().as_bytes()));
         let salt = Sha256::digest(group_name.as_bytes());
 
         Self::init_with(|key| pbkdf2::pbkdf2_hmac::<Sha256>(password.as_ref(), &salt, PBKDF2_ITERATIONS, key))
@@ -232,11 +237,11 @@ impl ChecksumKey {
     /// Computes the operation checksum.
     ///
     /// `operation` is the unencrypted operation body.
-    pub fn checksum(&self, operation: &[u8]) -> OperationChecksum {
+    pub fn checksum(&self, operation: &[u8]) -> PlaintextChecksum {
         let mut mac = hmac(self.0.expose_secret());
         mac.update(operation);
 
-        OperationChecksum(mac.finalize().into_bytes().into())
+        PlaintextChecksum(mac.finalize().into_bytes())
     }
 
     /// Verifies the operation checksum in constant time.
@@ -264,29 +269,29 @@ impl ExposeSecret<MacKey> for ChecksumKey {
 ///
 /// The sync server never sees the group name, only its hash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct GroupNameHash([u8; 32]);
+pub struct GroupNameHash(Sha256Hash);
 
 impl GroupNameHash {
     pub fn new(group_name: &str) -> Self {
-        Self(Sha256::digest(group_name.as_bytes()).into())
+        Self(Sha256::digest(group_name.as_bytes()))
     }
 
-    pub fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &Sha256Hash {
         &self.0
     }
 }
 
 /// Operation checksum: HMAC-SHA256 of the unencrypted operation body with the [ChecksumKey].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct OperationChecksum([u8; HMAC_LEN]);
+pub struct PlaintextChecksum(HmacSha256);
 
-impl OperationChecksum {
-    pub fn as_bytes(&self) -> &[u8; HMAC_LEN] {
+impl PlaintextChecksum {
+    pub fn as_bytes(&self) -> &HmacSha256 {
         &self.0
     }
 }
 
-impl TryFrom<&[u8]> for OperationChecksum {
+impl TryFrom<&[u8]> for PlaintextChecksum {
     type Error = CryptoError;
 
     fn try_from(checksum: &[u8]) -> CryptoResult<Self> {
@@ -305,7 +310,7 @@ pub struct EncryptedData {
     /// Checksum over the **unencrypted** data computed with the [ChecksumKey].
     ///
     /// Every encryption produces different bytes (the nonce is random), but the checksum stays the same for the same data.
-    pub checksum: OperationChecksum,
+    pub checksum: PlaintextChecksum,
 }
 
 /// Group keys derived from the group master key.

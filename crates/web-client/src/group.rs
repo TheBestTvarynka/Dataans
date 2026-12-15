@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use bytes::Bytes;
-use dataans_crypto::{CryptoError, OperationChecksum};
+use dataans_crypto::{CryptoError, PlaintextChecksum};
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use secrecy::ExposeSecret;
@@ -37,7 +37,7 @@ pub enum OperationBody {
     /// Purged operation.
     ///
     /// The body is wiped out, but the checksum is kept.
-    Purged(OperationChecksum),
+    Purged(PlaintextChecksum),
 }
 
 #[derive(Clone)]
@@ -161,7 +161,7 @@ impl GroupClient {
                             },
                         )?)
                     }
-                    None => OperationBody::Purged(OperationChecksum::try_from(operation.checksum.as_ref().as_slice())?),
+                    None => OperationBody::Purged(PlaintextChecksum::try_from(operation.checksum.as_ref().as_slice())?),
                 };
 
                 Ok(PlainOperation {

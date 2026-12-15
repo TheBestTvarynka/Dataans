@@ -26,6 +26,10 @@ There are many similar existing apps, but all of them have one or more major fla
 
 ## Installation
 
+> [!WARNING]
+> The `main` branch is in active development and may be unstable or incompatible with the deployed sync server.
+> Build the app from the [latest release](https://github.com/TheBestTvarynka/Dataans/releases/latest) tag instead of `main`.
+
 You can download the app installer here: https://github.com/TheBestTvarynka/Dataans/releases. Or alternatively,y you can build the app from source code: https://github.com/TheBestTvarynka/Dataans/tree/main/dataans#installation
 
 ## Contributing

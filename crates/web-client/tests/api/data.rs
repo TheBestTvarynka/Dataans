@@ -42,7 +42,10 @@ async fn operations_are_encrypted(pool: PgPool) {
         .unwrap();
     assert!(!stored.windows(data.len()).any(|window| window == data));
     // The checksum is computed over the unencrypted body with the checksum key.
-    assert_eq!(checksum, group.keys().checksum_key().checksum(data).as_bytes());
+    assert_eq!(
+        checksum,
+        group.keys().checksum_key().checksum(data).as_bytes().as_slice()
+    );
 }
 
 #[sqlx::test(migrations = "../web-server/migrations")]

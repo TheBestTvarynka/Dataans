@@ -44,7 +44,7 @@ mod keys;
 
 pub use error::{CryptoError, CryptoResult};
 pub use keys::{
-    AuthenticationKey, ChecksumKey, EncryptedData, EncryptionKey, GroupKeys, GroupNameHash, KEY_LEN, MasterKey,
-    OperationChecksum,
+    AuthenticationKey, ChecksumKey, EncryptedData, EncryptionKey, GroupKeys, GroupNameHash, HmacSha256, KEY_LEN,
+    MasterKey, PlaintextChecksum, Sha256Hash,
 };
 pub use secrecy;
