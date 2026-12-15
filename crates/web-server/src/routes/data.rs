@@ -1,9 +1,11 @@
+use std::num::NonZeroUsize;
+
 use rocket::serde::json::Json;
 use rocket::{State, get, post};
 use web_api_types::{Blocks, Operation, PurgeOperations, Result};
 
-use crate::WebServerState;
 use crate::routes::{ClientVersion, GroupContext, UserContext};
+use crate::{Error, WebServerState};
 
 #[get("/block?<items_per_block>")]
 pub async fn blocks(
@@ -13,6 +15,8 @@ pub async fn blocks(
     server: &State<WebServerState>,
     items_per_block: usize,
 ) -> Result<Json<Blocks>> {
+    let items_per_block = NonZeroUsize::new(items_per_block).ok_or(Error::InvalidData("items per block"))?;
+
     Ok(Json(
         server
             .data_service

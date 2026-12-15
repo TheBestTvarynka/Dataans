@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
@@ -18,11 +19,11 @@ impl<D> Data<D> {
 }
 
 impl<D: OperationsDb> Data<D> {
-    pub async fn blocks(&self, group_id: Uuid, items_per_block: usize) -> Result<Blocks> {
+    pub async fn blocks(&self, group_id: Uuid, items_per_block: NonZeroUsize) -> Result<Blocks> {
         let checksums = self.db.checksums(group_id).await?;
 
         let blocks = checksums
-            .chunks(items_per_block)
+            .chunks(items_per_block.get())
             .map(|checksums| {
                 let mut hasher = Sha256::new();
 

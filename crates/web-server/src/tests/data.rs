@@ -196,6 +196,21 @@ async fn query_blocks(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn query_blocks_with_zero_items_per_block_fails(pool: PgPool) {
+    let server = TestServer::new(pool).await;
+    let group = server.create_group().await;
+    let response = server.upload_operations(&group, &[operation(group.id, 1)]).await;
+    assert_eq!(response.status(), Status::Ok);
+
+    let response = server
+        .get("/data/block?items_per_block=0")
+        .header(group.token_header())
+        .dispatch()
+        .await;
+    assert_eq!(response.status(), Status::BadRequest);
+}
+
+#[sqlx::test]
 async fn query_blocks_without_valid_token_fails(pool: PgPool) {
     let server = TestServer::new(pool).await;
 
