@@ -1,16 +1,24 @@
 use aes_gcm::aead::{Aead, Generate};
-use aes_gcm::{AeadCore, Aes256Gcm, KeyInit, Nonce};
+use aes_gcm::{AeadCore, Aes256Gcm, KeyInit, KeySizeUser, Nonce};
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use secrecy::{ExposeSecret, SecretBox, SecretString};
 use sha2::digest::typenum::Unsigned;
 use sha2::{Digest, Sha256};
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::{CryptoError, CryptoResult};
 
-/// Length of every derived key in bytes.
+/// Length of the master key and the authentication key in bytes.
 pub const KEY_LEN: usize = 32;
+
+/// AES-256-GCM key.
+type CipherKey = aes_gcm::Key<Aes256Gcm>;
+
+/// HMAC-SHA256 key.
+///
+/// INVARIANT: The key has the SHA-256 block size (64 bytes), so HMAC uses it as is, without hashing or padding.
+type MacKey = hmac::digest::Key<Hmac<Sha256>>;
 
 /// PBKDF2 iteration count for the master key derivation.
 const PBKDF2_ITERATIONS: u32 = 1_200_000;
@@ -87,14 +95,6 @@ secret_key!(
     AuthenticationKey
 );
 
-secret_key!(
-    /// Operation checksum key (HMAC-SHA256 key).
-    ///
-    /// The `hmac` crate key type (`Key<Hmac<Sha256>>`) has the SHA-256 block size (64 bytes),
-    /// but the derived key has 32 bytes, so the checksum key has its own type.
-    ChecksumKey
-);
-
 impl MasterKey {
     /// Derives the master key from the group name and password.
     ///
@@ -118,8 +118,8 @@ impl MasterKey {
 /// * The HMAC-SHA256 key authenticates the encrypted data (encrypt-then-MAC).
 ///
 /// ```text
-/// cipher_key  = hkdf::<Sha256>(encryption_key, "dataans-encryption-aes-256-gcm")
-/// mac_key     = hkdf::<Sha256>(encryption_key, "dataans-encryption-hmac-sha256")
+/// cipher_key  = hkdf::<Sha256>(encryption_key, "dataans-encryption-aes-256-gcm") (32 bytes)
+/// mac_key     = hkdf::<Sha256>(encryption_key, "dataans-encryption-hmac-sha256") (64 bytes)
 ///
 /// encrypted   = nonce (12 bytes) | AES-256-GCM(cipher_key, nonce, data) | tag (16 bytes)
 /// cipher_text = encrypted | HMAC-SHA256(mac_key, encrypted) (32 bytes)
@@ -128,24 +128,18 @@ impl MasterKey {
 /// The key never leaves the device.
 #[derive(Debug)]
 pub struct EncryptionKey {
-    cipher_key: SecretBox<[u8; KEY_LEN]>,
-    mac_key: SecretBox<[u8; KEY_LEN]>,
+    cipher_key: SecretBox<CipherKey>,
+    mac_key: SecretBox<MacKey>,
 }
 
 impl EncryptionKey {
     /// Derives the internal keys from the encryption key material.
     fn derive(key: &[u8; KEY_LEN]) -> Self {
         let hkdf = Hkdf::<Sha256>::new(None, key);
-        let expand = |info: &[u8]| {
-            SecretBox::init_with_mut(|key: &mut [u8; KEY_LEN]| {
-                hkdf.expand(info, key)
-                    .expect("32 bytes is a valid HKDF-SHA256 output length");
-            })
-        };
 
         Self {
-            cipher_key: expand(ENCRYPTION_CIPHER_KEY_INFO),
-            mac_key: expand(ENCRYPTION_MAC_KEY_INFO),
+            cipher_key: expand(&hkdf, ENCRYPTION_CIPHER_KEY_INFO),
+            mac_key: expand(&hkdf, ENCRYPTION_MAC_KEY_INFO),
         }
     }
 
@@ -205,16 +199,12 @@ impl EncryptionKey {
     }
 
     fn cipher(&self) -> Aes256Gcm {
-        Aes256Gcm::new_from_slice(self.cipher_key.expose_secret()).expect("AES-256 key length is always correct")
+        Aes256Gcm::new(self.cipher_key.expose_secret())
     }
 }
 
 impl Clone for EncryptionKey {
     fn clone(&self) -> Self {
-        let copy = |key: &SecretBox<[u8; KEY_LEN]>| {
-            SecretBox::init_with_mut(|bytes: &mut [u8; KEY_LEN]| bytes.copy_from_slice(key.expose_secret()))
-        };
-
         Self {
             cipher_key: copy(&self.cipher_key),
             mac_key: copy(&self.mac_key),
@@ -222,12 +212,28 @@ impl Clone for EncryptionKey {
     }
 }
 
+/// Operation checksum key (HMAC-SHA256 key).
+#[derive(Debug)]
+pub struct ChecksumKey(SecretBox<MacKey>);
+
 impl ChecksumKey {
+    /// Creates the key from its bytes.
+    pub fn from_slice(key: &[u8]) -> CryptoResult<Self> {
+        let key: &MacKey = key.try_into().map_err(|_| CryptoError::InvalidKeyLength {
+            expected: <Hmac<Sha256> as KeySizeUser>::KeySize::USIZE,
+            actual: key.len(),
+        })?;
+
+        Ok(Self(SecretBox::init_with_mut(|bytes: &mut MacKey| {
+            bytes.copy_from_slice(key)
+        })))
+    }
+
     /// Computes the operation checksum.
     ///
     /// `operation` is the unencrypted operation body.
     pub fn checksum(&self, operation: &[u8]) -> OperationChecksum {
-        let mut mac = hmac(self.expose_secret());
+        let mut mac = hmac(self.0.expose_secret());
         mac.update(operation);
 
         OperationChecksum(mac.finalize().into_bytes().into())
@@ -235,10 +241,22 @@ impl ChecksumKey {
 
     /// Verifies the operation checksum in constant time.
     pub fn verify(&self, operation: &[u8], checksum: &[u8]) -> CryptoResult<()> {
-        let mut mac = hmac(self.expose_secret());
+        let mut mac = hmac(self.0.expose_secret());
         mac.update(operation);
 
         mac.verify_slice(checksum).map_err(|_| CryptoError::ChecksumMismatch)
+    }
+}
+
+impl Clone for ChecksumKey {
+    fn clone(&self) -> Self {
+        Self(copy(&self.0))
+    }
+}
+
+impl ExposeSecret<MacKey> for ChecksumKey {
+    fn expose_secret(&self) -> &MacKey {
+        self.0.expose_secret()
     }
 }
 
@@ -307,21 +325,21 @@ impl GroupKeys {
     /// The group name is needed for the group name hash: the master key cannot be converted back to the group name.
     pub fn from_master_key(group_name: &str, master_key: &MasterKey) -> Self {
         let hkdf = Hkdf::<Sha256>::new(None, master_key.expose_secret());
-        let expand = |info: &[u8], key: &mut [u8; KEY_LEN]| {
+        let expand_into = |info: &[u8], key: &mut [u8; KEY_LEN]| {
             hkdf.expand(info, key)
                 .expect("32 bytes is a valid HKDF-SHA256 output length");
         };
 
         Self {
             name_hash: GroupNameHash::new(group_name),
-            authentication_key: AuthenticationKey::init_with(|key| expand(AUTHENTICATION_KEY_INFO, key)),
+            authentication_key: AuthenticationKey::init_with(|key| expand_into(AUTHENTICATION_KEY_INFO, key)),
             encryption_key: {
                 let mut key = Zeroizing::new([0; KEY_LEN]);
-                expand(ENCRYPTION_KEY_INFO, &mut key);
+                expand_into(ENCRYPTION_KEY_INFO, &mut key);
 
                 EncryptionKey::derive(&key)
             },
-            checksum_key: ChecksumKey::init_with(|key| expand(CHECKSUM_KEY_INFO, key)),
+            checksum_key: ChecksumKey(expand(&hkdf, CHECKSUM_KEY_INFO)),
         }
     }
 
@@ -360,8 +378,21 @@ impl GroupKeys {
     }
 }
 
-fn hmac(key: &[u8]) -> Hmac<Sha256> {
-    <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("HMAC-SHA256 accepts keys of any length")
+fn hmac(key: &MacKey) -> Hmac<Sha256> {
+    <Hmac<Sha256> as KeyInit>::new(key)
+}
+
+/// Derives a key with HKDF and puts it into the secret box in place.
+fn expand<K: Zeroize + Default + AsMut<[u8]>>(hkdf: &Hkdf<Sha256>, info: &[u8]) -> SecretBox<K> {
+    SecretBox::init_with_mut(|key: &mut K| {
+        hkdf.expand(info, key.as_mut())
+            .expect("key length is a valid HKDF-SHA256 output length");
+    })
+}
+
+/// Copies the secret into a new secret box in place.
+fn copy<K: Zeroize + Default + AsRef<[u8]> + AsMut<[u8]>>(secret: &SecretBox<K>) -> SecretBox<K> {
+    SecretBox::init_with_mut(|key: &mut K| key.as_mut().copy_from_slice(secret.expose_secret().as_ref()))
 }
 
 #[cfg(test)]
@@ -426,10 +457,10 @@ mod tests {
     #[test]
     fn derived_keys_are_different() {
         let keys = keys(1);
-        let authentication_key = keys.authentication_key().expose_secret();
-        let cipher_key = keys.encryption_key().cipher_key.expose_secret();
-        let mac_key = keys.encryption_key().mac_key.expose_secret();
-        let checksum_key = keys.checksum_key().expose_secret();
+        let authentication_key = keys.authentication_key().expose_secret().as_slice();
+        let cipher_key = keys.encryption_key().cipher_key.expose_secret().as_slice();
+        let mac_key = &keys.encryption_key().mac_key.expose_secret()[..KEY_LEN];
+        let checksum_key = &keys.checksum_key().expose_secret()[..KEY_LEN];
 
         let all = [authentication_key, cipher_key, mac_key, checksum_key];
         for (i, a) in all.iter().enumerate() {
@@ -491,10 +522,10 @@ mod tests {
         let debug = format!("{keys:?}");
 
         for key in [
-            keys.authentication_key().expose_secret(),
-            keys.encryption_key().cipher_key.expose_secret(),
-            keys.encryption_key().mac_key.expose_secret(),
-            keys.checksum_key().expose_secret(),
+            keys.authentication_key().expose_secret().as_slice(),
+            keys.encryption_key().cipher_key.expose_secret().as_slice(),
+            keys.encryption_key().mac_key.expose_secret().as_slice(),
+            keys.checksum_key().expose_secret().as_slice(),
         ] {
             assert!(!debug.contains(&format!("{key:?}")));
         }

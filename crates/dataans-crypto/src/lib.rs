@@ -8,7 +8,7 @@
 //! master_key         = pbkdf2::<Sha256>(sha256(group_password), sha256(group_name), 1_200_000)
 //! authentication_key = hkdf::<Sha256>(master_key, "dataans-auth")
 //! encryption_key     = hkdf::<Sha256>(master_key, "dataans-encryption")
-//! checksum_key       = hkdf::<Sha256>(master_key, "dataans-checksum")
+//! checksum_key       = hkdf::<Sha256>(master_key, "dataans-checksum") (64 bytes, the HMAC-SHA256 block size)
 //! ```
 //!
 //! The sync server receives only `sha256(group_name)` and the authentication key.

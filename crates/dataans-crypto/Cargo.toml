@@ -17,6 +17,8 @@ pbkdf2.workspace = true
 hkdf.workspace = true
 secrecy.workspace = true
 zeroize.workspace = true
+# Enables `Zeroize` for `Key<Aes256Gcm>` and `Key<Hmac<Sha256>>`, so they can be stored in `SecretBox`.
+hybrid-array = { version = "0.4", features = ["zeroize"] }
 
 # Utils
 thiserror.workspace = true
