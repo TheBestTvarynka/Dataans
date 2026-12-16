@@ -1,5 +1,7 @@
 use std::sync::LazyLock;
 
+use common::note::File;
+use common::space::Id as SpaceId;
 use leptos::html;
 use leptos::prelude::*;
 use leptos::tachys::html::event::ClipboardEvent;
@@ -10,11 +12,17 @@ use wasm_bindgen::JsCast;
 
 use crate::backend::file::load_clipboard_image;
 
+/// Note text editor.
+///
+/// A pasted clipboard image is saved as a space file, embedded in the text, and passed to `on_image`,
+/// so the caller can attach it to the note.
 #[component]
 pub fn TextArea(
     id: String,
+    space_id: SpaceId,
     text: Signal<String>,
     #[prop(into)] set_text: Callback<(String,), ()>,
+    #[prop(into)] on_image: Callback<(File,), ()>,
     key_down: impl Fn(KeyboardEvent) + 'static,
 ) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
@@ -41,7 +49,7 @@ pub fn TextArea(
             let mut text = text.get();
             let id = elem_id.clone();
             spawn_local(async move {
-                let Ok(image) = load_clipboard_image().await else {
+                let Ok(image) = load_clipboard_image(space_id).await else {
                     return;
                 };
 
@@ -68,6 +76,7 @@ pub fn TextArea(
                 }
 
                 set_text.run((text,));
+                on_image.run((image,));
                 set_disabled.set(false);
             });
         } else {

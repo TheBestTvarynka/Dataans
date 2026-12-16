@@ -2,60 +2,35 @@ use common::note::{File, FileStatus};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::backend::file::{open, reveal, save_file_as};
+use crate::backend::file::{open, purge_file, reveal, save_file_as};
+use crate::common::{MenuItem, MoreMenu, PhraseConfirm};
 
+/// A file with its actions: reveal, open, save as, purge, and delete.
+///
+/// The component purges the file itself and calls `on_purged` after that.
+/// File deletion depends on where the file is used, so the parent component handles it.
 #[component]
-pub fn NoteFileOptions(file: File) -> impl IntoView {
-    let (show_options, set_show_options) = signal(false);
+pub fn File(
+    file: File,
+    #[prop(into)] delete_file: Callback<(File,), ()>,
+    #[prop(into)] on_purged: Callback<(File,), ()>,
+) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+    let (show_purge_modal, set_show_purge_modal) = signal(false);
 
-    let onclick = move |_| {
-        set_show_options.set(true);
-    };
-
-    let onmouseleave = move |_| {
-        set_show_options.set(false);
-    };
-
-    view! {
-        <div style="position: relative">
-            <button title="More actions" class="note-file-options-trigger" on:click=onclick>
-                <img alt="more-icon" src="/public/icons/more.svg" />
-            </button>
-            {move || {
-                if show_options.get() {
-                    let file = file.clone();
-
-                    let on_file_save_as = move |file: File| {
-                        spawn_local(async move {
-                            let _ = save_file_as(file).await;
-                        });
-                    };
-
-                    view! {
-                        <div class="note-file-options" on:mouseleave=onmouseleave>
-                            <button class="note-file-options-item" on:click=move |_| on_file_save_as(file.clone())>
-                                <img src="/public/icons/download-light.png" alt="" class="note-file-options-icon" />
-                                <span>"Save as..."</span>
-                            </button>
-                        </div>
-                    }.into_any()
-                } else { view! {
-                    <div />
-                }.into_any() }
-            }}
-        </div>
-    }
-}
-
-#[component]
-pub fn File(file: File, edit_mode: bool, #[prop(into)] remove_file: Callback<(File,), ()>) -> impl IntoView {
-    let file_data = file.clone();
     let file_path = file.path.clone();
-
     let open_file = move |_| {
         let file = file_path.clone();
         spawn_local(async move {
             open(&file).await;
+        });
+    };
+
+    let file_path = file.path.clone();
+    let reveal_file = move |_| {
+        let file = file_path.clone();
+        spawn_local(async move {
+            reveal(&file).await;
         });
     };
 
@@ -66,42 +41,76 @@ pub fn File(file: File, edit_mode: bool, #[prop(into)] remove_file: Callback<(Fi
         FileStatus::NotExistAndNotUploaded => "/public/icons/file-broken.png",
     };
 
+    let purge = {
+        let file = file.clone();
+        move || {
+            set_show_purge_modal.set(false);
+            let file = file.clone();
+            let toaster = toaster.clone();
+            spawn_local(async move {
+                try_exec!(purge_file(file.id).await, "Failed to purge the file", toaster);
+                on_purged.run((file,));
+            });
+        }
+    };
+
+    let actions = {
+        let save_as_file = file.clone();
+        let delete_file_data = file.clone();
+        vec![
+            MenuItem {
+                icon: "/public/icons/download-light.png",
+                label: "Save as...",
+                on_select: Callback::new(move |_| {
+                    let file = save_as_file.clone();
+                    spawn_local(async move {
+                        let _ = save_file_as(file).await;
+                    });
+                }),
+            },
+            MenuItem {
+                icon: "/public/icons/delete-space.png",
+                label: "Purge",
+                on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
+            },
+            MenuItem {
+                icon: "/public/icons/cancel-dark.png",
+                label: "Delete",
+                on_select: Callback::new(move |_| delete_file.run((delete_file_data.clone(),))),
+            },
+        ]
+    };
+
+    let purge_message = format!("Purge '{}' file?", file.name);
+
     view! {
         <div class="files-file">
-            {if edit_mode {
-                view! {
-                    <img alt="" title="remove file" src="/public/icons/cancel-dark.png" class="files-file-cancel" on:click=move |_| remove_file.run((file_data.clone(),)) />
-                    <img src=icon alt="" class="files-file-icon" />
-                }
-                .into_any()
-            } else {
-                let file_path = file.path.clone();
-                let reveal_file = move |_| {
-                    let file = file_path.clone();
-                    spawn_local(async move {
-                        reveal(&file).await;
-                    });
-                };
-
-                view! {
-                    <img alt="" title="open file location" src="/public/icons/folder-dark.png" class="files-file-cancel" on:click=reveal_file />
-                    <img src=icon alt="" class="files-file-icon" />
-                }
-                .into_any()
-            }}
+            <img alt="" title="open file location" src="/public/icons/folder-dark.png" class="files-file-cancel" on:click=reveal_file />
+            <img src=icon alt="" class="files-file-icon" />
             <span title="click to open the file" on:click=open_file>{file.name.clone()}</span>
-            <NoteFileOptions file />
+            <MoreMenu items=actions />
+            <Show when=move || show_purge_modal.get()>
+                <PhraseConfirm
+                    message=purge_message.clone()
+                    on_confirm=purge.clone()
+                    on_cancel=move || set_show_purge_modal.set(false)
+                />
+            </Show>
         </div>
     }
 }
 
 #[component]
-pub fn Files(files: Vec<File>, edit_mode: bool, #[prop(into)] remove_file: Callback<(File,), ()>) -> impl IntoView {
+pub fn Files(
+    files: Vec<File>,
+    #[prop(into)] delete_file: Callback<(File,), ()>,
+    #[prop(into)] on_purged: Callback<(File,), ()>,
+) -> impl IntoView {
     view! {
         <div class="files-container">
-            {move || files
-                .iter()
-                .map(|file| view! { <File file=file.clone() remove_file edit_mode /> })
+            {files
+                .into_iter()
+                .map(|file| view! { <File file delete_file on_purged /> })
                 .collect_view()
             }
         </div>

@@ -48,3 +48,13 @@
 .info .space-name-input {
     font-size: 1.1em;
 }
+
+.info .space-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+    padding: 0 0.2em 0 0.6em;
+    border-radius: 1em;
+    background-color: var(--space-selected-background-color);
+    color: var(--space-text-color);
+}

@@ -87,3 +87,9 @@
     cursor: pointer;
     border: 2px solid var(--button-cancel-color);
 }
+
+.button_ok:disabled,
+.button_cancel:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

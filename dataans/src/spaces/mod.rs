@@ -1,6 +1,5 @@
 mod found_notes_list;
 mod space;
-pub mod space_form;
 mod spaces_list;
 pub mod tools;
 
@@ -75,7 +74,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
         spawn_local(async move {
             try_exec!(
                 crate::backend::window::show_app_info_window().await,
-                "Failed to create auth window",
+                "Failed to open the app info window",
                 t
             );
         });
@@ -89,12 +88,10 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
         <div class="spaces-container">
             {move || view! {
                 <Tools
-                    set_spaces
                     spaces_minimized
                     set_spaces_minimized
                     set_find_node_mode
                     set_query=set_query.into()
-                    set_selected_space
                     config=global_config.get()
                 />
             }}
@@ -141,8 +138,8 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                     view! { <span /> }.into_any()
                 }}
                 <div style="display: inline-flex; width: 100%; justify-content: center; margin-bottom: 0.2em;">
-                    <button class="button_cancel" on:click=show_app_info_window>
-                        {format!("{}.{}", env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"))}
+                    <button class="tool" title="Settings" on:click=show_app_info_window>
+                        <img alt="settings" src="/public/icons/settings.svg" />
                     </button>
                 </div>
             </div>

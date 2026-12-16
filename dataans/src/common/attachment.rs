@@ -1,4 +1,5 @@
-use common::note::File;
+use common::note::{File, FileId};
+use common::space::Id as SpaceId;
 use futures::future::try_join_all;
 use js_sys::{ArrayBuffer, Uint8Array};
 use leptos::callback::{Callable, Callback};
@@ -9,39 +10,39 @@ use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, HtmlInputElement};
 
+/// File attachment button.
+///
+/// Uploads the selected files to the space and passes them to `on_upload`.
 #[component]
-pub fn Attachment(
-    id: String,
-    files: Signal<Vec<File>>,
-    #[prop(into)] set_files: Callback<(Vec<File>,), ()>,
-) -> impl IntoView {
+pub fn Attachment(id: String, space_id: SpaceId, #[prop(into)] on_upload: Callback<(Vec<File>,), ()>) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
 
     let handle_files_upload = move |ev: leptos::ev::Event| {
         let input: HtmlInputElement = ev.target().unwrap().unchecked_into();
-        let mut attached_files = files.get();
 
         if let Some(files) = input.files() {
             let files = try_join_all((0..files.length()).map(|index| {
                 let file = files.get(index).unwrap();
                 let blob = file.slice().expect("File reading should not fail");
                 let name = file.name();
-                let id = Uuid::new_v4();
+                let id = FileId::from(Uuid::new_v4());
 
-                async move { upload_file(blob, name, id).await }
+                async move { upload_file(space_id, blob, name, id).await }
             }));
-            let toaster = toaster.clone();
 
+            // Allows uploading the same file again.
+            input.set_value("");
+
+            let toaster = toaster.clone();
             spawn_local(async move {
                 let files = try_exec!(files.await, "Failed to upload files", toaster);
-                attached_files.extend_from_slice(&files);
-                set_files.run((attached_files,));
+                on_upload.run((files,));
             });
         };
     };
 
     view! {
-        <button class="tool">
+        <button class="tool" title="Attach files">
             <label for=format!("attachment_{}", id)>
                 <img alt="attach file" src="/public/icons/attachment.png" />
             </label>
@@ -50,21 +51,18 @@ pub fn Attachment(
     }
 }
 
-// Returns path to the uploaded file.
-async fn upload_file(blob: Blob, name: String, id: Uuid) -> Result<File, String> {
+async fn upload_file(space_id: SpaceId, blob: Blob, name: String, id: FileId) -> Result<File, String> {
     let file_raw_data = wasm_bindgen_futures::JsFuture::from(blob.array_buffer())
         .await
         .expect("File reading should not fail");
-
     let file_raw_data = file_raw_data
         .dyn_into::<ArrayBuffer>()
         .expect("Expected an ArrayBuffer");
     let file_raw_data = Uint8Array::new(&file_raw_data);
-
     let mut file_bytes = vec![0; file_raw_data.length() as usize];
     file_raw_data.copy_to(file_bytes.as_mut_slice());
 
-    crate::backend::file::upload_file(id, &name, &file_bytes)
+    crate::backend::file::upload_file(space_id, id, &name, &file_bytes)
         .await
         .map_err(|err| err.to_string())
 }

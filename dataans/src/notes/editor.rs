@@ -6,7 +6,7 @@ use leptos::task::spawn_local;
 use uuid::Uuid;
 use web_sys::KeyboardEvent;
 
-use crate::backend::file::remove_file;
+use crate::backend::file::delete_file;
 use crate::common::{Attachment, Files, TextArea};
 
 #[component]
@@ -57,32 +57,27 @@ pub fn Editor(space_id: SpaceId, #[prop(into)] create_note: Callback<(Note<'stat
         }
     };
 
-    let toaster = toaster.clone();
-    let remove_file = Callback::<(File,), ()>::new(
-        move |(File {
-                  id,
-                  name: _,
-                  path: _,
-                  status: _,
-              },)| {
-            let toaster = toaster.clone();
-
-            let DraftNote { text, mut files } = draft_note.get();
-
-            spawn_local(async move {
-                try_exec!(remove_file(*id.as_ref()).await, "File removing failed", toaster);
-
-                files.retain(|file| file.id != id);
-                set_draft_note(DraftNote { text, files });
-            });
-        },
-    );
-
-    let handle_files = move |files| {
-        if let Some(DraftNote { text, files: _ }) = draft_note.try_get_untracked() {
+    let remove_draft_file = move |file: File| {
+        if let Some(DraftNote { text, mut files }) = draft_note.try_get_untracked() {
+            files.retain(|draft_file| draft_file.id != file.id);
             set_draft_note(DraftNote { text, files });
         }
     };
+
+    let add_draft_files = move |new_files: Vec<File>| {
+        if let Some(DraftNote { text, mut files }) = draft_note.try_get_untracked() {
+            files.extend(new_files);
+            set_draft_note(DraftNote { text, files });
+        }
+    };
+
+    let delete_file = Callback::<(File,), ()>::new(move |(file,)| {
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            try_exec!(delete_file(file.id).await, "File removing failed", toaster);
+            remove_draft_file(file);
+        });
+    });
 
     let set_text = move |text: String| {
         if let Some(DraftNote { text: _, files }) = draft_note.try_get_untracked() {
@@ -98,15 +93,17 @@ pub fn Editor(space_id: SpaceId, #[prop(into)] create_note: Callback<(Note<'stat
             <div class="horizontal">
                 <TextArea
                     id="create_note".to_owned()
+                    space_id
                     text=Signal::derive(move || draft_note.get().text.to_string())
                     set_text
+                    on_image=move |image| add_draft_files(vec![image])
                     key_down
                 />
                 <div style="display: inline-flex; align-items: center; padding: 0.3em; align-self: flex-end;">
                     <Attachment
                         id="new-note-files".to_string()
-                        files=Signal::derive(move || draft_note.get().files)
-                        set_files=handle_files
+                        space_id
+                        on_upload=add_draft_files
                     />
                     <button on:click=move |_| create_note() title="Create note" class="tool">
                         <img alt="create note" src="/public/icons/create-note.png" />
@@ -114,7 +111,7 @@ pub fn Editor(space_id: SpaceId, #[prop(into)] create_note: Callback<(Note<'stat
                 </div>
             </div>
             <div class="editor-meta">
-                {move || view!{ <Files files=draft_note.get().files.clone() remove_file edit_mode=true /> }}
+                {move || view!{ <Files files=draft_note.get().files delete_file on_purged=remove_draft_file /> }}
             </div>
         </div>
     }
