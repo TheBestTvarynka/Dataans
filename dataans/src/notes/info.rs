@@ -246,11 +246,18 @@ fn Info(
         });
     };
 
-    let more_actions = vec![MenuItem {
-        icon: "/public/icons/delete-space.png",
-        label: "Purge space",
-        on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
-    }];
+    let more_actions = vec![
+        MenuItem {
+            icon: "/public/icons/delete-space.png",
+            label: "Delete space",
+            on_select: Callback::new(move |_| set_show_delete_modal.set(true)),
+        },
+        MenuItem {
+            icon: "/public/icons/delete-space.png",
+            label: "Purge space",
+            on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
+        },
+    ];
 
     let key_bindings = &config.key_bindings;
     let edit_current_space = key_bindings.edit_current_space.clone();
@@ -295,13 +302,6 @@ fn Info(
                         on:click=move |_| toggle_note_search.run(())
                     >
                         <img alt="find note" src="/public/icons/search.svg" />
-                    </button>
-                    <button
-                        class="tool"
-                        title="Delete space"
-                        on:click=move |_| set_show_delete_modal.set(true)
-                    >
-                        <img alt="delete space" src="/public/icons/delete-space.png" />
                     </button>
                     <MoreMenu items=more_actions open_down=true />
                 </div>

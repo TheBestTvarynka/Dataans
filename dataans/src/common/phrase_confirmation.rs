@@ -68,7 +68,7 @@ pub fn PhraseConfirm(
                     <span class="confirm-danger">"This action cannot be undone."</span>
                     " Type the phrase below to confirm:"
                 </span>
-                <b>{phrase}</b>
+                <span class="inline-code">{phrase}</span>
                 <input
                     node_ref=ref_input
                     type="text"

@@ -139,11 +139,18 @@ pub fn Note(
         }
     };
 
-    let more_actions = vec![MenuItem {
-        icon: "/public/icons/delete-space.png",
-        label: "Purge note",
-        on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
-    }];
+    let more_actions = vec![
+        MenuItem {
+            icon: "/public/icons/delete-space.png",
+            label: "Delete note",
+            on_select: Callback::new(move |_| set_show_modal.set(true)),
+        },
+        MenuItem {
+            icon: "/public/icons/delete-space.png",
+            label: "Purge note",
+            on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
+        },
+    ];
 
     let space_id = note.space_id;
     let note_files = note.files.clone();
@@ -189,13 +196,6 @@ pub fn Note(
                         <img alt="edit note" src="/public/icons/edit-space.svg" />
                     </button>
                     <Attachment id=note_id.to_string() space_id on_upload=attach_files />
-                    <button
-                        class="tool"
-                        title="Delete note"
-                        on:click=move |_| set_show_modal.set(true)
-                    >
-                        <img alt="delete note" src="/public/icons/delete-space.png" />
-                    </button>
                     <MoreMenu items=more_actions open_down=true />
                 </div>
             </div>

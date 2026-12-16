@@ -74,7 +74,7 @@ pub fn File(
                 on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
             },
             MenuItem {
-                icon: "/public/icons/cancel-dark.png",
+                icon: "/public/icons/cancel.png",
                 label: "Delete",
                 on_select: Callback::new(move |_| delete_file.run((delete_file_data.clone(),))),
             },
