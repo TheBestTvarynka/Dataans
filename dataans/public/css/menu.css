@@ -21,6 +21,15 @@
     width: auto;
 }
 
+.menu-trigger .menu-trigger-icon-hover,
+.menu-trigger:hover .menu-trigger-icon {
+    display: none;
+}
+
+.menu-trigger:hover .menu-trigger-icon-hover {
+    display: inline;
+}
+
 .menu-items {
     display: flex;
     flex-direction: column;
@@ -62,4 +71,26 @@
 
 .menu-item img {
     height: 1.2em;
+}
+
+.dropdown-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5em;
+    padding: 0.2em 0.4em;
+    border: 2px solid var(--note-table-border-color);
+    border-radius: 0.3em;
+    background-color: var(--note-background-color);
+    color: var(--note-text-color);
+}
+
+.dropdown-trigger:hover {
+    cursor: pointer;
+    border-color: var(--input-border-color);
+}
+
+.dropdown-items {
+    top: 100%;
+    bottom: auto;
+    min-width: 100%;
 }

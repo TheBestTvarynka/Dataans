@@ -4,6 +4,7 @@ use leptos::task::spawn_local;
 
 use crate::backend::groups::{create_group, delete_group, emit_groups_updated, list_groups};
 use crate::common::PhraseConfirm;
+use crate::notes::short_month;
 
 /// Sync device groups: group list, group creation, and group deletion.
 #[component]
@@ -64,7 +65,7 @@ fn GroupItem(group: Group) -> impl IntoView {
     let created_at = format!(
         "{:02}/{}/{:04}",
         created_at.day(),
-        created_at.month(),
+        short_month(created_at.month()),
         created_at.year()
     );
     let delete_message = format!(
@@ -83,7 +84,7 @@ fn GroupItem(group: Group) -> impl IntoView {
                 <button class="button_cancel" disabled=true title="Not implemented yet">
                     "Leave"
                 </button>
-                <button class="button_cancel" on:click=move |_| set_show_delete_modal.set(true)>
+                <button class="button_danger" on:click=move |_| set_show_delete_modal.set(true)>
                     "Delete"
                 </button>
             </div>
@@ -154,6 +155,7 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
                     on:input=move |ev| set_name.set(event_target_value(&ev))
                 />
             </label>
+            <div class="app-info-form-row">
             <label class="app-info-form-field">
                 <span>"Password"</span>
                 <input
@@ -172,6 +174,7 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
                     on:input=move |ev| set_password_confirmation.set(event_target_value(&ev))
                 />
             </label>
+            </div>
             <span class="app-info-warning">
                 "The group name and password cannot be changed later. The password cannot be recovered: keep it safe. "
                 "You will need it to add other devices to this group."

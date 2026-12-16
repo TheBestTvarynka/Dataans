@@ -14,6 +14,7 @@ use wasm_bindgen::JsCast;
 use self::editor::Editor;
 use self::info::Header;
 use self::note::Note;
+pub use self::note::short_month;
 use crate::FindNoteMode;
 use crate::app::GlobalState;
 use crate::backend::notes::list_notes;

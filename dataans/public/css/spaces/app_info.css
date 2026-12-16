@@ -68,7 +68,7 @@
 }
 
 .app-info-warning {
-    color: var(--note-headers-text-color);
+    color: var(--danger-color);
     font-size: 0.9em;
 }
 
@@ -99,6 +99,15 @@
     display: inline-flex;
     gap: 0.4em;
     align-items: center;
+}
+
+.app-info-form-row {
+    display: flex;
+    gap: 0.6em;
+}
+
+.app-info-form-row .app-info-form-field {
+    flex-grow: 1;
 }
 
 .app-info-form-field {

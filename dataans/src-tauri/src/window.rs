@@ -28,7 +28,7 @@ pub async fn open_app_info_window(app: AppHandle) -> CommandResultEmpty {
             .decorations(true)
             .closable(true)
             .focused(true)
-            .inner_size(800.0, 800.0)
+            .inner_size(1100.0, 800.0)
             .title("App info")
             .build()
             .map_err(|err| CommandError::Tauri(err.to_string()))?;

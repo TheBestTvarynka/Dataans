@@ -58,3 +58,7 @@
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+.confirm-danger {
+    color: var(--danger-color);
+}

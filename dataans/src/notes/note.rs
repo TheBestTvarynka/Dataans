@@ -5,7 +5,7 @@ use leptos::task::spawn_local;
 use leptos::web_sys::KeyboardEvent;
 use markdown::ParseOptions;
 use markdown::mdast::{Node, Text};
-use time::OffsetDateTime;
+use time::{Month, OffsetDateTime};
 
 use crate::backend::notes::{add_note_file, purge_note, remove_note_file};
 use crate::common::{Attachment, Confirm, Files, MenuItem, MoreMenu, PhraseConfirm, TextArea};
@@ -272,7 +272,25 @@ fn format_date(date: &OffsetDateTime) -> String {
         date.minute(),
         date.second(),
         date.day(),
-        date.month(),
+        short_month(date.month()),
         date.year()
     )
+}
+
+/// Returns the three-letter month name: `Jan`, `Feb`, and so on.
+pub fn short_month(month: Month) -> &'static str {
+    match month {
+        Month::January => "Jan",
+        Month::February => "Feb",
+        Month::March => "Mar",
+        Month::April => "Apr",
+        Month::May => "May",
+        Month::June => "Jun",
+        Month::July => "Jul",
+        Month::August => "Aug",
+        Month::September => "Sep",
+        Month::October => "Oct",
+        Month::November => "Nov",
+        Month::December => "Dec",
+    }
 }

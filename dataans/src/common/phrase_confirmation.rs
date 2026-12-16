@@ -64,7 +64,10 @@ pub fn PhraseConfirm(
         <div class="confirm-page" tabindex=0 node_ref=confirm_window_element>
             <div class="confirm-window">
                 <span>{message}</span>
-                <span>"This action cannot be undone. Type the phrase below to confirm:"</span>
+                <span>
+                    <span class="confirm-danger">"This action cannot be undone."</span>
+                    " Type the phrase below to confirm:"
+                </span>
                 <b>{phrase}</b>
                 <input
                     node_ref=ref_input

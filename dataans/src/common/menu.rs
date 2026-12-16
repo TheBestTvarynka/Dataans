@@ -12,12 +12,26 @@ pub struct MenuItem {
     pub on_select: Callback<(), ()>,
 }
 
+/// Look of the [MoreMenu] three-dot icon.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MenuIcon {
+    /// Light icon for dark backgrounds.
+    #[default]
+    Light,
+    /// Dark icon that becomes light on hover.
+    LightOnHover,
+}
+
 /// Three-dot button that shows a list of actions.
 ///
 /// The list opens above the button by default.
 /// Set `open_down` to open it below the button.
 #[component]
-pub fn MoreMenu(items: Vec<MenuItem>, #[prop(optional)] open_down: bool) -> impl IntoView {
+pub fn MoreMenu(
+    items: Vec<MenuItem>,
+    #[prop(optional)] open_down: bool,
+    #[prop(optional)] icon: MenuIcon,
+) -> impl IntoView {
     let (show_items, set_show_items) = signal(false);
 
     let items_class = if open_down {
@@ -28,9 +42,19 @@ pub fn MoreMenu(items: Vec<MenuItem>, #[prop(optional)] open_down: bool) -> impl
 
     view! {
         <div class="menu">
-            <button title="More actions" class="menu-trigger" on:click=move |_| set_show_items.set(true)>
-                <img alt="more actions" src="/public/icons/more.svg" />
-            </button>
+            {match icon {
+                MenuIcon::Light => view! {
+                    <button title="More actions" class="tool" on:click=move |_| set_show_items.set(true)>
+                        <img alt="more actions" src="/public/icons/more_light.svg" />
+                    </button>
+                }.into_any(),
+                MenuIcon::LightOnHover => view! {
+                    <button title="More actions" class="menu-trigger" on:click=move |_| set_show_items.set(true)>
+                        <img alt="more actions" class="menu-trigger-icon" src="/public/icons/more.svg" />
+                        <img alt="more actions" class="menu-trigger-icon-hover" src="/public/icons/more_light.svg" />
+                    </button>
+                }.into_any(),
+            }}
             <Show when=move || show_items.get()>
                 <div class=items_class on:mouseleave=move |_| set_show_items.set(false)>
                     {items

@@ -3,7 +3,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::backend::file::{open, purge_file, reveal, save_file_as};
-use crate::common::{MenuItem, MoreMenu, PhraseConfirm};
+use crate::common::{MenuIcon, MenuItem, MoreMenu, PhraseConfirm};
 
 /// A file with its actions: reveal, open, save as, purge, and delete.
 ///
@@ -88,7 +88,7 @@ pub fn File(
             <img alt="" title="open file location" src="/public/icons/folder-dark.png" class="files-file-cancel" on:click=reveal_file />
             <img src=icon alt="" class="files-file-icon" />
             <span title="click to open the file" on:click=open_file>{file.name.clone()}</span>
-            <MoreMenu items=actions />
+            <MoreMenu items=actions icon=MenuIcon::LightOnHover />
             <Show when=move || show_purge_modal.get()>
                 <PhraseConfirm
                     message=purge_message.clone()
