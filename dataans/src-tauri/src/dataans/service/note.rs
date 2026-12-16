@@ -2,7 +2,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::error::CommandError;
-use common::note::{CreateNoteOwned, File, FileStatus, Id as NoteId, Note, NoteFullOwned, OwnedNote, UpdateNote};
+use common::note::{
+    CreateNoteOwned, File, FileId, FileStatus, Id as NoteId, Note, NoteFullOwned, OwnedNote, UpdateNote,
+};
 use common::space::Id as SpaceId;
 use futures::future::try_join_all;
 use thiserror::Error;
@@ -10,7 +12,8 @@ use time::OffsetDateTime;
 
 use crate::dataans::DataansError;
 use crate::dataans::db::model::{File as FileModel, Note as NoteModel};
-use crate::dataans::db::{Db, DbError};
+use crate::dataans::db::{Db, DbError, NoteFile};
+use crate::dataans::service::remove_files;
 use crate::dataans::service::space::SpaceService;
 
 #[derive(Debug, Error)]
@@ -20,6 +23,18 @@ pub enum NoteServiceError {
 
     #[error("not found")]
     NotFound,
+
+    #[error("file {0} does not belong to the note space")]
+    FileFromAnotherSpace(FileId),
+
+    #[error("file {0} is attached to another note")]
+    FileAttachedToAnotherNote(FileId),
+
+    #[error("file {0} was removed from the note and can not be attached again")]
+    FileRemovedFromNote(FileId),
+
+    #[error("file {0} is not attached to the note")]
+    FileNotAttached(FileId),
 }
 
 impl From<DbError> for NoteServiceError {
@@ -66,12 +81,13 @@ impl<D: Db> NoteService<D> {
         } = note;
 
         let files = db
-            .note_files(id)
+            .note_files(id.into())
             .await?
             .into_iter()
             .map(|file| {
                 let FileModel {
                     id,
+                    space_id: _,
                     name,
                     path,
                     created_at: _,
@@ -106,7 +122,7 @@ impl<D: Db> NoteService<D> {
     ///
     /// INVARIANT: Notes are sorted by creation time from the oldest to the newest.
     pub async fn space_notes(&self, space_id: SpaceId) -> NoteServiceResult<Vec<OwnedNote>> {
-        let mut notes = self.db.space_notes(space_id.inner()).await?;
+        let mut notes = self.db.space_notes(space_id).await?;
         // The database does not guarantee any rows order.
         notes.sort_by_key(|note| note.created_at);
 
@@ -141,11 +157,15 @@ impl<D: Db> NoteService<D> {
     }
 
     pub async fn note_by_id(&self, id: NoteId) -> NoteServiceResult<OwnedNote> {
-        let note_model = self.db.note_by_id(id.inner()).await?;
+        let note_model = self.db.note_by_id(id).await?;
 
         Self::map_note_model_to_note(note_model, &self.db, &self.files_path).await
     }
 
+    /// Creates the note and attaches files to it.
+    ///
+    /// Every file must belong to the note space and must not be attached to another note (now or before).
+    /// The note creation and every file attachment are separate operations.
     pub async fn create_note(&self, note: CreateNoteOwned) -> NoteServiceResult<OwnedNote> {
         let CreateNoteOwned {
             id,
@@ -154,79 +174,131 @@ impl<D: Db> NoteService<D> {
             space_id,
         } = note;
 
-        let created_at = OffsetDateTime::now_utc();
+        // All files are checked before the note creation, so the note is not created with invalid files.
+        for file in &files {
+            self.check_file_space(file.id, space_id).await?;
 
+            if self.db.file_note(file.id).await?.is_some() {
+                return Err(NoteServiceError::FileAttachedToAnotherNote(file.id));
+            }
+        }
+
+        let created_at = OffsetDateTime::now_utc();
         self.db
             .create_note(&NoteModel::new(
                 id.inner(),
-                text.clone().into(),
+                text.into(),
                 created_at,
                 created_at,
                 space_id.inner(),
             ))
             .await?;
 
-        self.db
-            .set_note_files(
-                id.inner(),
-                &files.iter().map(|file| *file.id.as_ref()).collect::<Vec<_>>(),
-            )
-            .await?;
+        for file in files {
+            self.db.add_note_file(id, file.id).await?;
+        }
 
-        Ok(Note {
-            id,
-            text,
-            files,
-            created_at: created_at.into(),
-            updated_at: created_at.into(),
-            space_id,
-        })
+        self.note_by_id(id).await
     }
 
+    /// Updates the note text.
+    ///
+    /// Note files are attached and removed by [NoteService::add_note_file] and [NoteService::remove_note_file].
+    /// Nothing is changed if the text is the same.
     pub async fn update_note(&self, note: UpdateNote<'static>) -> NoteServiceResult<OwnedNote> {
-        let UpdateNote {
-            id: note_id,
-            text,
-            files,
-        } = note;
+        let UpdateNote { id: note_id, text } = note;
 
-        let NoteModel {
-            id,
-            text: _,
-            created_at,
-            updated_at: _,
-            space_id,
-            is_deleted: _,
-        } = self.db.note_by_id(note_id.inner()).await?;
+        let note = self.db.note_by_id(note_id).await?;
 
-        let updated_at = OffsetDateTime::now_utc();
+        let text = String::from(text);
+        if note.text != text {
+            self.db
+                .update_note(&NoteModel {
+                    text,
+                    updated_at: OffsetDateTime::now_utc(),
+                    ..note
+                })
+                .await?;
+        }
 
-        self.db
-            .update_note(&NoteModel::new(
-                id,
-                text.clone().into(),
-                created_at,
-                updated_at,
-                space_id,
-            ))
-            .await?;
+        self.note_by_id(note_id).await
+    }
 
-        self.db
-            .set_note_files(id, &files.iter().map(|file| *file.id.as_ref()).collect::<Vec<_>>())
-            .await?;
+    /// Attaches the file to the note.
+    ///
+    /// The file must belong to the note space and must not be attached to another note.
+    /// A file removed from the note can not be attached again.
+    /// Nothing is changed if the file is already attached to the note.
+    pub async fn add_note_file(&self, note_id: NoteId, file_id: FileId) -> NoteServiceResult<OwnedNote> {
+        let note = self.db.note_by_id(note_id).await?;
+        self.check_file_space(file_id, note.space_id.into()).await?;
 
-        Ok(Note {
-            id: note_id,
-            text,
-            files,
-            created_at: created_at.into(),
-            updated_at: updated_at.into(),
-            space_id: space_id.into(),
-        })
+        match self.db.file_note(file_id).await? {
+            None => self.db.add_note_file(note_id, file_id).await?,
+            Some(NoteFile {
+                note_id: file_note_id,
+                is_removed,
+                ..
+            }) if file_note_id == note_id.inner() => {
+                if is_removed {
+                    return Err(NoteServiceError::FileRemovedFromNote(file_id));
+                }
+
+                debug!(?note_id, ?file_id, "The file is already attached to the note");
+            }
+            Some(_) => return Err(NoteServiceError::FileAttachedToAnotherNote(file_id)),
+        }
+
+        self.note_by_id(note_id).await
+    }
+
+    /// Removes the file from the note.
+    ///
+    /// The file itself is not deleted.
+    pub async fn remove_note_file(&self, note_id: NoteId, file_id: FileId) -> NoteServiceResult<OwnedNote> {
+        // Fails with `NotFound` if the note does not exist or is deleted.
+        self.db.note_by_id(note_id).await?;
+
+        match self.db.file_note(file_id).await? {
+            Some(NoteFile {
+                note_id: file_note_id,
+                is_removed: false,
+                ..
+            }) if file_note_id == note_id.inner() => {
+                self.db.remove_note_file(note_id, file_id).await?;
+            }
+            _ => return Err(NoteServiceError::FileNotAttached(file_id)),
+        }
+
+        self.note_by_id(note_id).await
+    }
+
+    /// Checks that the file exists and belongs to the space.
+    async fn check_file_space(&self, file_id: FileId, space_id: SpaceId) -> NoteServiceResult<()> {
+        let file = self.db.file_by_id(file_id).await?;
+
+        if file.space_id != space_id.inner() {
+            return Err(NoteServiceError::FileFromAnotherSpace(file_id));
+        }
+
+        Ok(())
     }
 
     pub async fn delete_note(&self, note_id: NoteId) -> NoteServiceResult<()> {
-        self.db.remove_note(note_id.inner()).await?;
+        self.db.remove_note(note_id).await?;
+
+        Ok(())
+    }
+
+    /// Purges the note: wipes out the note, all its files, and all their operations.
+    ///
+    /// Read more: [Sync Device Groups][1], section "Purging".
+    ///
+    /// [1]: ../../../../../doc/sync_groups.md#purging
+    pub async fn purge_note(&self, note_id: NoteId) -> NoteServiceResult<()> {
+        let purged = self.db.purge_note(note_id).await?;
+
+        remove_files(&self.files_path, purged.files.iter().map(|file| file.path.as_str()));
 
         Ok(())
     }

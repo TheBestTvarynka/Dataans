@@ -4,6 +4,7 @@ use std::fmt::{Display, Formatter};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::group::Id as GroupId;
 use crate::note::{File, FileId};
 use crate::{CreationDate, UpdateDate};
 
@@ -121,6 +122,8 @@ impl From<File> for Avatar<'_> {
 pub struct Space<'name, 'avatar> {
     /// Space ID.
     pub id: Id,
+    /// ID of the sync device group the space belongs to.
+    pub group_id: GroupId,
     /// Space name.
     pub name: Name<'name>,
     /// Creation date.
@@ -165,6 +168,9 @@ impl Space<'_, '_> {
 #[derive(Deserialize)]
 struct SerializedSpace<'name, 'avatar> {
     id: Id,
+    // JSON exports made by older app versions do not have the `group_id` field.
+    #[serde(default)]
+    group_id: GroupId,
     name: Name<'name>,
     created_at: CreationDate,
     updated_at: UpdateDate,
@@ -176,6 +182,7 @@ impl<'name, 'avatar> From<SerializedSpace<'name, 'avatar>> for Space<'name, 'ava
     fn from(space: SerializedSpace<'name, 'avatar>) -> Self {
         let SerializedSpace {
             id,
+            group_id,
             name,
             created_at,
             updated_at,
@@ -185,6 +192,7 @@ impl<'name, 'avatar> From<SerializedSpace<'name, 'avatar>> for Space<'name, 'ava
 
         Self {
             id,
+            group_id,
             name,
             newest_note: newest_note.unwrap_or_else(|| created_at.clone()),
             created_at,
@@ -207,28 +215,32 @@ pub fn sort_spaces(spaces: &mut [Space<'_, '_>]) {
 pub type OwnedSpace = Space<'static, 'static>;
 
 /// Data that the app need to create the space.
+///
+/// Every space is created with the default avatar.
+/// The avatar file can be created only when the space exists, because every file belongs to a space.
+/// Use the `set_space_avatar` command to set a custom avatar after the space is created.
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
-pub struct CreateSpace<'name, 'avatar> {
+pub struct CreateSpace<'name> {
     /// Space ID.
     pub id: Id,
     /// Space name.
     pub name: Name<'name>,
-    /// Avatar image name.
-    pub avatar: Avatar<'avatar>,
+    /// ID of the sync device group the space belongs to.
+    pub group_id: GroupId,
 }
 
 /// Owned version of [CreateSpace];
-pub type CreateSpaceOwned = CreateSpace<'static, 'static>;
+pub type CreateSpaceOwned = CreateSpace<'static>;
 
 /// Data that the app need to update the space.
+///
+/// The space avatar is set by the separate `set_space_avatar` command.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UpdateSpace<'name> {
     /// Space ID.
     pub id: Id,
     /// Space name.
     pub name: Name<'name>,
-    /// Space avatar.
-    pub avatar: Avatar<'static>,
 }
 
 /// Data that the app need to delete the space.
@@ -254,6 +266,7 @@ mod tests {
     fn space(id: u128, created_at: i64, newest_note: i64) -> OwnedSpace {
         Space {
             id: Uuid::from_u128(id).into(),
+            group_id: GroupId::default(),
             name: Name::from(id.to_string()),
             created_at: date(created_at),
             updated_at: OffsetDateTime::from(date(created_at)).into(),

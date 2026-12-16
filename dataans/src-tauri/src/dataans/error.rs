@@ -5,6 +5,7 @@ use common::error::CommandError;
 use thiserror::Error;
 
 use crate::dataans::db::DbError;
+use crate::dataans::service::group::GroupServiceError;
 use crate::dataans::service::note::NoteServiceError;
 use crate::dataans::service::space::SpaceServiceError;
 
@@ -18,6 +19,9 @@ pub enum DataansError {
 
     #[error("JSON error: {0:?}")]
     JsonError(#[from] serde_json::Error),
+
+    #[error(transparent)]
+    GroupService(#[from] GroupServiceError),
 
     #[error(transparent)]
     NoteService(#[from] NoteServiceError),

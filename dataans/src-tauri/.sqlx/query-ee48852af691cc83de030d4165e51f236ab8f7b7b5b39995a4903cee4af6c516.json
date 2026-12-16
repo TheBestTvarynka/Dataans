@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE files SET is_deleted = TRUE, updated_at = ?1 WHERE space_id = ?2 AND is_deleted = FALSE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "ee48852af691cc83de030d4165e51f236ab8f7b7b5b39995a4903cee4af6c516"
+}

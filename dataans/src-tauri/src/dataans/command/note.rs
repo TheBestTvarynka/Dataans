@@ -1,5 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
-use common::note::{CreateNoteOwned, Id as NoteId, NoteFullOwned, OwnedNote, UpdateNote};
+use common::note::{CreateNoteOwned, FileId, Id as NoteId, NoteFullOwned, OwnedNote, UpdateNote};
 use common::space::Id as SpaceId;
 use tauri::State;
 
@@ -25,8 +25,34 @@ pub async fn update_note(state: State<'_, DataansState>, note_data: UpdateNote<'
 
 #[instrument(ret, skip(state))]
 #[tauri::command]
+pub async fn add_note_file(
+    state: State<'_, DataansState>,
+    note_id: NoteId,
+    file_id: FileId,
+) -> CommandResult<OwnedNote> {
+    Ok(state.note_service.add_note_file(note_id, file_id).await?)
+}
+
+#[instrument(ret, skip(state))]
+#[tauri::command]
+pub async fn remove_note_file(
+    state: State<'_, DataansState>,
+    note_id: NoteId,
+    file_id: FileId,
+) -> CommandResult<OwnedNote> {
+    Ok(state.note_service.remove_note_file(note_id, file_id).await?)
+}
+
+#[instrument(ret, skip(state))]
+#[tauri::command]
 pub async fn delete_note(state: State<'_, DataansState>, note_id: NoteId) -> CommandResultEmpty {
     Ok(state.note_service.delete_note(note_id).await?)
+}
+
+#[instrument(ret, skip(state))]
+#[tauri::command]
+pub async fn purge_note(state: State<'_, DataansState>, note_id: NoteId) -> CommandResultEmpty {
+    Ok(state.note_service.purge_note(note_id).await?)
 }
 
 #[instrument(level = "trace", ret, skip(state))]

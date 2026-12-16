@@ -31,6 +31,7 @@ pbkdf2 = "0.13"
 argon2 = "0.6"
 rand = "0.10"
 phraze = "0.3"
+dataans-crypto.workspace = true
 
 # Utils
 common = { path = "../common" }
@@ -69,5 +70,12 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-plugin-global-shortcut = "2.4"
 
 [dev-dependencies]
+# Db
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "uuid", "time", "migrate", "macros"] }
+
+# Utils
+tempfile = "3.27"
+
 # Runtime
+tauri = { version = "2.13", features = ["test"] }
 tokio = { workspace = true, features = ["rt", "macros", "fs"] }

@@ -31,6 +31,17 @@ pub async fn full_sync<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansSt
         return Err(DataansError::UserNotSignedIn.into());
     };
 
+    // TODO(#225): synchronization is disabled until the sync algorithm supports sync device groups.
+    warn!("Synchronization is disabled: it does not support sync device groups yet");
+    let _ = (app, user_profile);
+
+    Ok(())
+}
+
+/// Runs the synchronization process in the background.
+// TODO(#225): rewrite the sync process with sync device groups support.
+#[allow(dead_code)]
+fn spawn_sync<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansState>, user_profile: UserProfile) {
     let operation_logger = Arc::clone(&state.operation_logger);
     let files_path = Arc::clone(&state.files_path);
 
@@ -72,6 +83,4 @@ pub async fn full_sync<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansSt
             };
         }
     });
-
-    Ok(())
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO notes_files (note_id, file_id, is_removed) VALUES (?1, ?2, TRUE)\n            ON CONFLICT(file_id) DO UPDATE SET is_removed = TRUE WHERE note_id = excluded.note_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "8dacfe3cd60f9b7bf5cef1d7eeb3d070bf7ff719b892e6d3aca15d5c2a7816ed"
+}

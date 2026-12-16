@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO notes (id, text, created_at, updated_at, space_id) VALUES (?1, ?2, ?3, ?4, ?5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "5bc15457b986b3293a7d3c38f9d29800d355e8de67ea54e8b77686d5eefbc3ea"
+}

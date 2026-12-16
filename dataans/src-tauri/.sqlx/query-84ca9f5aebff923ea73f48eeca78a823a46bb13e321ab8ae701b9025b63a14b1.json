@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE spaces SET avatar_id = ?1, avatar_updated_at = ?2 WHERE id = ?3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "84ca9f5aebff923ea73f48eeca78a823a46bb13e321ab8ae701b9025b63a14b1"
+}

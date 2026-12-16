@@ -74,21 +74,20 @@ pub fn SpaceForm(
 
         let action = async move {
             if let Some(id) = id {
-                update_space(UpdateSpace {
-                    id,
-                    name: name.into(),
-                    avatar,
-                })
-                .await
-                .expect("Space updating should not fail");
+                // TODO(#224): set the space avatar using the `set_space_avatar` command.
+                let _avatar = avatar;
+                update_space(UpdateSpace { id, name: name.into() })
+                    .await
+                    .expect("Space updating should not fail");
 
                 None
             } else {
                 let new_space_id = Uuid::new_v4();
+                // TODO(#224): let the user select the space group and set the picked avatar after the space creation.
                 create_space(CreateSpace {
                     id: new_space_id.into(),
                     name: name.into(),
-                    avatar,
+                    group_id: Default::default(),
                 })
                 .await
                 .expect("Space creation should not fail");

@@ -10,7 +10,7 @@ use crate::space::{Id as SpaceId, Space};
 use crate::{CreationDate, UpdateDate};
 
 /// Represent a note ID.
-#[derive(Serialize, Deserialize, Debug, Default, Copy, Clone, Eq, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Default, Copy, Clone, Eq, PartialEq, Hash, PartialOrd, Ord)]
 pub struct Id(Uuid);
 
 impl Id {
@@ -110,8 +110,23 @@ impl FileStatus {
 }
 
 /// File ID.
-#[derive(Serialize, Deserialize, Default, Debug, Clone, Copy, Eq, PartialEq, From, Into, AsRef)]
+#[derive(
+    Serialize, Deserialize, Default, Debug, Clone, Copy, Eq, PartialEq, Hash, PartialOrd, Ord, From, Into, AsRef,
+)]
 pub struct FileId(Uuid);
+
+impl FileId {
+    /// Returns the inner ID.
+    pub fn inner(&self) -> Uuid {
+        self.0
+    }
+}
+
+impl Display for FileId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0.to_string())
+    }
+}
 
 /// Represents an uploaded file.
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
@@ -197,7 +212,7 @@ pub struct UpdateNote<'text> {
     /// Note id.
     pub id: Id,
     /// Updated note text.
+    ///
+    /// Note files are attached and removed by separate commands.
     pub text: MdText<'text>,
-    /// Attached files.
-    pub files: Vec<File>,
 }

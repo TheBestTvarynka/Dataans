@@ -44,13 +44,13 @@ pub fn Note(
 
     let update_note_fn = move || {
         let text = updated_note_text.get();
-        let files = updated_files.get();
+        // TODO(#224): attach and remove files using the `add_note_file` and `remove_note_file` commands.
+        let _files = updated_files.get();
 
         spawn_local(async move {
             let new_note = UpdateNote {
                 id: note_id,
                 text: text.into(),
-                files,
             };
             let new_note = crate::backend::notes::update_note(new_note.clone())
                 .await

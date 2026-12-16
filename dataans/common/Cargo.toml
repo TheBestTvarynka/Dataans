@@ -13,6 +13,9 @@ authors.workspace = true
 # Web
 url = { workspace = true, features = ["serde"] }
 
+# Crypto
+secrecy.workspace = true
+
 # Utils
 serde = { workspace = true, features = ["derive"] }
 time = { workspace = true, default-features = false, features = ["serde", "formatting", "parsing"] }
