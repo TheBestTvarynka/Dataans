@@ -70,6 +70,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::event::{DATA_EVENT, DataEvent};
+use common::group::Id as GroupId;
 use common::note::{FileId, FileStatus};
 use common::profile::AuthorizationToken;
 use futures::StreamExt;
@@ -81,7 +82,6 @@ use tauri::{Emitter, Runtime};
 use thiserror::Error;
 use tokio_stream::wrappers::ReceiverStream;
 use url::Url;
-use uuid::Uuid;
 
 use crate::dataans::crypto::{CryptoError, EncryptionKey};
 use crate::dataans::db::{DbError, OperationDb, OperationRecord};
@@ -182,7 +182,7 @@ pub async fn sync_future<D: OperationDb, R: Runtime, E: Emitter<R>>(
 struct Synchronizer<D> {
     db: Arc<D>,
     // TODO(#225): synchronize every sync device group.
-    group_id: Uuid,
+    group_id: GroupId,
     client: Client,
     files_path: Arc<Path>,
 }
@@ -198,7 +198,7 @@ impl<D: OperationDb> Synchronizer<D> {
     ) -> Result<Self, SyncError> {
         Ok(Self {
             db,
-            group_id: Uuid::nil(),
+            group_id: GroupId::default(),
             client: Client::new(sync_server, encryption_key, auth_token)?,
             files_path,
         })
@@ -210,8 +210,8 @@ impl<D: OperationDb> Synchronizer<D> {
     /// If the file needs to be downloaded, then it will download it.
     ///
     /// This function automatically sends update event to the frontend using the provided `emitter`.
-    async fn handle_file<R: Runtime, E: Emitter<R>>(&self, file_id: Uuid, emitter: &E) -> Result<(), SyncError> {
-        let file = self.db.file_by_id(*file_id.as_ref()).await?;
+    async fn handle_file<R: Runtime, E: Emitter<R>>(&self, file_id: FileId, emitter: &E) -> Result<(), SyncError> {
+        let file = self.db.file_by_id(file_id).await?;
         let file_path = self.files_path.join(&file.path);
 
         if file.is_uploaded {
@@ -235,7 +235,7 @@ impl<D: OperationDb> Synchronizer<D> {
             debug!(?file.id, ?file.path, "File exists locally, but is not uploaded. Uploading...");
 
             self.client.upload_file(file.id, &file_path).await?;
-            self.db.mark_file_as_uploaded(file.id).await?;
+            self.db.mark_file_as_uploaded(file.id.into()).await?;
             emitter
                 .emit(
                     DATA_EVENT,
@@ -254,7 +254,7 @@ impl<D: OperationDb> Synchronizer<D> {
             // Here we try to download the file. But if the file is not found on the server, then [_there is nothing we can do_](https://knowyourmeme.com/memes/napoleon-there-is-nothing-we-can-do).
             match self.client.exists(file.id).await {
                 Ok(true) => {
-                    self.db.mark_file_as_uploaded(file.id).await?;
+                    self.db.mark_file_as_uploaded(file.id.into()).await?;
 
                     debug!(?file.id, ?file.path, "File does not exist locally, but is uploaded. Downloading...");
 
@@ -315,7 +315,7 @@ impl<D: OperationDb> Synchronizer<D> {
             .files()
             .await?
             .into_iter()
-            .map(|file| self.handle_file(file.id, emitter))
+            .map(|file| self.handle_file(file.id.into(), emitter))
             .collect::<FuturesUnordered<_>>();
 
         let receiver_stream = ReceiverStream::new(receiver);
@@ -325,7 +325,7 @@ impl<D: OperationDb> Synchronizer<D> {
             futures::select! {
                 file_id = receiver_stream.next() => {
                     if let Some(file_id) = file_id {
-                        let fut = self.handle_file(file_id.into(), emitter);
+                        let fut = self.handle_file(file_id, emitter);
                         tasks.push(fut);
                     } else {
                         break;

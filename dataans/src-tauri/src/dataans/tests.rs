@@ -178,10 +178,10 @@ fn create_group_derives_master_key() {
         std::slice::from_ref(&group)
     );
     // The group keys are loaded, so the group can be used right away.
-    assert!(app.state().group_service.has_keys(group.id.inner()));
+    assert!(app.state().group_service.has_keys(group.id));
 
     let expected_key = MasterKey::derive("work", Password::from("secret-password".to_owned()).secret());
-    let stored = block_on(app.state().group_service.master_key(group.id.inner()));
+    let stored = block_on(app.state().group_service.master_key(group.id));
     assert_eq!(
         dataans_crypto::secrecy::ExposeSecret::expose_secret(&stored),
         dataans_crypto::secrecy::ExposeSecret::expose_secret(&expected_key)
@@ -243,7 +243,7 @@ fn groups_are_loaded_on_start() {
     // The app restart.
     let state = block_on(DataansState::init(db_dir, Arc::from(app_data.path())));
 
-    assert!(state.group_service.has_keys(group_id.inner()));
+    assert!(state.group_service.has_keys(group_id));
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn delete_group_removes_group_data() {
     assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})), [personal]);
     assert_eq!(app.list_spaces(), [personal_space]);
     assert!(!app.file_exists(&file));
-    assert!(!app.state().group_service.has_keys(work.id.inner()));
+    assert!(!app.state().group_service.has_keys(work.id));
 
     let error = app.call_err("delete_group", json!({ "groupId": work.id }));
     assert!(error.contains("not found"), "{error}");
@@ -285,17 +285,28 @@ fn space_lifecycle() {
 
     let updated: OwnedSpace = app.call(
         "update_space",
-        json!({ "spaceData": { "id": space.id, "name": "renamed", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+        json!({ "spaceData": { "id": space.id, "name": "renamed" } }),
     );
     assert_eq!(updated.name.as_ref(), "renamed");
-    assert_eq!(updated.avatar.id(), *avatar.id.as_ref());
+    assert_eq!(updated.avatar.id(), DEFAULT_SPACE_AVATAR_ID);
+
+    let updated: OwnedSpace = app.call(
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": avatar.id }),
+    );
+    assert_eq!(updated.name.as_ref(), "renamed");
+    assert_eq!(updated.avatar.id(), avatar.id.inner());
     assert_eq!(app.list_spaces(), std::slice::from_ref(&updated));
 
-    // Reset to the default avatar.
+    // The space name update does not change the avatar.
     let updated: OwnedSpace = app.call(
         "update_space",
-        json!({ "spaceData": { "id": space.id, "name": "renamed", "avatar": { "id": DEFAULT_SPACE_AVATAR_ID, "path": DEFAULT_SPACE_AVATAR_PATH } } }),
+        json!({ "spaceData": { "id": space.id, "name": "renamed again" } }),
     );
+    assert_eq!(updated.avatar.id(), avatar.id.inner());
+
+    // Reset to the default avatar.
+    let updated: OwnedSpace = app.call("set_space_avatar", json!({ "spaceId": space.id, "avatarId": null }));
     assert_eq!(updated.avatar.id(), DEFAULT_SPACE_AVATAR_ID);
 
     app.call::<()>("delete_space", json!({ "spaceData": { "id": space.id } }));
@@ -324,10 +335,15 @@ fn space_avatar_must_belong_to_space() {
     let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": other_space.id }));
 
     let error = app.call_err(
-        "update_space",
-        json!({ "spaceData": { "id": space.id, "name": "space", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": avatar.id }),
     );
+    assert!(error.contains("space avatar file must belong to the space"), "{error}");
 
+    let error = app.call_err(
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": Uuid::new_v4() }),
+    );
     assert!(error.contains("space avatar file must belong to the space"), "{error}");
 }
 
@@ -356,26 +372,38 @@ fn note_files() {
     let note = app.create_note(&space, "note", &[&file_1]);
     assert_eq!(note.files.iter().map(|file| file.id).collect::<Vec<_>>(), [file_1.id]);
 
+    // The note update changes only the note text.
     let updated: OwnedNote = app.call(
         "update_note",
-        json!({ "noteData": { "id": note.id, "text": "updated", "files": [file_2] } }),
+        json!({ "noteData": { "id": note.id, "text": "updated" } }),
     );
     assert_eq!(updated.text.as_ref(), "updated");
+    assert_eq!(updated.files, note.files);
+
+    let updated: OwnedNote = app.call("add_note_file", json!({ "noteId": note.id, "fileId": file_2.id }));
     assert_eq!(
         updated.files.iter().map(|file| file.id).collect::<Vec<_>>(),
-        [file_2.id]
+        [file_1.id, file_2.id]
     );
+    // Attaching an already attached file changes nothing.
+    let same: OwnedNote = app.call("add_note_file", json!({ "noteId": note.id, "fileId": file_2.id }));
+    assert_eq!(same, updated);
 
-    // A removed file is never reattached.
-    let updated: OwnedNote = app.call(
-        "update_note",
-        json!({ "noteData": { "id": note.id, "text": "updated", "files": [file_1, file_2] } }),
-    );
+    let updated: OwnedNote = app.call("remove_note_file", json!({ "noteId": note.id, "fileId": file_1.id }));
     assert_eq!(
         updated.files.iter().map(|file| file.id).collect::<Vec<_>>(),
         [file_2.id]
     );
     assert_eq!(app.list_notes(&space), [updated]);
+    // The removed file is not deleted.
+    assert!(app.file_exists(&file_1));
+
+    // A removed file is never reattached.
+    let error = app.call_err("add_note_file", json!({ "noteId": note.id, "fileId": file_1.id }));
+    assert!(error.contains("can not be attached again"), "{error}");
+
+    let error = app.call_err("remove_note_file", json!({ "noteId": note.id, "fileId": file_1.id }));
+    assert!(error.contains("is not attached to the note"), "{error}");
 }
 
 #[test]
@@ -399,6 +427,20 @@ fn note_file_must_belong_to_note_space() {
         json!({ "note": { "id": Uuid::new_v4(), "text": "note", "space_id": space.id, "files": [file] } }),
     );
     assert!(error.contains("is attached to another note"), "{error}");
+
+    let other_note = app.create_note(&space, "other note", &[]);
+    let error = app.call_err("add_note_file", json!({ "noteId": other_note.id, "fileId": file.id }));
+    assert!(error.contains("is attached to another note"), "{error}");
+
+    let other_file = app.upload_file(&other_space, "file.txt");
+    let error = app.call_err(
+        "add_note_file",
+        json!({ "noteId": other_note.id, "fileId": other_file.id }),
+    );
+    assert!(error.contains("does not belong to the note space"), "{error}");
+
+    // The failed note creation does not leave a note without files.
+    assert_eq!(app.list_notes(&space).len(), 2);
 }
 
 #[test]
@@ -407,10 +449,11 @@ fn purge_file() {
     let group = app.add_group("work");
     let space = app.create_space(&group, "space");
     let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": space.id }));
-    app.call::<OwnedSpace>(
-        "update_space",
-        json!({ "spaceData": { "id": space.id, "name": "space", "avatar": { "id": avatar.id, "path": avatar.path } } }),
+    let space: OwnedSpace = app.call(
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": avatar.id }),
     );
+    assert_eq!(space.avatar.id(), avatar.id.inner());
 
     app.call::<()>("purge_file", json!({ "id": avatar.id }));
 

@@ -10,18 +10,18 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use dataans_crypto::{GroupKeys, MasterKey, PlaintextChecksum};
-use uuid::Uuid;
+use common::group::Id as GroupId;
+use dataans_crypto::{GroupKeys, MasterKey};
 
 /// Keys of all known sync device groups.
 #[derive(Default)]
 pub struct Keyring {
-    groups: RwLock<HashMap<Uuid, Arc<GroupKeys>>>,
+    groups: RwLock<HashMap<GroupId, Arc<GroupKeys>>>,
 }
 
 impl Keyring {
     /// Derives the group keys from the master key and adds them to the keyring.
-    pub fn add(&self, group_id: Uuid, group_name: &str, master_key: &MasterKey) {
+    pub fn add(&self, group_id: GroupId, group_name: &str, master_key: &MasterKey) {
         let keys = Arc::new(GroupKeys::from_master_key(group_name, master_key));
 
         self.groups
@@ -31,7 +31,7 @@ impl Keyring {
     }
 
     /// Removes the group keys from the keyring.
-    pub fn remove(&self, group_id: Uuid) {
+    pub fn remove(&self, group_id: GroupId) {
         self.groups
             .write()
             .expect("keyring lock should not be poisoned")
@@ -39,19 +39,11 @@ impl Keyring {
     }
 
     /// Returns the group keys.
-    pub fn get(&self, group_id: Uuid) -> Option<Arc<GroupKeys>> {
+    pub fn get(&self, group_id: GroupId) -> Option<Arc<GroupKeys>> {
         self.groups
             .read()
             .expect("keyring lock should not be poisoned")
             .get(&group_id)
             .cloned()
-    }
-
-    /// Computes the operation checksum using the group checksum key.
-    ///
-    /// `operation` is the unencrypted operation body.
-    /// Returns `None` if the group is unknown.
-    pub fn checksum(&self, group_id: Uuid, operation: &[u8]) -> Option<PlaintextChecksum> {
-        self.get(group_id).map(|keys| keys.checksum_key().checksum(operation))
     }
 }

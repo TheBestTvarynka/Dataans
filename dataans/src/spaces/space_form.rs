@@ -74,13 +74,11 @@ pub fn SpaceForm(
 
         let action = async move {
             if let Some(id) = id {
-                update_space(UpdateSpace {
-                    id,
-                    name: name.into(),
-                    avatar,
-                })
-                .await
-                .expect("Space updating should not fail");
+                // TODO(#224): set the space avatar using the `set_space_avatar` command.
+                let _avatar = avatar;
+                update_space(UpdateSpace { id, name: name.into() })
+                    .await
+                    .expect("Space updating should not fail");
 
                 None
             } else {

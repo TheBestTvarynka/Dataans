@@ -6,11 +6,10 @@ use common::event::{DATA_EVENT, DataEvent};
 use common::export::{Schema, SchemaV1};
 use common::group::Id as GroupId;
 use common::note::{CreateNoteOwned, FileStatus, Note, UpdateNote};
-use common::space::{Avatar, CreateSpaceOwned, Space, UpdateSpace};
+use common::space::{Avatar, CreateSpaceOwned, Id as SpaceId, Space, UpdateSpace};
 use futures::future::try_join_all;
 use serde_json;
 use tauri::{Emitter, Runtime};
-use uuid::Uuid;
 
 use crate::dataans::db::Db;
 use crate::dataans::service::note::{NoteService, NoteServiceError};
@@ -60,8 +59,8 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
                     .await?;
 
                 if avatar.id() != DEFAULT_SPACE_AVATAR_ID {
-                    register_file(emitter, file_service, id.inner(), avatar_file(&avatar)).await?;
-                    space_service.update_space(UpdateSpace { id, name, avatar }).await?;
+                    register_file(emitter, file_service, id, avatar_file(&avatar)).await?;
+                    space_service.set_space_avatar(id, Some(avatar.id().into())).await?;
                 }
 
                 emit_data_event(
@@ -71,10 +70,15 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
             }
             Ok(space) => {
                 if space.updated_at < updated_at {
-                    if avatar.id() != DEFAULT_SPACE_AVATAR_ID {
-                        register_file(emitter, file_service, id.inner(), avatar_file(&avatar)).await?;
-                    }
-                    space_service.update_space(UpdateSpace { id, name, avatar }).await?;
+                    space_service.update_space(UpdateSpace { id, name }).await?;
+
+                    let avatar_id = if avatar.id() == DEFAULT_SPACE_AVATAR_ID {
+                        None
+                    } else {
+                        register_file(emitter, file_service, id, avatar_file(&avatar)).await?;
+                        Some(avatar.id().into())
+                    };
+                    space_service.set_space_avatar(id, avatar_id).await?;
 
                     emit_data_event(
                         emitter,
@@ -98,7 +102,7 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
             let files_futures = files
                 .clone()
                 .into_iter()
-                .map(|file| register_file(emitter, file_service, space_id.inner(), file));
+                .map(|file| register_file(emitter, file_service, space_id, file));
 
             try_join_all(files_futures).await?;
 
@@ -117,7 +121,14 @@ pub async fn import_v1<D: Db, R: Runtime, E: Emitter<R>>(
                 }
                 Ok(note) => {
                     if note.updated_at < updated_at {
-                        note_service.update_note(UpdateNote { id, text, files }).await?;
+                        note_service.update_note(UpdateNote { id, text }).await?;
+
+                        // Imported files are attached to the note. Files that are not in the imported note are kept.
+                        for file in files {
+                            if !note.files.iter().any(|note_file| note_file.id == file.id) {
+                                note_service.add_note_file(id, file.id).await?;
+                            }
+                        }
 
                         emit_data_event(emitter, DataEvent::NoteUpdated(note_service.note_by_id(note.id).await?))?;
                     }
@@ -157,7 +168,7 @@ fn avatar_file(avatar: &Avatar<'_>) -> common::note::File {
 async fn register_file<D: Db, R: Runtime, E: Emitter<R>>(
     emitter: &E,
     file_service: &FileService<D>,
-    space_id: Uuid,
+    space_id: SpaceId,
     file: common::note::File,
 ) -> Result<(), DataansError> {
     if file_service.file_by_id(file.id).await.is_err() {

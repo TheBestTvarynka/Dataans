@@ -218,7 +218,7 @@ pub type OwnedSpace = Space<'static, 'static>;
 ///
 /// Every space is created with the default avatar.
 /// The avatar file can be created only when the space exists, because every file belongs to a space.
-/// Use [UpdateSpace] to set a custom avatar after the space is created.
+/// Use the `set_space_avatar` command to set a custom avatar after the space is created.
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
 pub struct CreateSpace<'name> {
     /// Space ID.
@@ -233,14 +233,14 @@ pub struct CreateSpace<'name> {
 pub type CreateSpaceOwned = CreateSpace<'static>;
 
 /// Data that the app need to update the space.
+///
+/// The space avatar is set by the separate `set_space_avatar` command.
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UpdateSpace<'name> {
     /// Space ID.
     pub id: Id,
     /// Space name.
     pub name: Name<'name>,
-    /// Space avatar.
-    pub avatar: Avatar<'static>,
 }
 
 /// Data that the app need to delete the space.

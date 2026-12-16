@@ -77,7 +77,7 @@ impl<D: Db> GroupService<D> {
     /// Loads all groups keys into the keyring.
     pub async fn load_keys(&self) -> GroupServiceResult<()> {
         for group in self.db.groups().await? {
-            self.keyring.add(group.id, &group.name, &group.master_key);
+            self.keyring.add(group.id.into(), &group.name, &group.master_key);
         }
 
         Ok(())
@@ -129,7 +129,7 @@ impl<D: Db> GroupService<D> {
         };
 
         self.db.create_group(&group).await?;
-        self.keyring.add(group.id, &group.name, &group.master_key);
+        self.keyring.add(group.id.into(), &group.name, &group.master_key);
 
         info!(group_id = ?group.id, "Created a new sync device group");
 
@@ -140,8 +140,8 @@ impl<D: Db> GroupService<D> {
     ///
     /// The device leaves the group: the group data on the sync server is not changed.
     pub async fn delete_group(&self, group_id: GroupId) -> GroupServiceResult<()> {
-        let files = self.db.remove_group(group_id.inner()).await?;
-        self.keyring.remove(group_id.inner());
+        let files = self.db.remove_group(group_id).await?;
+        self.keyring.remove(group_id);
 
         remove_files(&self.files_path, files.iter().map(String::as_str));
 
@@ -154,12 +154,12 @@ impl<D: Db> GroupService<D> {
 #[cfg(test)]
 impl<D: Db> GroupService<D> {
     /// Returns `true` if the group keys are loaded.
-    pub fn has_keys(&self, group_id: Uuid) -> bool {
+    pub fn has_keys(&self, group_id: GroupId) -> bool {
         self.keyring.get(group_id).is_some()
     }
 
     /// Returns the stored group master key.
-    pub async fn master_key(&self, group_id: Uuid) -> MasterKey {
+    pub async fn master_key(&self, group_id: GroupId) -> MasterKey {
         self.db.group_by_id(group_id).await.unwrap().master_key
     }
 }

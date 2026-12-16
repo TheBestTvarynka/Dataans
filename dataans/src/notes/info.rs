@@ -118,11 +118,12 @@ fn SpaceAvatar(space: OwnedSpace, set_spaces: SignalSetter<Vec<OwnedSpace>>) -> 
             let Some(avatar) = try_exec!(pick_avatar().await, "Failed to pick an avatar", toaster) else {
                 return;
             };
+            // TODO(#224): set the space avatar using the `set_space_avatar` command.
+            let _avatar = avatar;
             try_exec!(
                 update_space(UpdateSpace {
                     id: space.id,
                     name: space.name,
-                    avatar: avatar.into(),
                 })
                 .await,
                 "Failed to update the space avatar",
@@ -192,7 +193,6 @@ fn SpaceTitle(
                 update_space(UpdateSpace {
                     id: space.id,
                     name: name.into(),
-                    avatar: space.avatar,
                 })
                 .await,
                 "Failed to update the space name",

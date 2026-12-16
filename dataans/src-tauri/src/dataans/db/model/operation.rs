@@ -20,14 +20,15 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::event::DataEvent;
-use common::note::{File as EventFile, FileStatus, Id as NoteId, MdText, Note as EventNote};
+use common::group::Id as GroupId;
+use common::note::{File as EventFile, FileId, FileStatus, Id as NoteId, MdText, Note as EventNote};
 use common::space::{Avatar, Id as SpaceId, Name as SpaceName, Space as EventSpace};
 use common::{CreationDate, DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH, UpdateDate};
 use serde::{Deserialize, Serialize};
 use sqlx::pool::PoolConnection;
 use sqlx::{FromRow, Sqlite, SqliteConnection, SqlitePool, SqliteTransaction, Transaction};
+use time::OffsetDateTime;
 use time::serde::rfc3339;
-use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::dataans::db::sqlite::SqliteDb;
@@ -44,39 +45,39 @@ use crate::dataans::sync::{Hash, Hasher};
 pub enum Operation<'data> {
     CreateNote(Cow<'data, Note>),
     UpdateNote(Cow<'data, Note>),
-    DeleteNote(Uuid),
+    DeleteNote(NoteId),
     CreateFile(Cow<'data, File>),
-    DeleteFile(Uuid),
+    DeleteFile(FileId),
     /// Creates the space with the default avatar.
     CreateSpace(Cow<'data, Space>),
     /// Updates the space name and deletion status. The space avatar is not changed.
     UpdateSpace(Cow<'data, Space>),
-    DeleteSpace(Uuid),
+    DeleteSpace(SpaceId),
     /// Sets the space avatar.
     ///
     /// `None` avatar id means the default avatar.
     SetSpaceAvatar {
-        space_id: Uuid,
-        avatar_id: Option<Uuid>,
+        space_id: SpaceId,
+        avatar_id: Option<FileId>,
     },
     /// Attaches the file to the note.
     ///
     /// Ignored if the file was already removed from the note: a removed file is never reattached.
     AddNoteFile {
-        note_id: Uuid,
-        file_id: Uuid,
+        note_id: NoteId,
+        file_id: FileId,
     },
     /// Removes the file from the note.
     RemoveNoteFile {
-        note_id: Uuid,
-        file_id: Uuid,
+        note_id: NoteId,
+        file_id: FileId,
     },
     /// Wipes out the file and all its operations.
-    PurgeFile(Uuid),
+    PurgeFile(FileId),
     /// Wipes out the note, all its files, and all their operations.
-    PurgeNote(Uuid),
+    PurgeNote(NoteId),
     /// Wipes out the space, all its notes and files, and all their operations.
-    PurgeSpace(Uuid),
+    PurgeSpace(SpaceId),
 }
 
 pub type OperationOwned = Operation<'static>;
@@ -85,7 +86,7 @@ pub type OperationOwned = Operation<'static>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OperationScope {
     /// The sync device group the operation belongs to.
-    pub group_id: Uuid,
+    pub group_id: GroupId,
     /// Ids of entities (spaces, notes, files) involved in the operation.
     pub entities: Vec<Uuid>,
 }
@@ -140,17 +141,17 @@ impl Operation<'_> {
             Operation::CreateFile(file) => vec![file.id, file.space_id],
             Operation::CreateSpace(space) | Operation::UpdateSpace(space) => vec![space.id],
             Operation::SetSpaceAvatar { space_id, avatar_id } => {
-                [Some(*space_id), *avatar_id].into_iter().flatten().collect()
+                [Some(space_id.inner()), avatar_id.map(|id| id.inner())]
+                    .into_iter()
+                    .flatten()
+                    .collect()
             }
             Operation::AddNoteFile { note_id, file_id } | Operation::RemoveNoteFile { note_id, file_id } => {
-                vec![*note_id, *file_id]
+                vec![note_id.inner(), file_id.inner()]
             }
-            Operation::DeleteNote(id)
-            | Operation::DeleteFile(id)
-            | Operation::DeleteSpace(id)
-            | Operation::PurgeFile(id)
-            | Operation::PurgeNote(id)
-            | Operation::PurgeSpace(id) => vec![*id],
+            Operation::DeleteNote(id) | Operation::PurgeNote(id) => vec![id.inner()],
+            Operation::DeleteFile(id) | Operation::PurgeFile(id) => vec![id.inner()],
+            Operation::DeleteSpace(id) | Operation::PurgeSpace(id) => vec![id.inner()],
         }
     }
 
@@ -162,24 +163,24 @@ impl Operation<'_> {
     /// The operation must be resolved before it is applied: the purged entity does not exist after applying.
     pub async fn scope(&self, connection: &mut SqliteConnection) -> Result<OperationScope, DbError> {
         let (space_id, group_id) = match self {
-            Operation::CreateSpace(space) => (space.id, space.group_id),
-            Operation::UpdateSpace(space) => space_location(space.id, connection).await?,
+            Operation::CreateSpace(space) => (SpaceId::from(space.id), GroupId::from(space.group_id)),
+            Operation::UpdateSpace(space) => space_location(space.id.into(), connection).await?,
             Operation::DeleteSpace(id) | Operation::PurgeSpace(id) => space_location(*id, connection).await?,
             Operation::SetSpaceAvatar { space_id, .. } => space_location(*space_id, connection).await?,
             Operation::CreateNote(note) | Operation::UpdateNote(note) => {
-                space_location(note.space_id, connection).await?
+                space_location(note.space_id.into(), connection).await?
             }
             Operation::DeleteNote(id)
             | Operation::PurgeNote(id)
             | Operation::AddNoteFile { note_id: id, .. }
             | Operation::RemoveNoteFile { note_id: id, .. } => note_location(*id, connection).await?,
-            Operation::CreateFile(file) => space_location(file.space_id, connection).await?,
+            Operation::CreateFile(file) => space_location(file.space_id.into(), connection).await?,
             Operation::DeleteFile(id) | Operation::PurgeFile(id) => file_location(*id, connection).await?,
         };
 
         let mut entities = self.body_entities();
-        if !self.is_purge() && !entities.contains(&space_id) {
-            entities.push(space_id);
+        if !self.is_purge() && !entities.contains(space_id.as_ref()) {
+            entities.push(space_id.inner());
         }
 
         Ok(OperationScope { group_id, entities })
@@ -194,7 +195,7 @@ impl Operation<'_> {
     /// last write wins.
     pub async fn apply(
         &self,
-        group_id: Uuid,
+        group_id: GroupId,
         operation_time: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<AppliedOperation, DbError> {
@@ -206,17 +207,17 @@ impl Operation<'_> {
 
                 applied
                     .events
-                    .push(DataEvent::NoteAdded(note_event(note.id, transaction).await?));
+                    .push(DataEvent::NoteAdded(note_event(note.id.into(), transaction).await?));
             }
             Operation::UpdateNote(note) => {
-                let local_note = SqliteDb::absolute_note_by_id(note.id, transaction).await?;
+                let local_note = SqliteDb::absolute_note_by_id(note.id.into(), transaction).await?;
 
                 if local_note.updated_at < operation_time {
                     SqliteDb::update_note(note.as_ref(), operation_time, transaction).await?;
 
                     applied
                         .events
-                        .push(DataEvent::NoteUpdated(note_event(note.id, transaction).await?));
+                        .push(DataEvent::NoteUpdated(note_event(note.id.into(), transaction).await?));
                 }
             }
             Operation::DeleteNote(id) => {
@@ -267,17 +268,17 @@ impl Operation<'_> {
 
                 applied
                     .events
-                    .push(DataEvent::SpaceAdded(space_event(space.id, transaction).await?));
+                    .push(DataEvent::SpaceAdded(space_event(space.id.into(), transaction).await?));
             }
             Operation::UpdateSpace(space) => {
-                let local_space = SqliteDb::absolute_space_by_id(space.id, transaction).await?;
+                let local_space = SqliteDb::absolute_space_by_id(space.id.into(), transaction).await?;
 
                 if local_space.updated_at < operation_time {
                     SqliteDb::update_space(space.as_ref(), operation_time, transaction).await?;
 
-                    applied
-                        .events
-                        .push(DataEvent::SpaceUpdated(space_event(space.id, transaction).await?));
+                    applied.events.push(DataEvent::SpaceUpdated(
+                        space_event(space.id.into(), transaction).await?,
+                    ));
                 }
             }
             Operation::DeleteSpace(id) => {
@@ -286,9 +287,7 @@ impl Operation<'_> {
                 if local_space.updated_at < operation_time {
                     SqliteDb::remove_space(*id, operation_time, transaction).await?;
 
-                    applied
-                        .events
-                        .push(DataEvent::SpaceDeleted(SpaceId::from(local_space.id)));
+                    applied.events.push(DataEvent::SpaceDeleted(*id));
                 }
             }
             Operation::SetSpaceAvatar { space_id, avatar_id } => {
@@ -324,31 +323,24 @@ impl Operation<'_> {
                 applied.purged_files = purged.files;
             }
             Operation::PurgeNote(id) => {
-                let local_note: Option<Note> = sqlx::query_as(
-                    "SELECT id, text, created_at, updated_at, space_id, is_deleted FROM notes WHERE id = ?1 AND is_deleted = FALSE",
-                )
-                .bind(id)
-                .fetch_optional(&mut **transaction)
-                .await?;
+                // The note may not exist locally: it may be purged before it is created.
+                let local_note = optional(SqliteDb::absolute_note_by_id(*id, transaction).await)?;
 
                 let purged = SqliteDb::purge_note(*id, group_id, operation_time, transaction).await?;
 
-                if let Some(local_note) = local_note {
+                if let Some(local_note) = local_note.filter(|note| !note.is_deleted) {
                     applied.events.push(note_deleted_event(&local_note, transaction).await?);
                 }
                 applied.purged_files = purged.files;
             }
             Operation::PurgeSpace(id) => {
-                let local_space: Option<(Uuid,)> =
-                    sqlx::query_as("SELECT id FROM spaces WHERE id = ?1 AND is_deleted = FALSE")
-                        .bind(id)
-                        .fetch_optional(&mut **transaction)
-                        .await?;
+                // The space may not exist locally: it may be purged before it is created.
+                let local_space = optional(SqliteDb::absolute_space_by_id(*id, transaction).await)?;
 
                 let purged = SqliteDb::purge_space(*id, group_id, operation_time, transaction).await?;
 
-                if local_space.is_some() {
-                    applied.events.push(DataEvent::SpaceDeleted(SpaceId::from(*id)));
+                if local_space.is_some_and(|space| !space.is_deleted) {
+                    applied.events.push(DataEvent::SpaceDeleted(*id));
                 }
                 applied.purged_files = purged.files;
             }
@@ -358,43 +350,52 @@ impl Operation<'_> {
     }
 }
 
+/// Converts the [sqlx::Error::RowNotFound] error into `None`.
+fn optional<T>(result: Result<T, DbError>) -> Result<Option<T>, DbError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(DbError::SqlxError(sqlx::Error::RowNotFound)) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
 /// Returns the space id and its group id.
-async fn space_location(space_id: Uuid, connection: &mut SqliteConnection) -> Result<(Uuid, Uuid), DbError> {
-    let location = sqlx::query_as("SELECT id, group_id FROM spaces WHERE id = ?1")
-        .bind(space_id)
+async fn space_location(space_id: SpaceId, connection: &mut SqliteConnection) -> Result<(SpaceId, GroupId), DbError> {
+    let (space_id, group_id): (Uuid, Uuid) = sqlx::query_as("SELECT id, group_id FROM spaces WHERE id = ?1")
+        .bind(space_id.inner())
         .fetch_one(connection)
         .await?;
 
-    Ok(location)
+    Ok((space_id.into(), group_id.into()))
 }
 
 /// Returns the note space id and its group id.
-async fn note_location(note_id: Uuid, connection: &mut SqliteConnection) -> Result<(Uuid, Uuid), DbError> {
-    let location = sqlx::query_as(
+async fn note_location(note_id: NoteId, connection: &mut SqliteConnection) -> Result<(SpaceId, GroupId), DbError> {
+    let (space_id, group_id): (Uuid, Uuid) = sqlx::query_as(
         "SELECT spaces.id, spaces.group_id FROM notes INNER JOIN spaces ON notes.space_id = spaces.id WHERE notes.id = ?1",
     )
-    .bind(note_id)
+    .bind(note_id.inner())
     .fetch_one(connection)
     .await?;
 
-    Ok(location)
+    Ok((space_id.into(), group_id.into()))
 }
 
 /// Returns the file space id and its group id.
-async fn file_location(file_id: Uuid, connection: &mut SqliteConnection) -> Result<(Uuid, Uuid), DbError> {
-    let location = sqlx::query_as(
+async fn file_location(file_id: FileId, connection: &mut SqliteConnection) -> Result<(SpaceId, GroupId), DbError> {
+    let (space_id, group_id): (Uuid, Uuid) = sqlx::query_as(
         "SELECT spaces.id, spaces.group_id FROM files INNER JOIN spaces ON files.space_id = spaces.id WHERE files.id = ?1",
     )
-    .bind(file_id)
+    .bind(file_id.inner())
     .fetch_one(connection)
     .await?;
 
-    Ok(location)
+    Ok((space_id.into(), group_id.into()))
 }
 
 /// Builds the space event data.
 async fn space_event(
-    space_id: Uuid,
+    space_id: SpaceId,
     connection: &mut SqliteConnection,
 ) -> Result<EventSpace<'static, 'static>, DbError> {
     let Space {
@@ -410,11 +411,11 @@ async fn space_event(
     let avatar = match avatar_id {
         Some(avatar_id) => Avatar::new(
             avatar_id.into(),
-            SqliteDb::absolute_file_by_id(avatar_id, connection).await?.path,
+            SqliteDb::absolute_file_by_id(avatar_id.into(), connection).await?.path,
         ),
         None => Avatar::new(DEFAULT_SPACE_AVATAR_ID.into(), DEFAULT_SPACE_AVATAR_PATH),
     };
-    let newest_note = SqliteDb::space_newest_note(id, connection).await?;
+    let newest_note = SqliteDb::space_newest_note(id.into(), connection).await?;
 
     Ok(EventSpace {
         id: SpaceId::from(id),
@@ -428,7 +429,10 @@ async fn space_event(
 }
 
 /// Returns the [DataEvent::SpaceUpdated] event if the space is not deleted.
-async fn space_updated_event(space_id: Uuid, connection: &mut SqliteConnection) -> Result<Option<DataEvent>, DbError> {
+async fn space_updated_event(
+    space_id: SpaceId,
+    connection: &mut SqliteConnection,
+) -> Result<Option<DataEvent>, DbError> {
     let space = SqliteDb::absolute_space_by_id(space_id, connection).await?;
 
     if space.is_deleted {
@@ -439,7 +443,7 @@ async fn space_updated_event(space_id: Uuid, connection: &mut SqliteConnection) 
 }
 
 /// Builds the note event data.
-async fn note_event(note_id: Uuid, connection: &mut SqliteConnection) -> Result<EventNote<'static>, DbError> {
+async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<EventNote<'static>, DbError> {
     let Note {
         id,
         text,
@@ -449,7 +453,7 @@ async fn note_event(note_id: Uuid, connection: &mut SqliteConnection) -> Result<
         is_deleted: _,
     } = SqliteDb::absolute_note_by_id(note_id, connection).await?;
 
-    let files = SqliteDb::note_files(id, connection)
+    let files = SqliteDb::note_files(id.into(), connection)
         .await?
         .into_iter()
         .map(|file| {
@@ -487,7 +491,7 @@ async fn note_event(note_id: Uuid, connection: &mut SqliteConnection) -> Result<
 }
 
 /// Returns the [DataEvent::NoteUpdated] event if the note is not deleted.
-async fn note_updated_event(note_id: Uuid, connection: &mut SqliteConnection) -> Result<Option<DataEvent>, DbError> {
+async fn note_updated_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Option<DataEvent>, DbError> {
     let note = SqliteDb::absolute_note_by_id(note_id, connection).await?;
 
     if note.is_deleted {
@@ -501,7 +505,7 @@ async fn note_updated_event(note_id: Uuid, connection: &mut SqliteConnection) ->
 ///
 /// The note must be already deleted (or purged).
 async fn note_deleted_event(note: &Note, connection: &mut SqliteConnection) -> Result<DataEvent, DbError> {
-    let newest_note = SqliteDb::space_newest_note(note.space_id, connection).await?;
+    let newest_note = SqliteDb::space_newest_note(note.space_id.into(), connection).await?;
 
     Ok(DataEvent::NoteDeleted {
         space_id: SpaceId::from(note.space_id),
@@ -520,19 +524,16 @@ impl Hash for Operation<'_> {
             Operation::CreateFile(file) => file.hash(state),
             Operation::CreateSpace(space) => space.hash(state),
             Operation::UpdateSpace(space) => space.hash(state),
-            Operation::DeleteNote(id)
-            | Operation::DeleteFile(id)
-            | Operation::DeleteSpace(id)
-            | Operation::PurgeFile(id)
-            | Operation::PurgeNote(id)
-            | Operation::PurgeSpace(id) => id.hash(state),
+            Operation::DeleteNote(id) | Operation::PurgeNote(id) => id.inner().hash(state),
+            Operation::DeleteFile(id) | Operation::PurgeFile(id) => id.inner().hash(state),
+            Operation::DeleteSpace(id) | Operation::PurgeSpace(id) => id.inner().hash(state),
             Operation::SetSpaceAvatar { space_id, avatar_id } => {
-                space_id.hash(state);
-                avatar_id.unwrap_or_default().hash(state);
+                space_id.inner().hash(state);
+                avatar_id.unwrap_or_default().inner().hash(state);
             }
             Operation::AddNoteFile { note_id, file_id } | Operation::RemoveNoteFile { note_id, file_id } => {
-                note_id.hash(state);
-                file_id.hash(state);
+                note_id.inner().hash(state);
+                file_id.inner().hash(state);
             }
         }
     }
@@ -560,7 +561,7 @@ impl Hash for OperationRecord<'_> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredOperation {
     pub id: Uuid,
-    pub group_id: Uuid,
+    pub group_id: GroupId,
     pub created_at: OffsetDateTime,
     /// `None` if the operation is purged.
     pub operation: Option<OperationOwned>,
@@ -648,8 +649,8 @@ impl OperationLogger {
 
     /// Begins a new transaction.
     ///
-    /// The returned guard automatically inserts the operation (and all operations added with [OperationLoggerGuard::push])
-    /// during transaction committing.
+    /// The returned guard automatically inserts the operation during transaction committing.
+    /// One transaction records exactly one operation.
     pub async fn begin<'a>(&self, operation: Operation<'a>) -> Result<OperationLoggerGuard<'a>, DbError> {
         let mut transaction = self.pool.begin().await?;
 
@@ -659,7 +660,8 @@ impl OperationLogger {
         Ok(OperationLoggerGuard {
             now: OffsetDateTime::now_utc(),
             group_id,
-            operations: vec![(operation, entities)],
+            operation,
+            entities,
             transaction,
             keyring: Arc::clone(&self.keyring),
         })
@@ -671,7 +673,7 @@ impl OperationLogger {
     async fn log(
         keyring: &Keyring,
         id: Uuid,
-        group_id: Uuid,
+        group_id: GroupId,
         created_at: OffsetDateTime,
         operation: &Operation<'_>,
         entities: &[Uuid],
@@ -679,15 +681,17 @@ impl OperationLogger {
     ) -> Result<(), DbError> {
         let operation = serde_json::to_string(operation)?;
         let checksum = keyring
-            .checksum(group_id, operation.as_bytes())
-            .ok_or(DbError::UnknownGroup(group_id))?;
+            .get(group_id)
+            .ok_or(DbError::UnknownGroup(group_id))?
+            .checksum_key()
+            .checksum(operation.as_bytes());
 
         sqlx::query(
             "INSERT INTO operations (id, group_id, created_at, operation, checksum, is_purged, purge_reported)
             VALUES (?1, ?2, ?3, ?4, ?5, FALSE, FALSE)",
         )
         .bind(id)
-        .bind(group_id)
+        .bind(group_id.inner())
         .bind(created_at)
         .bind(operation)
         .bind(checksum.as_bytes().as_slice())
@@ -717,7 +721,7 @@ impl OperationLogger {
     /// Inserts the operation without a body (purged operation).
     async fn insert_purged(
         id: Uuid,
-        group_id: Uuid,
+        group_id: GroupId,
         created_at: OffsetDateTime,
         checksum: &[u8],
         purge_reported: bool,
@@ -728,7 +732,7 @@ impl OperationLogger {
             VALUES (?1, ?2, ?3, NULL, ?4, TRUE, ?5)",
         )
         .bind(id)
-        .bind(group_id)
+        .bind(group_id.inner())
         .bind(created_at)
         .bind(checksum)
         .bind(purge_reported)
@@ -740,13 +744,13 @@ impl OperationLogger {
 }
 
 impl OperationDb for OperationLogger {
-    async fn operations(&self, group_id: Uuid) -> Result<Vec<StoredOperation>, DbError> {
+    async fn operations(&self, group_id: GroupId) -> Result<Vec<StoredOperation>, DbError> {
         let mut connection = self.pool.acquire().await?;
 
         let operations: Vec<PlainOperationRecord> = sqlx::query_as(
             "SELECT id, group_id, created_at, operation, checksum, is_purged, purge_reported FROM operations WHERE group_id = ?1",
         )
-        .bind(group_id)
+        .bind(group_id.inner())
         .fetch_all(&mut *connection)
         .await?;
 
@@ -765,7 +769,7 @@ impl OperationDb for OperationLogger {
 
                 Result::<_, DbError>::Ok(StoredOperation {
                     id,
-                    group_id,
+                    group_id: group_id.into(),
                     created_at,
                     operation: operation
                         .map(|operation| serde_json::from_str::<OperationOwned>(&operation))
@@ -784,7 +788,7 @@ impl OperationDb for OperationLogger {
 
     async fn apply_operation(
         &self,
-        group_id: Uuid,
+        group_id: GroupId,
         operation: &OperationRecord<'_>,
     ) -> Result<AppliedOperation, DbError> {
         let mut transaction = self.pool.begin().await?;
@@ -822,8 +826,10 @@ impl OperationDb for OperationLogger {
             let body = serde_json::to_string(operation)?;
             let checksum = self
                 .keyring
-                .checksum(group_id, body.as_bytes())
-                .ok_or(DbError::UnknownGroup(group_id))?;
+                .get(group_id)
+                .ok_or(DbError::UnknownGroup(group_id))?
+                .checksum_key()
+                .checksum(body.as_bytes());
 
             // The sync server must be informed about the purged operation.
             Self::insert_purged(*id, group_id, *created_at, checksum.as_bytes(), false, &mut transaction).await?;
@@ -872,7 +878,7 @@ impl OperationDb for OperationLogger {
 
     async fn store_purged_operation(
         &self,
-        group_id: Uuid,
+        group_id: GroupId,
         operation_id: Uuid,
         created_at: OffsetDateTime,
         checksum: &[u8],
@@ -885,7 +891,7 @@ impl OperationDb for OperationLogger {
                 "UPDATE operations SET operation = NULL, is_purged = TRUE, purge_reported = TRUE WHERE id = ?1 AND group_id = ?2",
             )
             .bind(operation_id)
-            .bind(group_id)
+            .bind(group_id.inner())
             .execute(&mut *transaction)
             .await?;
         } else {
@@ -897,13 +903,13 @@ impl OperationDb for OperationLogger {
         Ok(())
     }
 
-    async fn unreported_purged_operations(&self, group_id: Uuid) -> Result<Vec<Uuid>, DbError> {
+    async fn unreported_purged_operations(&self, group_id: GroupId) -> Result<Vec<Uuid>, DbError> {
         let mut connection = self.pool.acquire().await?;
 
         let operations: Vec<(Uuid,)> = sqlx::query_as(
             "SELECT id FROM operations WHERE group_id = ?1 AND is_purged = TRUE AND purge_reported = FALSE",
         )
-        .bind(group_id)
+        .bind(group_id.inner())
         .fetch_all(&mut *connection)
         .await?;
 
@@ -933,7 +939,7 @@ impl OperationDb for OperationLogger {
         Ok(files)
     }
 
-    async fn file_by_id(&self, file_id: Uuid) -> Result<File, DbError> {
+    async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError> {
         let mut connection = self.pool.acquire().await?;
 
         let file = SqliteDb::file_by_id(file_id, &mut connection).await?;
@@ -941,7 +947,7 @@ impl OperationDb for OperationLogger {
         Ok(file)
     }
 
-    async fn mark_file_as_uploaded(&self, file_id: Uuid) -> Result<(), DbError> {
+    async fn mark_file_as_uploaded(&self, file_id: FileId) -> Result<(), DbError> {
         let mut transaction = self.pool.begin().await?;
 
         SqliteDb::mark_file_as_uploaded(file_id, &mut transaction).await?;
@@ -954,88 +960,64 @@ impl OperationDb for OperationLogger {
 
 /// sqlx transaction wrapper for automatic user operation logging.
 ///
-/// This guard automatically inserts operations during transaction committing.
+/// This guard automatically inserts the operation during transaction committing.
 ///
-/// INVARIANT: All operations belong to the same sync device group.
+/// INVARIANT: One transaction records exactly one operation.
 pub struct OperationLoggerGuard<'a> {
     now: OffsetDateTime,
-    group_id: Uuid,
-    /// Operations and entities they involve.
-    operations: Vec<(Operation<'a>, Vec<Uuid>)>,
+    group_id: GroupId,
+    operation: Operation<'a>,
+    /// Entities the operation involves.
+    entities: Vec<Uuid>,
     transaction: SqliteTransaction<'static>,
     keyring: Arc<Keyring>,
 }
 
-impl<'a> OperationLoggerGuard<'a> {
+impl OperationLoggerGuard<'_> {
     /// Returns the inner sqlx transaction.
     pub fn transaction(&mut self) -> &mut SqliteTransaction<'static> {
         &mut self.transaction
     }
 
-    /// Returns the [OffsetDateTime] of the first operation.
+    /// Returns the operation [OffsetDateTime].
     ///
     /// Operation datetime is the [OperationLoggerGuard] creation datetime.
     pub fn now(&self) -> OffsetDateTime {
         self.now
     }
 
-    /// Returns the sync device group id of the operations.
-    pub fn group_id(&self) -> Uuid {
+    /// Returns the sync device group id of the operation.
+    pub fn group_id(&self) -> GroupId {
         self.group_id
-    }
-
-    /// Adds one more operation to the transaction.
-    ///
-    /// Every next operation is created one nanosecond after the previous one, so operations order is deterministic.
-    /// Returns the operation datetime.
-    pub async fn push(&mut self, operation: Operation<'a>) -> Result<OffsetDateTime, DbError> {
-        let OperationScope { group_id, entities } = operation.scope(&mut self.transaction).await?;
-
-        if group_id != self.group_id {
-            return Err(DbError::GroupMismatch {
-                expected: self.group_id,
-                actual: group_id,
-            });
-        }
-
-        self.operations.push((operation, entities));
-
-        Ok(operation_time(self.now, self.operations.len() - 1))
     }
 
     /// Commits the transaction.
     ///
-    /// All operations will be automatically inserted in the local database.
+    /// The operation will be automatically inserted in the local database.
     pub async fn commit(self) -> Result<(), DbError> {
         let OperationLoggerGuard {
             now,
             group_id,
-            operations,
+            operation,
+            entities,
             mut transaction,
             keyring,
         } = self;
 
-        for (index, (operation, entities)) in operations.iter().enumerate() {
-            OperationLogger::log(
-                &keyring,
-                Uuid::new_v4(),
-                group_id,
-                operation_time(now, index),
-                operation,
-                entities,
-                &mut transaction,
-            )
-            .await?;
-        }
+        OperationLogger::log(
+            &keyring,
+            Uuid::new_v4(),
+            group_id,
+            now,
+            &operation,
+            &entities,
+            &mut transaction,
+        )
+        .await?;
         transaction.commit().await?;
 
         Ok(())
     }
-}
-
-/// Returns the datetime of the operation with the given index in the transaction.
-fn operation_time(now: OffsetDateTime, index: usize) -> OffsetDateTime {
-    now + Duration::nanoseconds(i64::try_from(index).expect("operations count fits into i64"))
 }
 
 impl Deref for OperationLoggerGuard<'_> {

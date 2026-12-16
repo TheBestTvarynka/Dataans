@@ -5,6 +5,9 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use common::group::Id as GroupId;
+use common::note::Id as NoteId;
+use common::space::Id as SpaceId;
 use dataans_crypto::MasterKey;
 use dataans_crypto::secrecy::ExposeSecret;
 use sqlx::SqlitePool;
@@ -39,7 +42,7 @@ impl TestDb {
     /// Creates a group with a random master key.
     ///
     /// The master key derivation from the password is slow, so tests use random keys.
-    async fn add_group(&self, name: &str) -> Uuid {
+    async fn add_group(&self, name: &str) -> GroupId {
         let group = Group {
             id: Uuid::new_v4(),
             name: name.to_owned(),
@@ -48,14 +51,14 @@ impl TestDb {
         };
 
         self.db.create_group(&group).await.unwrap();
-        self.keyring.add(group.id, &group.name, &group.master_key);
+        self.keyring.add(group.id.into(), &group.name, &group.master_key);
 
-        group.id
+        group.id.into()
     }
 
-    async fn add_space(&self, group_id: Uuid) -> Space {
+    async fn add_space(&self, group_id: GroupId) -> Space {
         let now = OffsetDateTime::now_utc();
-        let space = Space::new(Uuid::new_v4(), group_id, "space".to_owned(), None, now, now);
+        let space = Space::new(Uuid::new_v4(), group_id.inner(), "space".to_owned(), None, now, now);
 
         self.db.create_space(&space).await.unwrap();
 
@@ -72,21 +75,25 @@ impl TestDb {
         file
     }
 
+    /// Creates the note and attaches files to it (every file attachment is a separate operation).
     async fn add_note(&self, space_id: Uuid, files: &[Uuid]) -> Note {
         let now = OffsetDateTime::now_utc();
         let note = Note::new(Uuid::new_v4(), "text".to_owned(), now, now, space_id);
 
-        self.db.create_note(&note, files).await.unwrap();
+        self.db.create_note(&note).await.unwrap();
+        for file_id in files {
+            self.db.add_note_file(note.id.into(), (*file_id).into()).await.unwrap();
+        }
 
         note
     }
 
-    async fn operations(&self, group_id: Uuid) -> Vec<StoredOperation> {
+    async fn operations(&self, group_id: GroupId) -> Vec<StoredOperation> {
         self.logger.operations(group_id).await.unwrap()
     }
 
     /// Returns the last group operation.
-    async fn last_operation(&self, group_id: Uuid) -> StoredOperation {
+    async fn last_operation(&self, group_id: GroupId) -> StoredOperation {
         self.operations(group_id).await.pop().expect("group has operations")
     }
 
@@ -118,7 +125,7 @@ impl TestDb {
     /// Applies the operation as if it came from the sync server.
     async fn apply(
         &self,
-        group_id: Uuid,
+        group_id: GroupId,
         operation: Operation<'static>,
         created_at: OffsetDateTime,
     ) -> AppliedOperation {
@@ -166,31 +173,39 @@ async fn group_create_query_remove(pool: SqlitePool) {
     };
     db.db.create_group(&group).await.unwrap();
 
-    let stored = db.db.group_by_id(group.id).await.unwrap();
+    let stored = db.db.group_by_id(group.id.into()).await.unwrap();
     assert_eq!(stored.name, "work");
     assert_eq!(stored.master_key.expose_secret(), group.master_key.expose_secret());
     assert_eq!(db.db.groups().await.unwrap().len(), 1);
 
     // Group creation is not an operation.
-    db.keyring.add(group.id, &group.name, &group.master_key);
-    assert!(db.operations(group.id).await.is_empty());
+    let group_id = GroupId::from(group.id);
+    db.keyring.add(group_id, &group.name, &group.master_key);
+    assert!(db.operations(group_id).await.is_empty());
 
-    let space = db.add_space(group.id).await;
+    let space = db.add_space(group_id).await;
     let file = db.add_file(space.id).await;
-    db.add_note(space.id, &[file.id]).await;
+    let note = db.add_note(space.id, &[file.id]).await;
+    db.db.purge_note(note.id.into()).await.unwrap();
+    let file = db.add_file(space.id).await;
 
-    let files = db.db.remove_group(group.id).await.unwrap();
+    let files = db.db.remove_group(group_id).await.unwrap();
 
+    // All group data is removed by foreign key cascades.
     assert_eq!(files, [file.path]);
     assert!(db.db.groups().await.unwrap().is_empty());
-    assert!(db.db.spaces().await.unwrap().is_empty());
-    assert!(db.db.notes().await.unwrap().is_empty());
-    assert!(db.operations(group.id).await.is_empty());
-    assert_eq!(
-        0,
-        db.count("SELECT COUNT(*) FROM entities WHERE entity_id = ?1", space.id)
-            .await
-    );
+    for query in [
+        "SELECT COUNT(*) FROM spaces",
+        "SELECT COUNT(*) FROM notes",
+        "SELECT COUNT(*) FROM files",
+        "SELECT COUNT(*) FROM notes_files",
+        "SELECT COUNT(*) FROM operations",
+        "SELECT COUNT(*) FROM entities",
+        "SELECT COUNT(*) FROM purged",
+    ] {
+        let (count,): (i64,) = sqlx::query_as(query).fetch_one(&db.pool).await.unwrap();
+        assert_eq!(count, 0, "{query}");
+    }
 }
 
 #[sqlx::test]
@@ -216,7 +231,7 @@ async fn remove_unknown_group(pool: SqlitePool) {
     let db = TestDb::new(pool);
 
     assert!(matches!(
-        db.db.remove_group(Uuid::new_v4()).await,
+        db.db.remove_group(Uuid::new_v4().into()).await,
         Err(DbError::SqlxError(sqlx::Error::RowNotFound))
     ));
 }
@@ -255,8 +270,10 @@ async fn operation_has_group_checksum_and_entities(pool: SqlitePool) {
     assert_eq!(
         operation.checksum,
         db.keyring
-            .checksum(group_id, body.as_bytes())
+            .get(group_id)
             .unwrap()
+            .checksum_key()
+            .checksum(body.as_bytes())
             .as_bytes()
             .to_vec()
     );
@@ -271,7 +288,7 @@ async fn operation_of_unknown_group_fails(pool: SqlitePool) {
     db.keyring.remove(group_id);
 
     let now = OffsetDateTime::now_utc();
-    let space = Space::new(Uuid::new_v4(), group_id, "space".to_owned(), None, now, now);
+    let space = Space::new(Uuid::new_v4(), group_id.inner(), "space".to_owned(), None, now, now);
 
     assert!(matches!(
         db.db.create_space(&space).await,
@@ -287,13 +304,13 @@ async fn space_is_created_with_default_avatar(pool: SqlitePool) {
 
     let space = db.add_space(group_id).await;
 
-    let stored = db.db.space_by_id(space.id).await.unwrap();
+    let stored = db.db.space_by_id(space.id.into()).await.unwrap();
     assert_eq!(stored.avatar_id, None);
-    assert_eq!(stored.group_id, group_id);
+    assert_eq!(stored.group_id, group_id.inner());
 }
 
 #[sqlx::test]
-async fn space_update_operations_are_atomic(pool: SqlitePool) {
+async fn space_name_and_avatar_are_separate_operations(pool: SqlitePool) {
     let db = TestDb::new(pool);
     let group_id = db.add_group("work").await;
     let space = db.add_space(group_id).await;
@@ -303,15 +320,13 @@ async fn space_update_operations_are_atomic(pool: SqlitePool) {
         name: "renamed".to_owned(),
         ..space.clone()
     };
+    db.db.update_space(&renamed).await.unwrap();
     db.db
-        .update_space(SpaceUpdate {
-            space: Some(&renamed),
-            avatar: Some((space.id, Some(avatar.id))),
-        })
+        .set_space_avatar(space.id.into(), Some(avatar.id.into()))
         .await
         .unwrap();
 
-    let stored = db.db.space_by_id(space.id).await.unwrap();
+    let stored = db.db.space_by_id(space.id.into()).await.unwrap();
     assert_eq!(stored.name, "renamed");
     assert_eq!(stored.avatar_id, Some(avatar.id));
 
@@ -330,17 +345,45 @@ async fn space_update_operations_are_atomic(pool: SqlitePool) {
     );
     assert_eq!(db.entities(operations[2].id).await, [space.id]);
     assert_eq!(db.entities(operations[3].id).await, sorted(vec![space.id, avatar.id]));
+
+    // The space name update does not change the avatar.
+    db.db
+        .update_space(&Space {
+            name: "renamed again".to_owned(),
+            ..stored
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        db.db.space_by_id(space.id.into()).await.unwrap().avatar_id,
+        Some(avatar.id)
+    );
 }
 
 #[sqlx::test]
-async fn empty_space_update_records_nothing(pool: SqlitePool) {
+async fn note_update_changes_only_text(pool: SqlitePool) {
     let db = TestDb::new(pool);
     let group_id = db.add_group("work").await;
-    db.add_space(group_id).await;
+    let space = db.add_space(group_id).await;
+    let file = db.add_file(space.id).await;
+    let note = db.add_note(space.id, &[file.id]).await;
 
-    db.db.update_space(SpaceUpdate::default()).await.unwrap();
+    db.db
+        .update_note(&Note {
+            text: "updated".to_owned(),
+            ..note.clone()
+        })
+        .await
+        .unwrap();
 
-    assert_eq!(db.operations(group_id).await.len(), 1);
+    assert_eq!(db.db.note_by_id(note.id.into()).await.unwrap().text, "updated");
+    let files = db.db.note_files(note.id.into()).await.unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].id, file.id);
+
+    let operation = db.last_operation(group_id).await;
+    assert!(matches!(operation.operation, Some(Operation::UpdateNote(_))));
+    assert_eq!(db.entities(operation.id).await, sorted(vec![note.id, space.id]));
 }
 
 #[sqlx::test]
@@ -351,7 +394,7 @@ async fn file_belongs_to_space(pool: SqlitePool) {
 
     let file = db.add_file(space.id).await;
 
-    assert_eq!(db.db.file_by_id(file.id).await.unwrap().space_id, space.id);
+    assert_eq!(db.db.file_by_id(file.id.into()).await.unwrap().space_id, space.id);
     assert_eq!(
         db.entities(db.last_operation(group_id).await.id).await,
         sorted(vec![space.id, file.id])
@@ -393,27 +436,18 @@ async fn note_files_are_separate_operations(pool: SqlitePool) {
         db.entities(operations[4].id).await,
         sorted(vec![note.id, file_1.id, space.id])
     );
-    // Operations of one transaction are ordered.
-    assert!(operations[3].created_at < operations[4].created_at);
 
-    db.db
-        .update_note(NoteUpdate {
-            note_id: note.id,
-            note: None,
-            added_files: &[file_2.id],
-            removed_files: &[file_1.id],
-        })
-        .await
-        .unwrap();
+    db.db.remove_note_file(note.id.into(), file_1.id.into()).await.unwrap();
+    db.db.add_note_file(note.id.into(), file_2.id.into()).await.unwrap();
 
     let operations = db.operations(group_id).await;
     assert_eq!(operation_names(&operations[5..]), ["RemoveNoteFile", "AddNoteFile"]);
 
-    let files = db.db.note_files(note.id).await.unwrap();
+    let files = db.db.note_files(note.id.into()).await.unwrap();
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].id, file_2.id);
     assert_eq!(
-        db.db.file_note(file_1.id).await.unwrap(),
+        db.db.file_note(file_1.id.into()).await.unwrap(),
         Some(NoteFile {
             note_id: note.id,
             file_id: file_1.id,
@@ -435,8 +469,8 @@ async fn removed_file_is_never_reattached(pool: SqlitePool) {
     db.apply(
         group_id,
         Operation::RemoveNoteFile {
-            note_id: note.id,
-            file_id: file.id,
+            note_id: note.id.into(),
+            file_id: file.id.into(),
         },
         now,
     )
@@ -444,15 +478,15 @@ async fn removed_file_is_never_reattached(pool: SqlitePool) {
     db.apply(
         group_id,
         Operation::AddNoteFile {
-            note_id: note.id,
-            file_id: file.id,
+            note_id: note.id.into(),
+            file_id: file.id.into(),
         },
         now - Duration::seconds(1),
     )
     .await;
 
-    assert!(db.db.note_files(note.id).await.unwrap().is_empty());
-    assert!(db.db.file_note(file.id).await.unwrap().unwrap().is_removed);
+    assert!(db.db.note_files(note.id.into()).await.unwrap().is_empty());
+    assert!(db.db.file_note(file.id.into()).await.unwrap().unwrap().is_removed);
 }
 
 #[sqlx::test]
@@ -461,7 +495,7 @@ async fn remote_operations_are_applied_and_logged(pool: SqlitePool) {
     let group_id = db.add_group("work").await;
     let now = OffsetDateTime::now_utc();
 
-    let space = Space::new(Uuid::new_v4(), group_id, "remote".to_owned(), None, now, now);
+    let space = Space::new(Uuid::new_v4(), group_id.inner(), "remote".to_owned(), None, now, now);
     let applied = db
         .apply(group_id, Operation::CreateSpace(Cow::Owned(space.clone())), now)
         .await;
@@ -478,8 +512,8 @@ async fn remote_operations_are_applied_and_logged(pool: SqlitePool) {
         .apply(
             group_id,
             Operation::SetSpaceAvatar {
-                space_id: space.id,
-                avatar_id: Some(file.id),
+                space_id: space.id.into(),
+                avatar_id: Some(file.id.into()),
             },
             now + Duration::seconds(2),
         )
@@ -494,14 +528,17 @@ async fn remote_operations_are_applied_and_logged(pool: SqlitePool) {
         .apply(
             group_id,
             Operation::SetSpaceAvatar {
-                space_id: space.id,
+                space_id: space.id.into(),
                 avatar_id: None,
             },
             now + Duration::milliseconds(1500),
         )
         .await;
     assert!(applied.events.is_empty());
-    assert_eq!(db.db.space_by_id(space.id).await.unwrap().avatar_id, Some(file.id));
+    assert_eq!(
+        db.db.space_by_id(space.id.into()).await.unwrap().avatar_id,
+        Some(file.id)
+    );
 
     let operations = db.operations(group_id).await;
     assert_eq!(operations.len(), 4);
@@ -527,7 +564,7 @@ async fn remote_operation_of_another_group_fails(pool: SqlitePool) {
             &OperationRecord {
                 id: Uuid::new_v4(),
                 created_at: OffsetDateTime::now_utc(),
-                operation: Operation::DeleteSpace(space.id),
+                operation: Operation::DeleteSpace(space.id.into()),
             },
         )
         .await;
@@ -545,21 +582,18 @@ async fn purge_file(pool: SqlitePool) {
     let other_file = db.add_file(space.id).await;
     let note = db.add_note(space.id, &[file.id, other_file.id]).await;
     db.db
-        .update_space(SpaceUpdate {
-            space: None,
-            avatar: Some((space.id, Some(file.id))),
-        })
+        .set_space_avatar(space.id.into(), Some(file.id.into()))
         .await
         .unwrap();
 
-    let purged = db.db.purge_file(file.id).await.unwrap();
+    let purged = db.db.purge_file(file.id.into()).await.unwrap();
 
     assert_eq!(purged.files.iter().map(|file| file.id).collect::<Vec<_>>(), [file.id]);
-    assert_eq!(purged.spaces_with_default_avatar, [space.id]);
-    assert_eq!(purged.updated_notes, [note.id]);
+    assert_eq!(purged.spaces_with_default_avatar, [SpaceId::from(space.id)]);
+    assert_eq!(purged.updated_notes, [NoteId::from(note.id)]);
 
     // The space avatar is the default one now.
-    assert_eq!(db.db.space_by_id(space.id).await.unwrap().avatar_id, None);
+    assert_eq!(db.db.space_by_id(space.id.into()).await.unwrap().avatar_id, None);
     // The file is removed from the database.
     assert_eq!(0, db.count("SELECT COUNT(*) FROM files WHERE id = ?1", file.id).await);
     assert_eq!(
@@ -567,7 +601,7 @@ async fn purge_file(pool: SqlitePool) {
         db.count("SELECT COUNT(*) FROM notes_files WHERE file_id = ?1", file.id)
             .await
     );
-    let note_files = db.db.note_files(note.id).await.unwrap();
+    let note_files = db.db.note_files(note.id.into()).await.unwrap();
     assert_eq!(note_files.len(), 1);
     assert_eq!(note_files[0].id, other_file.id);
     assert!(db.is_purged(file.id).await);
@@ -607,17 +641,12 @@ async fn purge_note(pool: SqlitePool) {
     let removed_file = db.add_file(space.id).await;
     let note = db.add_note(space.id, &[file.id, removed_file.id]).await;
     db.db
-        .update_note(NoteUpdate {
-            note_id: note.id,
-            note: None,
-            added_files: &[],
-            removed_files: &[removed_file.id],
-        })
+        .remove_note_file(note.id.into(), removed_file.id.into())
         .await
         .unwrap();
     let other_note = db.add_note(space.id, &[]).await;
 
-    let purged = db.db.purge_note(note.id).await.unwrap();
+    let purged = db.db.purge_note(note.id.into()).await.unwrap();
 
     // Note files are purged together with the note (including removed ones).
     assert_eq!(
@@ -625,7 +654,7 @@ async fn purge_note(pool: SqlitePool) {
         sorted(vec![file.id, removed_file.id])
     );
     assert!(matches!(
-        db.db.note_by_id(note.id).await,
+        db.db.note_by_id(note.id.into()).await,
         Err(DbError::SqlxError(sqlx::Error::RowNotFound))
     ));
     assert_eq!(
@@ -636,7 +665,7 @@ async fn purge_note(pool: SqlitePool) {
     assert!(db.is_purged(note.id).await);
     assert!(db.is_purged(file.id).await);
     assert!(db.is_purged(removed_file.id).await);
-    assert!(db.db.note_by_id(other_note.id).await.is_ok());
+    assert!(db.db.note_by_id(other_note.id.into()).await.is_ok());
 
     let operations = db.operations(group_id).await;
     assert_eq!(
@@ -664,15 +693,12 @@ async fn purge_space(pool: SqlitePool) {
     let file = db.add_file(space.id).await;
     let note = db.add_note(space.id, &[file.id]).await;
     db.db
-        .update_space(SpaceUpdate {
-            space: None,
-            avatar: Some((space.id, Some(avatar.id))),
-        })
+        .set_space_avatar(space.id.into(), Some(avatar.id.into()))
         .await
         .unwrap();
     let other_space = db.add_space(group_id).await;
 
-    let purged = db.db.purge_space(space.id).await.unwrap();
+    let purged = db.db.purge_space(space.id.into()).await.unwrap();
 
     assert_eq!(
         sorted(purged.files.iter().map(|file| file.id).collect()),
@@ -692,7 +718,7 @@ async fn purge_space(pool: SqlitePool) {
     for id in [space.id, note.id, file.id, avatar.id] {
         assert!(db.is_purged(id).await);
     }
-    assert!(db.db.space_by_id(other_space.id).await.is_ok());
+    assert!(db.db.space_by_id(other_space.id.into()).await.is_ok());
 
     let operations = db.operations(group_id).await;
     assert_eq!(
@@ -735,7 +761,7 @@ async fn purge_missing_entity_fails(pool: SqlitePool) {
     db.add_group("work").await;
 
     assert!(matches!(
-        db.db.purge_note(Uuid::new_v4()).await,
+        db.db.purge_note(Uuid::new_v4().into()).await,
         Err(DbError::SqlxError(sqlx::Error::RowNotFound))
     ));
 }
@@ -746,7 +772,7 @@ async fn remote_operation_of_purged_entity_is_purged(pool: SqlitePool) {
     let group_id = db.add_group("work").await;
     let space = db.add_space(group_id).await;
     let note = db.add_note(space.id, &[]).await;
-    db.db.purge_note(note.id).await.unwrap();
+    db.db.purge_note(note.id.into()).await.unwrap();
     db.logger
         .mark_purges_reported(&db.logger.unreported_purged_operations(group_id).await.unwrap())
         .await
@@ -786,7 +812,7 @@ async fn remote_purge_before_creation(pool: SqlitePool) {
     let note = Note::new(Uuid::new_v4(), "secret".to_owned(), now, now, space.id);
 
     // The note is purged on another device before this device received it.
-    let applied = db.apply(group_id, Operation::PurgeNote(note.id), now).await;
+    let applied = db.apply(group_id, Operation::PurgeNote(note.id.into()), now).await;
     assert!(applied.events.is_empty());
     assert!(db.is_purged(note.id).await);
 
@@ -799,7 +825,7 @@ async fn remote_purge_before_creation(pool: SqlitePool) {
         .await;
 
     assert!(applied.events.is_empty());
-    assert!(db.db.note_by_id(note.id).await.is_err());
+    assert!(db.db.note_by_id(note.id.into()).await.is_err());
     assert_eq!(
         operation_names(&db.operations(group_id).await),
         ["<purged>", "CreateSpace", "PurgeNote"]
@@ -814,7 +840,11 @@ async fn remote_purge_space(pool: SqlitePool) {
     let file = db.add_file(space.id).await;
 
     let applied = db
-        .apply(group_id, Operation::PurgeSpace(space.id), OffsetDateTime::now_utc())
+        .apply(
+            group_id,
+            Operation::PurgeSpace(space.id.into()),
+            OffsetDateTime::now_utc(),
+        )
         .await;
 
     assert!(matches!(&applied.events[..], [common::event::DataEvent::SpaceDeleted(id)] if id.inner() == space.id));
@@ -876,7 +906,7 @@ async fn store_purged_operation(pool: SqlitePool) {
             .is_empty()
     );
     // The space itself is not changed: entities are purged only by `Purge*` operations.
-    assert!(db.db.space_by_id(space.id).await.is_ok());
+    assert!(db.db.space_by_id(space.id.into()).await.is_ok());
 }
 
 #[sqlx::test(migrations = false)]

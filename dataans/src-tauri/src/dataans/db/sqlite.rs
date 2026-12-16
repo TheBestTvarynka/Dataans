@@ -2,6 +2,9 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use common::group::Id as GroupId;
+use common::note::{FileId, Id as NoteId};
+use common::space::Id as SpaceId;
 use sqlx::{Sqlite, SqliteConnection, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -54,9 +57,9 @@ impl SqliteDb {
         Ok(groups)
     }
 
-    pub async fn group_by_id(group_id: Uuid, connection: &mut SqliteConnection) -> Result<Group, DbError> {
+    pub async fn group_by_id(group_id: GroupId, connection: &mut SqliteConnection) -> Result<Group, DbError> {
         let group = sqlx::query_as(concat!("SELECT ", group_columns!(), " FROM groups WHERE id = ?1"))
-            .bind(group_id)
+            .bind(group_id.inner())
             .fetch_one(&mut *connection)
             .await?;
 
@@ -86,13 +89,13 @@ impl SqliteDb {
 
     /// Removes the group and all its data from the local database.
     ///
+    /// All group data (spaces, notes, files, operations, purged entities) is removed by foreign key cascades.
     /// Returns paths of all removed group files, so the caller can remove them from the file system.
     pub async fn remove_group(
-        group_id: Uuid,
+        group_id: GroupId,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<Vec<String>, DbError> {
-        // Fails with `RowNotFound` if the group does not exist.
-        Self::group_by_id(group_id, &mut *transaction).await?;
+        let group_id = group_id.inner();
 
         let files: Vec<(String,)> = sqlx::query_as(
             "SELECT files.path FROM files INNER JOIN spaces ON files.space_id = spaces.id WHERE spaces.group_id = ?1",
@@ -101,29 +104,25 @@ impl SqliteDb {
         .fetch_all(&mut **transaction)
         .await?;
 
-        for query in [
-            "DELETE FROM entities WHERE operation_id IN (SELECT id FROM operations WHERE group_id = ?1)",
-            "DELETE FROM operations WHERE group_id = ?1",
-            "DELETE FROM purged WHERE group_id = ?1",
-            "DELETE FROM notes_files WHERE note_id IN (SELECT notes.id FROM notes INNER JOIN spaces ON notes.space_id = spaces.id WHERE spaces.group_id = ?1)",
-            // Spaces reference files (avatars) and files reference spaces.
-            "UPDATE spaces SET avatar_id = NULL WHERE group_id = ?1",
-            "DELETE FROM files WHERE space_id IN (SELECT id FROM spaces WHERE group_id = ?1)",
-            "DELETE FROM notes WHERE space_id IN (SELECT id FROM spaces WHERE group_id = ?1)",
-            "DELETE FROM spaces WHERE group_id = ?1",
-            "DELETE FROM groups WHERE id = ?1",
-        ] {
-            sqlx::query(query).bind(group_id).execute(&mut **transaction).await?;
+        let result = sqlx::query("DELETE FROM groups WHERE id = ?1")
+            .bind(group_id)
+            .execute(&mut **transaction)
+            .await?;
+
+        if result.rows_affected() == 0 {
+            return Err(DbError::SqlxError(sqlx::Error::RowNotFound));
         }
 
         Ok(files.into_iter().map(|(path,)| path).collect())
     }
 
     pub async fn remove_note_inner(
-        note_id: Uuid,
+        note_id: NoteId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
+        let note_id = note_id.inner();
+
         let note_files: Vec<File> = sqlx::query_as(NOTE_FILES)
             .bind(note_id)
             .fetch_all(&mut **transaction)
@@ -154,9 +153,9 @@ impl SqliteDb {
     /// Returns the space by its id.
     ///
     /// The same as [SqliteDb::space_by_id] but returns the space even if deleted.
-    pub async fn absolute_space_by_id(space_id: Uuid, connection: &mut SqliteConnection) -> Result<Space, DbError> {
+    pub async fn absolute_space_by_id(space_id: SpaceId, connection: &mut SqliteConnection) -> Result<Space, DbError> {
         let space = sqlx::query_as(concat!("SELECT ", space_columns!(), " FROM spaces WHERE id = ?1"))
-            .bind(space_id)
+            .bind(space_id.inner())
             .fetch_one(&mut *connection)
             .await?;
 
@@ -167,7 +166,7 @@ impl SqliteDb {
     ///
     /// Works for deleted spaces too, because a note deletion can be synced after its space deletion.
     pub async fn space_newest_note(
-        space_id: Uuid,
+        space_id: SpaceId,
         connection: &mut SqliteConnection,
     ) -> Result<OffsetDateTime, DbError> {
         // The maximum is computed on decoded dates rather than with SQL `MAX`.
@@ -177,7 +176,7 @@ impl SqliteDb {
             UNION ALL
             SELECT created_at FROM notes WHERE space_id = ?1 AND is_deleted = FALSE",
         )
-        .bind(space_id)
+        .bind(space_id.inner())
         .fetch_all(&mut *connection)
         .await?;
 
@@ -194,7 +193,7 @@ impl SqliteDb {
     /// It exists so that listing spaces costs one query instead of one query per space.
     pub async fn spaces_newest_note(
         connection: &mut SqliteConnection,
-    ) -> Result<HashMap<Uuid, OffsetDateTime>, DbError> {
+    ) -> Result<HashMap<SpaceId, OffsetDateTime>, DbError> {
         // See [SqliteDb::space_newest_note] for why the maximum is not computed with SQL `MAX`.
         let dates: Vec<(Uuid, OffsetDateTime)> = sqlx::query_as(
             "SELECT id, created_at FROM spaces WHERE is_deleted = FALSE
@@ -207,7 +206,7 @@ impl SqliteDb {
         let mut newest_notes = HashMap::new();
         for (space_id, created_at) in dates {
             newest_notes
-                .entry(space_id)
+                .entry(SpaceId::from(space_id))
                 .and_modify(|newest_note: &mut OffsetDateTime| *newest_note = (*newest_note).max(created_at))
                 .or_insert(created_at);
         }
@@ -216,13 +215,13 @@ impl SqliteDb {
     }
 
     /// Returns the space by its id. Returns an error if the space is deleted.
-    pub async fn space_by_id(space_id: Uuid, connection: &mut SqliteConnection) -> Result<Space, DbError> {
+    pub async fn space_by_id(space_id: SpaceId, connection: &mut SqliteConnection) -> Result<Space, DbError> {
         let space = sqlx::query_as(concat!(
             "SELECT ",
             space_columns!(),
             " FROM spaces WHERE id = ?1 AND is_deleted = FALSE"
         ))
-        .bind(space_id)
+        .bind(space_id.inner())
         .fetch_one(&mut *connection)
         .await?;
 
@@ -296,18 +295,21 @@ impl SqliteDb {
     /// `None` means the default avatar.
     /// Returns `true` if the avatar was changed.
     pub async fn set_space_avatar(
-        space_id: Uuid,
-        avatar_id: Option<Uuid>,
+        space_id: SpaceId,
+        avatar_id: Option<FileId>,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<bool, DbError> {
+        let space_id = space_id.inner();
+        let avatar_id = avatar_id.map(|avatar_id| avatar_id.inner());
+
         let (avatar_updated_at,): (OffsetDateTime,) =
             sqlx::query_as("SELECT avatar_updated_at FROM spaces WHERE id = ?1")
                 .bind(space_id)
                 .fetch_one(&mut **transaction)
                 .await?;
 
-        if !(avatar_updated_at < now) {
+        if avatar_updated_at >= now {
             return Ok(false);
         }
 
@@ -325,10 +327,15 @@ impl SqliteDb {
 
     /// Soft-deletes the space, its notes, and its files.
     pub async fn remove_space(
-        space_id: Uuid,
+        space_id: SpaceId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
+        // Fails with `RowNotFound` if the space does not exist or is already deleted.
+        Self::space_by_id(space_id, &mut *transaction).await?;
+
+        let space_id = space_id.inner();
+
         let notes: Vec<Note> = sqlx::query_as(concat!(
             "SELECT ",
             note_columns!(),
@@ -339,11 +346,8 @@ impl SqliteDb {
         .await?;
 
         for note in notes {
-            SqliteDb::remove_note_inner(note.id, now, transaction).await?;
+            SqliteDb::remove_note_inner(note.id.into(), now, transaction).await?;
         }
-
-        // Fails with `RowNotFound` if the space does not exist or is already deleted.
-        Self::space_by_id(space_id, &mut *transaction).await?;
 
         sqlx::query!(
             "UPDATE spaces SET is_deleted = TRUE, updated_at = ?1 WHERE id = ?2",
@@ -367,9 +371,9 @@ impl SqliteDb {
     /// Returns the note by its id.
     ///
     /// The same as [SqliteDb::note_by_id] but returns the note even if deleted.
-    pub async fn absolute_note_by_id(note_id: Uuid, connection: &mut SqliteConnection) -> Result<Note, DbError> {
+    pub async fn absolute_note_by_id(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Note, DbError> {
         let note = sqlx::query_as(concat!("SELECT ", note_columns!(), " FROM notes WHERE id = ?1"))
-            .bind(note_id)
+            .bind(note_id.inner())
             .fetch_one(&mut *connection)
             .await?;
 
@@ -377,13 +381,13 @@ impl SqliteDb {
     }
 
     /// Returns the note by its id. Returns an error if the note is deleted.
-    pub async fn note_by_id(note_id: Uuid, connection: &mut SqliteConnection) -> Result<Note, DbError> {
+    pub async fn note_by_id(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Note, DbError> {
         let note = sqlx::query_as(concat!(
             "SELECT ",
             note_columns!(),
             " FROM notes WHERE id = ?1 AND is_deleted = FALSE"
         ))
-        .bind(note_id)
+        .bind(note_id.inner())
         .fetch_one(&mut *connection)
         .await?;
 
@@ -448,9 +452,9 @@ impl SqliteDb {
     /// Returns the file by its id.
     ///
     /// The same as [SqliteDb::file_by_id] but returns the file even if deleted.
-    pub async fn absolute_file_by_id(file_id: Uuid, connection: &mut SqliteConnection) -> Result<File, DbError> {
+    pub async fn absolute_file_by_id(file_id: FileId, connection: &mut SqliteConnection) -> Result<File, DbError> {
         let file = sqlx::query_as(concat!("SELECT ", file_columns!(), " FROM files WHERE id = ?1"))
-            .bind(file_id)
+            .bind(file_id.inner())
             .fetch_one(&mut *connection)
             .await?;
 
@@ -458,13 +462,13 @@ impl SqliteDb {
     }
 
     /// Returns the file by its id. Returns an error if the file is deleted.
-    pub async fn file_by_id(file_id: Uuid, connection: &mut SqliteConnection) -> Result<File, DbError> {
+    pub async fn file_by_id(file_id: FileId, connection: &mut SqliteConnection) -> Result<File, DbError> {
         let file = sqlx::query_as(concat!(
             "SELECT ",
             file_columns!(),
             " FROM files WHERE id = ?1 AND is_deleted = FALSE"
         ))
-        .bind(file_id)
+        .bind(file_id.inner())
         .fetch_one(&mut *connection)
         .await?;
 
@@ -472,9 +476,11 @@ impl SqliteDb {
     }
 
     pub async fn mark_file_as_uploaded(
-        file_id: Uuid,
+        file_id: FileId,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
+        let file_id = file_id.inner();
+
         sqlx::query!("UPDATE files SET is_uploaded = TRUE WHERE id = ?1", file_id)
             .execute(&mut **transaction)
             .await?;
@@ -483,9 +489,9 @@ impl SqliteDb {
     }
 
     /// Returns non-deleted files attached to the note.
-    pub async fn note_files(note_id: Uuid, connection: &mut SqliteConnection) -> Result<Vec<File>, DbError> {
+    pub async fn note_files(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Vec<File>, DbError> {
         let files = sqlx::query_as(NOTE_FILES)
-            .bind(note_id)
+            .bind(note_id.inner())
             .fetch_all(&mut *connection)
             .await?;
 
@@ -493,9 +499,9 @@ impl SqliteDb {
     }
 
     /// Returns the note the file is attached to (or was attached to).
-    pub async fn file_note(file_id: Uuid, connection: &mut SqliteConnection) -> Result<Option<NoteFile>, DbError> {
+    pub async fn file_note(file_id: FileId, connection: &mut SqliteConnection) -> Result<Option<NoteFile>, DbError> {
         let note_file = sqlx::query_as("SELECT note_id, file_id, is_removed FROM notes_files WHERE file_id = ?1")
-            .bind(file_id)
+            .bind(file_id.inner())
             .fetch_optional(&mut *connection)
             .await?;
 
@@ -535,10 +541,12 @@ impl SqliteDb {
     }
 
     pub async fn remove_file(
-        file_id: Uuid,
+        file_id: FileId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
+        let file_id = file_id.inner();
+
         sqlx::query!(
             "UPDATE files SET is_deleted = TRUE, updated_at = ?1 WHERE id = ?2",
             now,
@@ -556,10 +564,13 @@ impl SqliteDb {
     /// So, the file is not attached if it already has a record in the `notes_files` table.
     /// Returns `true` if the file was attached.
     pub async fn add_note_file(
-        note_id: Uuid,
-        file_id: Uuid,
+        note_id: NoteId,
+        file_id: FileId,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<bool, DbError> {
+        let note_id = note_id.inner();
+        let file_id = file_id.inner();
+
         let result = sqlx::query!(
             "INSERT OR IGNORE INTO notes_files (note_id, file_id, is_removed) VALUES (?1, ?2, FALSE)",
             note_id,
@@ -577,10 +588,13 @@ impl SqliteDb {
     /// If the file is not attached yet (the `RemoveNoteFile` operation is applied before the `AddNoteFile` one),
     /// the record is created, so the later `AddNoteFile` operation is ignored.
     pub async fn remove_note_file(
-        note_id: Uuid,
-        file_id: Uuid,
+        note_id: NoteId,
+        file_id: FileId,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
+        let note_id = note_id.inner();
+        let file_id = file_id.inner();
+
         sqlx::query!(
             "INSERT INTO notes_files (note_id, file_id, is_removed) VALUES (?1, ?2, TRUE)
             ON CONFLICT(file_id) DO UPDATE SET is_removed = TRUE WHERE note_id = excluded.note_id",
@@ -630,27 +644,27 @@ impl SqliteDb {
     ///
     /// Purging a missing file is not an error: it may be purged before it is created (e.g. during the sync).
     pub async fn purge_file(
-        file_id: Uuid,
-        group_id: Uuid,
+        file_id: FileId,
+        group_id: GroupId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<PurgedData, DbError> {
         let files: Vec<File> = sqlx::query_as(concat!("SELECT ", file_columns!(), " FROM files WHERE id = ?1"))
-            .bind(file_id)
+            .bind(file_id.inner())
             .fetch_all(&mut **transaction)
             .await?;
         let notes: Vec<(Uuid,)> = sqlx::query_as("SELECT note_id FROM notes_files WHERE file_id = ?1")
-            .bind(file_id)
+            .bind(file_id.inner())
             .fetch_all(&mut **transaction)
             .await?;
 
         let spaces = Self::purge_files(&files, transaction).await?;
-        Self::purge_entities_operations(group_id, &[file_id], now, transaction).await?;
+        Self::purge_entities_operations(group_id, &[file_id.inner()], now, transaction).await?;
 
         Ok(PurgedData {
             files,
             spaces_with_default_avatar: spaces,
-            updated_notes: notes.into_iter().map(|(note_id,)| note_id).collect(),
+            updated_notes: notes.into_iter().map(|(note_id,)| note_id.into()).collect(),
         })
     }
 
@@ -658,8 +672,8 @@ impl SqliteDb {
     ///
     /// Purging a missing note is not an error: it may be purged before it is created (e.g. during the sync).
     pub async fn purge_note(
-        note_id: Uuid,
-        group_id: Uuid,
+        note_id: NoteId,
+        group_id: GroupId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<PurgedData, DbError> {
@@ -668,18 +682,22 @@ impl SqliteDb {
             FROM files INNER JOIN notes_files ON files.id = notes_files.file_id
             WHERE notes_files.note_id = ?1",
         )
-        .bind(note_id)
+        .bind(note_id.inner())
         .fetch_all(&mut **transaction)
         .await?;
 
         let spaces = Self::purge_files(&files, transaction).await?;
 
         sqlx::query("DELETE FROM notes WHERE id = ?1")
-            .bind(note_id)
+            .bind(note_id.inner())
             .execute(&mut **transaction)
             .await?;
 
-        let entities = files.iter().map(|file| file.id).chain([note_id]).collect::<Vec<_>>();
+        let entities = files
+            .iter()
+            .map(|file| file.id)
+            .chain([note_id.inner()])
+            .collect::<Vec<_>>();
         Self::purge_entities_operations(group_id, &entities, now, transaction).await?;
 
         Ok(PurgedData {
@@ -691,34 +709,25 @@ impl SqliteDb {
 
     /// Purges the space and all its notes and files.
     ///
+    /// Space notes, files, and their relations are removed by foreign key cascades.
     /// Purging a missing space is not an error: it may be purged before it is created (e.g. during the sync).
     pub async fn purge_space(
-        space_id: Uuid,
-        group_id: Uuid,
+        space_id: SpaceId,
+        group_id: GroupId,
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<PurgedData, DbError> {
         let files: Vec<File> = sqlx::query_as(concat!("SELECT ", file_columns!(), " FROM files WHERE space_id = ?1"))
-            .bind(space_id)
+            .bind(space_id.inner())
             .fetch_all(&mut **transaction)
             .await?;
         let notes: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM notes WHERE space_id = ?1")
-            .bind(space_id)
+            .bind(space_id.inner())
             .fetch_all(&mut **transaction)
             .await?;
 
-        Self::purge_files(&files, transaction).await?;
-
-        sqlx::query("DELETE FROM notes_files WHERE note_id IN (SELECT id FROM notes WHERE space_id = ?1)")
-            .bind(space_id)
-            .execute(&mut **transaction)
-            .await?;
-        sqlx::query("DELETE FROM notes WHERE space_id = ?1")
-            .bind(space_id)
-            .execute(&mut **transaction)
-            .await?;
         sqlx::query("DELETE FROM spaces WHERE id = ?1")
-            .bind(space_id)
+            .bind(space_id.inner())
             .execute(&mut **transaction)
             .await?;
 
@@ -726,7 +735,7 @@ impl SqliteDb {
             .iter()
             .map(|file| file.id)
             .chain(notes.into_iter().map(|(note_id,)| note_id))
-            .chain([space_id])
+            .chain([space_id.inner()])
             .collect::<Vec<_>>();
         Self::purge_entities_operations(group_id, &entities, now, transaction).await?;
 
@@ -739,8 +748,9 @@ impl SqliteDb {
 
     /// Removes files from the local database.
     ///
+    /// Note file relations are removed and space avatars are reset to the default one by foreign key cascades.
     /// Returns ids of spaces that used one of the files as an avatar. They have the default avatar now.
-    async fn purge_files(files: &[File], transaction: &mut Transaction<'_, Sqlite>) -> Result<Vec<Uuid>, DbError> {
+    async fn purge_files(files: &[File], transaction: &mut Transaction<'_, Sqlite>) -> Result<Vec<SpaceId>, DbError> {
         let mut spaces = Vec::new();
 
         for file in files {
@@ -748,16 +758,8 @@ impl SqliteDb {
                 .bind(file.id)
                 .fetch_all(&mut **transaction)
                 .await?;
-            spaces.extend(file_spaces.into_iter().map(|(space_id,)| space_id));
+            spaces.extend(file_spaces.into_iter().map(|(space_id,)| SpaceId::from(space_id)));
 
-            sqlx::query("UPDATE spaces SET avatar_id = NULL WHERE avatar_id = ?1")
-                .bind(file.id)
-                .execute(&mut **transaction)
-                .await?;
-            sqlx::query("DELETE FROM notes_files WHERE file_id = ?1")
-                .bind(file.id)
-                .execute(&mut **transaction)
-                .await?;
             sqlx::query("DELETE FROM files WHERE id = ?1")
                 .bind(file.id)
                 .execute(&mut **transaction)
@@ -774,7 +776,7 @@ impl SqliteDb {
     /// INVARIANT: `Purge*` operations are linked only to the purged entity, which is already purged.
     /// So, this function never wipes out `Purge*` operations.
     async fn purge_entities_operations(
-        group_id: Uuid,
+        group_id: GroupId,
         entity_ids: &[Uuid],
         now: OffsetDateTime,
         transaction: &mut Transaction<'_, Sqlite>,
@@ -782,7 +784,7 @@ impl SqliteDb {
         for entity_id in entity_ids {
             sqlx::query("INSERT OR IGNORE INTO purged (id, group_id, purged_at) VALUES (?1, ?2, ?3)")
                 .bind(entity_id)
-                .bind(group_id)
+                .bind(group_id.inner())
                 .bind(now)
                 .execute(&mut **transaction)
                 .await?;
@@ -809,7 +811,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(skip(self))]
-    async fn group_by_id(&self, group_id: Uuid) -> Result<Group, DbError> {
+    async fn group_by_id(&self, group_id: GroupId) -> Result<Group, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::group_by_id(group_id, &mut connection).await
@@ -826,7 +828,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn remove_group(&self, group_id: Uuid) -> Result<Vec<String>, DbError> {
+    async fn remove_group(&self, group_id: GroupId) -> Result<Vec<String>, DbError> {
         let mut transaction = self.pool.begin_untracked().await?;
 
         let files = SqliteDb::remove_group(group_id, &mut transaction).await?;
@@ -845,14 +847,14 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn file_by_id(&self, file_id: Uuid) -> Result<File, DbError> {
+    async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::file_by_id(file_id, &mut connection).await
     }
 
     #[instrument(ret, skip(self))]
-    async fn file_note(&self, file_id: Uuid) -> Result<Option<NoteFile>, DbError> {
+    async fn file_note(&self, file_id: FileId) -> Result<Option<NoteFile>, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::file_note(file_id, &mut connection).await
@@ -870,7 +872,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn remove_file(&self, file_id: Uuid) -> Result<(), DbError> {
+    async fn remove_file(&self, file_id: FileId) -> Result<(), DbError> {
         let mut transaction = self.pool.begin(Operation::DeleteFile(file_id)).await?;
         let now = transaction.now();
 
@@ -881,7 +883,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn purge_file(&self, file_id: Uuid) -> Result<PurgedData, DbError> {
+    async fn purge_file(&self, file_id: FileId) -> Result<PurgedData, DbError> {
         let mut transaction = self.pool.begin(Operation::PurgeFile(file_id)).await?;
         let now = transaction.now();
         let group_id = transaction.group_id();
@@ -908,22 +910,23 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn space_newest_note(&self, space_id: Uuid) -> Result<OffsetDateTime, DbError> {
+    async fn space_newest_note(&self, space_id: SpaceId) -> Result<OffsetDateTime, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::space_newest_note(space_id, &mut connection).await
     }
 
     #[instrument(ret, skip(self))]
-    async fn spaces_newest_note(&self) -> Result<HashMap<Uuid, OffsetDateTime>, DbError> {
+    async fn spaces_newest_note(&self) -> Result<HashMap<SpaceId, OffsetDateTime>, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::spaces_newest_note(&mut connection).await
     }
 
     #[instrument(ret, skip(self))]
-    async fn space_by_id(&self, space_id: Uuid) -> Result<Space, DbError> {
+    async fn space_by_id(&self, space_id: SpaceId) -> Result<Space, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
+
         SqliteDb::space_by_id(space_id, &mut connection).await
     }
 
@@ -939,7 +942,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn remove_space(&self, space_id: Uuid) -> Result<(), DbError> {
+    async fn remove_space(&self, space_id: SpaceId) -> Result<(), DbError> {
         let mut transaction = self.pool.begin(Operation::DeleteSpace(space_id)).await?;
         let now = transaction.now();
 
@@ -950,39 +953,32 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn update_space(&self, update: SpaceUpdate<'_>) -> Result<(), DbError> {
-        let SpaceUpdate { space, avatar } = update;
+    async fn update_space(&self, space: &Space) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin(Operation::UpdateSpace(Cow::Borrowed(space))).await?;
+        let now = transaction.now();
 
-        let set_avatar = |(space_id, avatar_id)| Operation::SetSpaceAvatar { space_id, avatar_id };
-        let mut transaction = match (space, avatar) {
-            (Some(space), _) => self.pool.begin(Operation::UpdateSpace(Cow::Borrowed(space))).await?,
-            (None, Some(avatar)) => self.pool.begin(set_avatar(avatar)).await?,
-            // Nothing to update.
-            (None, None) => return Ok(()),
-        };
-
-        if let Some(space) = space {
-            let now = transaction.now();
-            SqliteDb::update_space(space, now, transaction.transaction()).await?;
-        }
-
-        if let Some((space_id, avatar_id)) = avatar {
-            // The avatar change is the first operation if the space name is not changed.
-            let now = if space.is_some() {
-                transaction.push(set_avatar((space_id, avatar_id))).await?
-            } else {
-                transaction.now()
-            };
-            SqliteDb::set_space_avatar(space_id, avatar_id, now, transaction.transaction()).await?;
-        }
-
+        SqliteDb::update_space(space, now, transaction.transaction()).await?;
         transaction.commit().await?;
 
         Ok(())
     }
 
     #[instrument(ret, skip(self))]
-    async fn purge_space(&self, space_id: Uuid) -> Result<PurgedData, DbError> {
+    async fn set_space_avatar(&self, space_id: SpaceId, avatar_id: Option<FileId>) -> Result<(), DbError> {
+        let mut transaction = self
+            .pool
+            .begin(Operation::SetSpaceAvatar { space_id, avatar_id })
+            .await?;
+        let now = transaction.now();
+
+        SqliteDb::set_space_avatar(space_id, avatar_id, now, transaction.transaction()).await?;
+        transaction.commit().await?;
+
+        Ok(())
+    }
+
+    #[instrument(ret, skip(self))]
+    async fn purge_space(&self, space_id: SpaceId) -> Result<PurgedData, DbError> {
         let mut transaction = self.pool.begin(Operation::PurgeSpace(space_id)).await?;
         let now = transaction.now();
         let group_id = transaction.group_id();
@@ -1009,7 +1005,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn space_notes(&self, space_id: Uuid) -> Result<Vec<Note>, DbError> {
+    async fn space_notes(&self, space_id: SpaceId) -> Result<Vec<Note>, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         let notes = sqlx::query_as(concat!(
@@ -1017,7 +1013,7 @@ impl Db for SqliteDb {
             note_columns!(),
             " FROM notes WHERE space_id = ?1 AND is_deleted = FALSE"
         ))
-        .bind(space_id)
+        .bind(space_id.inner())
         .fetch_all(&mut *connection)
         .await?;
 
@@ -1025,95 +1021,67 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn note_by_id(&self, note_id: Uuid) -> Result<Note, DbError> {
+    async fn note_by_id(&self, note_id: NoteId) -> Result<Note, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::note_by_id(note_id, &mut connection).await
     }
 
     #[instrument(ret, skip(self))]
-    async fn create_note(&self, note: &Note, files: &[Uuid]) -> Result<(), DbError> {
+    async fn create_note(&self, note: &Note) -> Result<(), DbError> {
         let mut transaction = self.pool.begin(Operation::CreateNote(Cow::Borrowed(note))).await?;
         let now = transaction.now();
 
         SqliteDb::add_note(note, now, transaction.transaction()).await?;
-
-        for file_id in files {
-            if SqliteDb::add_note_file(note.id, *file_id, transaction.transaction()).await? {
-                transaction
-                    .push(Operation::AddNoteFile {
-                        note_id: note.id,
-                        file_id: *file_id,
-                    })
-                    .await?;
-            }
-        }
-
         transaction.commit().await?;
 
         Ok(())
     }
 
     #[instrument(ret, skip(self))]
-    async fn remove_note(&self, note_id: Uuid) -> Result<(), DbError> {
+    async fn remove_note(&self, note_id: NoteId) -> Result<(), DbError> {
         let mut transaction = self.pool.begin(Operation::DeleteNote(note_id)).await?;
+        let now = transaction.now();
 
-        SqliteDb::remove_note_inner(note_id, transaction.now(), transaction.transaction()).await?;
-
+        SqliteDb::remove_note_inner(note_id, now, transaction.transaction()).await?;
         transaction.commit().await?;
 
         Ok(())
     }
 
     #[instrument(ret, skip(self))]
-    async fn update_note(&self, update: NoteUpdate<'_>) -> Result<(), DbError> {
-        let NoteUpdate {
-            note_id,
-            note,
-            added_files,
-            removed_files,
-        } = update;
+    async fn update_note(&self, note: &Note) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin(Operation::UpdateNote(Cow::Borrowed(note))).await?;
+        let now = transaction.now();
 
-        let mut operations = note
-            .map(|note| Operation::UpdateNote(Cow::Borrowed(note)))
-            .into_iter()
-            .chain(removed_files.iter().map(|file_id| Operation::RemoveNoteFile {
-                note_id,
-                file_id: *file_id,
-            }))
-            .chain(added_files.iter().map(|file_id| Operation::AddNoteFile {
-                note_id,
-                file_id: *file_id,
-            }));
-
-        let Some(first_operation) = operations.next() else {
-            // Nothing to update.
-            return Ok(());
-        };
-
-        let mut transaction = self.pool.begin(first_operation).await?;
-        for operation in operations {
-            transaction.push(operation).await?;
-        }
-
-        if let Some(note) = note {
-            let now = transaction.now();
-            SqliteDb::update_note(note, now, transaction.transaction()).await?;
-        }
-        for file_id in removed_files {
-            SqliteDb::remove_note_file(note_id, *file_id, transaction.transaction()).await?;
-        }
-        for file_id in added_files {
-            SqliteDb::add_note_file(note_id, *file_id, transaction.transaction()).await?;
-        }
-
+        SqliteDb::update_note(note, now, transaction.transaction()).await?;
         transaction.commit().await?;
 
         Ok(())
     }
 
     #[instrument(ret, skip(self))]
-    async fn purge_note(&self, note_id: Uuid) -> Result<PurgedData, DbError> {
+    async fn add_note_file(&self, note_id: NoteId, file_id: FileId) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin(Operation::AddNoteFile { note_id, file_id }).await?;
+
+        SqliteDb::add_note_file(note_id, file_id, transaction.transaction()).await?;
+        transaction.commit().await?;
+
+        Ok(())
+    }
+
+    #[instrument(ret, skip(self))]
+    async fn remove_note_file(&self, note_id: NoteId, file_id: FileId) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin(Operation::RemoveNoteFile { note_id, file_id }).await?;
+
+        SqliteDb::remove_note_file(note_id, file_id, transaction.transaction()).await?;
+        transaction.commit().await?;
+
+        Ok(())
+    }
+
+    #[instrument(ret, skip(self))]
+    async fn purge_note(&self, note_id: NoteId) -> Result<PurgedData, DbError> {
         let mut transaction = self.pool.begin(Operation::PurgeNote(note_id)).await?;
         let now = transaction.now();
         let group_id = transaction.group_id();
@@ -1125,7 +1093,7 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
-    async fn note_files(&self, note_id: Uuid) -> Result<Vec<File>, DbError> {
+    async fn note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::note_files(note_id, &mut connection).await

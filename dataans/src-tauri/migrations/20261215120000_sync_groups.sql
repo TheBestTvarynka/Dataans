@@ -1,5 +1,7 @@
 -- Sync Device Groups support.
 --
+-- Foreign keys cascade deletions, so removing a group (or purging a space, note, or file) removes all dependent rows.
+--
 -- The new schema cannot be filled from the old one: spaces need a group, files need a space, and the operations history must be rebuilt.
 -- The old tables are kept with the `legacy_` prefix, so no user data is lost.
 -- The data migration rebuilds the new tables from them.
@@ -23,10 +25,10 @@ CREATE TABLE groups (
 
 CREATE TABLE spaces (
     id BLOB NOT NULL PRIMARY KEY,
-    group_id BLOB NOT NULL REFERENCES groups(id),
+    group_id BLOB NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     -- `NULL` means the default avatar. The default avatar is not a file.
-    avatar_id BLOB REFERENCES files(id),
+    avatar_id BLOB REFERENCES files(id) ON DELETE SET NULL,
     -- The space avatar is changed by its own operation, so it has its own last-write-wins timestamp.
     avatar_updated_at TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -39,7 +41,7 @@ CREATE INDEX spaces_group_id ON spaces(group_id);
 -- Every file belongs to a space, so the app never has files with unknown relations.
 CREATE TABLE files (
     id BLOB NOT NULL PRIMARY KEY,
-    space_id BLOB NOT NULL REFERENCES spaces(id),
+    space_id BLOB NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     path TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -52,7 +54,7 @@ CREATE INDEX files_space_id ON files(space_id);
 
 CREATE TABLE notes (
     id BLOB NOT NULL PRIMARY KEY,
-    space_id BLOB NOT NULL REFERENCES spaces(id),
+    space_id BLOB NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
     text TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -64,8 +66,8 @@ CREATE INDEX notes_space_id ON notes(space_id);
 -- One file can be attached to at most one note.
 -- A file removed from a note keeps its row with `is_removed = TRUE`, because it is never reattached.
 CREATE TABLE notes_files (
-    file_id BLOB NOT NULL PRIMARY KEY REFERENCES files(id),
-    note_id BLOB NOT NULL REFERENCES notes(id),
+    file_id BLOB NOT NULL PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+    note_id BLOB NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
     is_removed INTEGER NOT NULL DEFAULT FALSE
 );
 
@@ -73,7 +75,7 @@ CREATE INDEX notes_files_note_id ON notes_files(note_id);
 
 CREATE TABLE operations (
     id BLOB NOT NULL PRIMARY KEY,
-    group_id BLOB NOT NULL REFERENCES groups(id),
+    group_id BLOB NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     created_at TEXT NOT NULL,
     -- JSON-serialized operation. `NULL` when the operation is purged.
     operation TEXT,
@@ -89,7 +91,7 @@ CREATE INDEX operations_group_id ON operations(group_id);
 
 -- Entities (spaces, notes, files) involved in operations.
 CREATE TABLE entities (
-    operation_id BLOB NOT NULL REFERENCES operations(id),
+    operation_id BLOB NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
     entity_id BLOB NOT NULL,
     PRIMARY KEY(operation_id, entity_id)
 );
@@ -99,6 +101,6 @@ CREATE INDEX entities_entity_id ON entities(entity_id);
 -- Purged entities (spaces, notes, files).
 CREATE TABLE purged (
     id BLOB NOT NULL PRIMARY KEY,
-    group_id BLOB NOT NULL REFERENCES groups(id),
+    group_id BLOB NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
     purged_at TEXT NOT NULL
 );

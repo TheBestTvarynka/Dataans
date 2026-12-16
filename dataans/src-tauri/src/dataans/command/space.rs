@@ -1,4 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
+use common::note::FileId;
 use common::space::{CreateSpaceOwned, DeleteSpace, Id as SpaceId, OwnedSpace, UpdateSpace};
 use tauri::State;
 
@@ -23,6 +24,19 @@ pub async fn update_space(
     space_data: UpdateSpace<'static>,
 ) -> CommandResult<OwnedSpace> {
     Ok(state.space_service.update_space(space_data).await?)
+}
+
+/// Sets the space avatar.
+///
+/// `None` avatar id means the default avatar.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn set_space_avatar(
+    state: State<'_, DataansState>,
+    space_id: SpaceId,
+    avatar_id: Option<FileId>,
+) -> CommandResult<OwnedSpace> {
+    Ok(state.space_service.set_space_avatar(space_id, avatar_id).await?)
 }
 
 #[instrument(level = "trace", ret, skip(state))]

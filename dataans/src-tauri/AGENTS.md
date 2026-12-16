@@ -29,7 +29,11 @@ Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before cha
   The group password is never stored; the group master key is stored instead.
   All group keys are loaded into the in-memory `Keyring` on start.
 * Every local database change goes through `OperationLogger::begin` and is recorded as an atomic operation.
+  One transaction records exactly one operation: one `Db` method changes one thing (e.g., the note text, or one note file).
+  Combine several changes in the service layer, never in the database layer.
   Every operation stores its group id, its checksum (HMAC with the group checksum key), and the entities it involves (`entities` table).
+* Foreign keys cascade deletions (`ON DELETE CASCADE`): rely on them when removing groups or purging entities.
+* Use typed ids (`GroupId`, `SpaceId`, `NoteId`, `FileId` from the `common` crate) in function signatures instead of plain `Uuid`s.
 * Purging wipes out entity rows and bodies of all their operations, but keeps operation rows and checksums.
   `Purge*` operations are linked only to the purged entity, so they are never purged.
 * The old (pre-groups) tables are kept with the `legacy_` prefix for the data migration.

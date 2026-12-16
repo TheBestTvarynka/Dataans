@@ -1,5 +1,7 @@
 mod operation;
 
+use common::note::Id as NoteId;
+use common::space::Id as SpaceId;
 use dataans_crypto::MasterKey;
 pub use operation::{
     AppliedOperation, Operation, OperationLogger, OperationRecord, OperationRecordOwned, StoredOperation,
@@ -184,4 +186,26 @@ impl File {
             is_uploaded: false,
         }
     }
+}
+
+/// Note file relation.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct NoteFile {
+    pub note_id: Uuid,
+    pub file_id: Uuid,
+    /// The file was removed from the note. Such a file is never reattached.
+    pub is_removed: bool,
+}
+
+/// Data removed from the local database by purging.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct PurgedData {
+    /// Removed files.
+    ///
+    /// The caller must remove them from the file system.
+    pub files: Vec<File>,
+    /// Spaces that used one of the purged files as an avatar. They have the default avatar now.
+    pub spaces_with_default_avatar: Vec<SpaceId>,
+    /// Notes that had one of the purged files attached.
+    pub updated_notes: Vec<NoteId>,
 }
