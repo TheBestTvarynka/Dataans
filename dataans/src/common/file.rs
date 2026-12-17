@@ -69,7 +69,7 @@ pub fn File(
                 }),
             },
             MenuItem {
-                icon: "/public/icons/delete-space.png",
+                icon: "/public/icons/purge.svg",
                 label: "Purge",
                 on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
             },

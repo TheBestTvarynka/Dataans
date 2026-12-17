@@ -146,7 +146,7 @@ pub fn Note(
             on_select: Callback::new(move |_| set_show_modal.set(true)),
         },
         MenuItem {
-            icon: "/public/icons/delete-space.png",
+            icon: "/public/icons/purge.svg",
             label: "Purge note",
             on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
         },

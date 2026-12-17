@@ -1,15 +1,19 @@
+use std::sync::LazyLock;
+
 use leptos::callback::Callback;
 use leptos::ev::keydown;
 use leptos::html;
 use leptos::prelude::*;
 use leptos_use_event_listener::use_event_listener;
 
-/// Words for the confirmation phrase.
-const PHRASE_WORDS: &[&str] = &[
-    "apple", "river", "stone", "cloud", "forest", "candle", "mirror", "garden", "rocket", "violin", "anchor", "pepper",
-    "silver", "window", "planet", "tiger", "button", "harbor", "pencil", "meadow", "lantern", "falcon", "marble",
-    "orange", "castle", "ribbon", "glacier", "copper", "thunder", "bridge", "compass", "willow",
-];
+/// Words for the confirmation phrase, one word per line.
+///
+/// It is the [Mnemonicode] word list (1633 easy-to-pronounce words) taken from the [phraze] repository.
+/// The Mnemonicode word list is copyrighted by Oren Tirosh under the MIT License.
+///
+/// [Mnemonicode]: https://github.com/singpolyma/mnemonicode
+/// [phraze]: https://github.com/sts10/phraze/blob/main/word-lists/mnemonicode.txt
+static PHRASE_WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| include_str!("mnemonicode.txt").lines().collect());
 
 /// Number of words in the confirmation phrase.
 const PHRASE_WORDS_COUNT: usize = 3;

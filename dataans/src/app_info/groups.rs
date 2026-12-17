@@ -126,10 +126,14 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
         }
     };
 
+    // Group creation derives the group keys, which takes a noticeable time.
+    let (is_creating, set_is_creating) = signal(false);
+
     let create = move |_| {
-        if validation_error().is_some() {
+        if validation_error().is_some() || is_creating.get_untracked() {
             return;
         }
+        set_is_creating.set(true);
 
         let group_data = CreateGroup {
             name: name.get_untracked().trim().to_owned().into(),
@@ -137,7 +141,9 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
         };
         let toaster = toaster.clone();
         spawn_local(async move {
-            try_exec!(create_group(group_data).await, "Failed to create the group", toaster);
+            let result = create_group(group_data).await;
+            set_is_creating.set(false);
+            try_exec!(result, "Failed to create the group", toaster);
             reload_groups(groups, toaster).await;
             on_close.run(());
         });
@@ -182,8 +188,12 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
             {move || validation_error().map(|error| view! { <span class="app-info-section-description">{error}</span> })}
             <div class="app-info-group-actions">
                 <button class="button_cancel" on:click=move |_| on_close.run(())>"Cancel"</button>
-                <button class="button_ok" on:click=create disabled=move || validation_error().is_some()>
-                    "Create"
+                <button
+                    class="button_ok"
+                    on:click=create
+                    disabled=move || is_creating.get() || validation_error().is_some()
+                >
+                    {move || if is_creating.get() { "Creating..." } else { "Create" }}
                 </button>
             </div>
         </div>

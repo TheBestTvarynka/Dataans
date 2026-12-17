@@ -253,7 +253,7 @@ fn Info(
             on_select: Callback::new(move |_| set_show_delete_modal.set(true)),
         },
         MenuItem {
-            icon: "/public/icons/delete-space.png",
+            icon: "/public/icons/purge.svg",
             label: "Purge space",
             on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
         },
