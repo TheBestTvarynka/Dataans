@@ -16,7 +16,7 @@ use leptos_use_event_listener::use_event_listener;
 static PHRASE_WORDS: LazyLock<Vec<&'static str>> = LazyLock::new(|| include_str!("mnemonicode.txt").lines().collect());
 
 /// Number of words in the confirmation phrase.
-const PHRASE_WORDS_COUNT: usize = 3;
+const PHRASE_WORDS_COUNT: usize = 5;
 
 /// Confirmation modal for actions that cannot be undone.
 ///
