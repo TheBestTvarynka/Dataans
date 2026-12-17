@@ -42,7 +42,7 @@ pub fn CodeBlock(code: String, lang: String) -> impl IntoView {
                         );
                     }
                 >
-                    <img alt="copy code" src="/public/icons/copy-dark.png" />
+                    <img alt="copy code" src="/public/icons/copy-dark.svg" />
                 </button>
             </div>
             <div class="code-block-wrapper" node_ref=code_container_ref>

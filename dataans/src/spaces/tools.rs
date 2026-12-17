@@ -69,7 +69,7 @@ pub fn Tools(
         <div class=class>
             <Show when=move || !spaces_minimized.get()>
                 <button class="tool" title="Add a new space" on:click=move |_| start_space_creation()>
-                    <img alt="add-space" src="/public/icons/add-space-1.png" />
+                    <img alt="add-space" src="/public/icons/plus-light.svg" />
                 </button>
             </Show>
             <input
@@ -89,11 +89,11 @@ pub fn Tools(
             <button class="tool" title="Toggle panel" on:click=move |_| set_spaces_minimized.set(!spaces_minimized.get())>
                 {move || if spaces_minimized.get() {
                     view! {
-                        <img alt="maximize-spaces" src="/public/icons/side-right.png" />
+                        <img alt="maximize-spaces" src="/public/icons/side-right-light.svg" />
                     }
                 } else {
                     view! {
-                        <img alt="minimize-spaces" src="/public/icons/side-left.png" />
+                        <img alt="minimize-spaces" src="/public/icons/side-left-light.svg" />
                     }
                 }}
             </button>

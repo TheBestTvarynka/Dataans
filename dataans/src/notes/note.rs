@@ -141,7 +141,7 @@ pub fn Note(
 
     let more_actions = vec![
         MenuItem {
-            icon: "/public/icons/delete-space.png",
+            icon: "/public/icons/delete-light.svg",
             label: "Delete note",
             on_select: Callback::new(move |_| set_show_modal.set(true)),
         },
@@ -186,7 +186,7 @@ pub fn Note(
                             );
                         }
                     >
-                        <img alt="edit note" src="/public/icons/copy-light.png" />
+                        <img alt="edit note" src="/public/icons/copy-light.svg" />
                     </button>
                     <button
                         class="tool"
@@ -226,14 +226,14 @@ pub fn Note(
                                     title="Discard changed"
                                     on:click=move |_| cancel_editing()
                                 >
-                                    <img alt="discard" src="/public/icons/cancel.png" />
+                                    <img alt="discard" src="/public/icons/cancel-light.svg" />
                                 </button>
                                 <button
                                     class="tool"
                                     title="Save changes"
                                     on:click=move |_| update_note_fn()
                                 >
-                                    <img alt="save" src="/public/icons/accept.png" />
+                                    <img alt="save" src="/public/icons/accept-light.svg" />
                                 </button>
                             </div>
                         </div>

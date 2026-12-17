@@ -35,10 +35,10 @@ pub fn File(
     };
 
     let icon = match file.status {
-        FileStatus::ExistAndUploaded => "/public/icons/file.png",
-        FileStatus::ExistAndNotUploaded => "/public/icons/file-upload.png",
-        FileStatus::NotExistAndUploaded => "/public/icons/file-download.png",
-        FileStatus::NotExistAndNotUploaded => "/public/icons/file-broken.png",
+        FileStatus::ExistAndUploaded => "/public/icons/file-dark.svg",
+        FileStatus::ExistAndNotUploaded => "/public/icons/file-upload-dark.svg",
+        FileStatus::NotExistAndUploaded => "/public/icons/file-download-dark.svg",
+        FileStatus::NotExistAndNotUploaded => "/public/icons/file-broken-dark.svg",
     };
 
     let purge = {
@@ -59,7 +59,7 @@ pub fn File(
         let delete_file_data = file.clone();
         vec![
             MenuItem {
-                icon: "/public/icons/download-light.png",
+                icon: "/public/icons/download-light.svg",
                 label: "Save as...",
                 on_select: Callback::new(move |_| {
                     let file = save_as_file.clone();
@@ -74,7 +74,7 @@ pub fn File(
                 on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
             },
             MenuItem {
-                icon: "/public/icons/cancel.png",
+                icon: "/public/icons/cancel-light.svg",
                 label: "Delete",
                 on_select: Callback::new(move |_| delete_file.run((delete_file_data.clone(),))),
             },
@@ -85,7 +85,7 @@ pub fn File(
 
     view! {
         <div class="files-file">
-            <img alt="" title="open file location" src="/public/icons/folder-dark.png" class="files-file-cancel" on:click=reveal_file />
+            <img alt="" title="open file location" src="/public/icons/folder-dark.svg" class="files-file-cancel" on:click=reveal_file />
             <img src=icon alt="" class="files-file-icon" />
             <span title="click to open the file" on:click=open_file>{file.name.clone()}</span>
             <MoreMenu items=actions icon=MenuIcon::LightOnHover />

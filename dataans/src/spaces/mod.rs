@@ -143,7 +143,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                             disabled=move || is_syncing.get()
                             on:click=start_full_sync
                         >
-                            <img alt="sync-icon" src="/public/icons/synchronize-light.png" />
+                            <img alt="sync-icon" src="/public/icons/synchronize-light.svg" />
                         </button>
                     }.into_any()
                 } else {
