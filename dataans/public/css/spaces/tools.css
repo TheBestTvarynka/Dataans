@@ -41,6 +41,25 @@
     cursor: pointer;
 }
 
+.tool:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+/* The sync button spins while the synchronization is in progress. */
+.tool.syncing img {
+    animation: tool-spin 1s linear infinite;
+}
+
+@keyframes tool-spin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .input {
     border-radius: 3px;
     margin: 0;

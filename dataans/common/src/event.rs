@@ -14,9 +14,6 @@ pub const USER_CONTEXT_EVENT: &str = "user-context";
 /// This event happens every time the local database is updated (e.g. during the sync process).
 pub const DATA_EVENT: &str = "data-event";
 
-/// An event name for any status-updates.
-pub const STATUS_UPDATE_EVENT: &str = "status-update-event";
-
 /// An event related to the user context.
 ///
 /// It includes sign in, sign out, and related events.
@@ -58,13 +55,4 @@ pub enum DataEvent {
     FileAdded(File),
     /// A file status has been updated.
     FileStatusUpdated(FileId, FileStatus),
-}
-
-/// Status update event.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum StatusUpdateEvent {
-    /// Synchronization finished successfully.
-    SyncSuccessful,
-    /// Synchronization failed.
-    SyncFailed(String),
 }

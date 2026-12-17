@@ -31,6 +31,17 @@ pub async fn create_group(group_data: CreateGroup) -> CommandResult<Group> {
     .await
 }
 
+/// Adds the device to the existing group registered on the sync server.
+///
+/// The group data is downloaded by the group synchronization.
+pub async fn join_group(group_data: CreateGroup) -> CommandResult<Group> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|join_group"),
+        &CreateGroupArgs { group_data },
+    )
+    .await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GroupIdArgs {

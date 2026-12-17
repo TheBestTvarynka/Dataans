@@ -33,15 +33,27 @@
 //! checksum = HMAC-SHA256(checksum_key, operation)
 //! ```
 //!
+//! # Sync blocks
+//!
+//! The device and the sync server split group operations into blocks and compare block checksums to skip shared operations:
+//!
+//! ```text
+//! block_checksum = SHA-256(checksum[0] | checksum[1] | ... | checksum[N - 1])
+//! ```
+//!
+//! Read more: [BlockHasher].
+//!
 //! # Secrets
 //!
 //! Every key is wrapped in a [secrecy] type: it is zeroized on drop and redacted in `Debug` output.
 //!
 //! [1]: ../../../doc/sync_groups.md#encryption-key-derivation
 
+mod block;
 mod error;
 mod keys;
 
+pub use block::BlockHasher;
 pub use error::{CryptoError, CryptoResult};
 pub use keys::{
     AuthenticationKey, ChecksumKey, EncryptedData, EncryptionKey, GroupKeys, GroupNameHash, HmacSha256, KEY_LEN,

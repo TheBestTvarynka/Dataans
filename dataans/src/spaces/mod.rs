@@ -21,7 +21,7 @@ use crate::FindNoteMode;
 use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
 use crate::backend::spaces::list_spaces;
-use crate::backend::sync::trigger_full_sync;
+use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
 use crate::dom::focus_element;
 
 #[component]
@@ -81,6 +81,8 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
     };
 
     let user_context = expect_context::<RwSignal<Option<UserContext>>>();
+    // The synchronization of all groups may take a while: the button is disabled until it finishes.
+    let (is_syncing, set_is_syncing) = signal(false);
 
     let global_config = expect_context::<RwSignal<Config>>();
 
@@ -119,19 +121,29 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                 {move || if let Some(UserContext { sync_config: Sync { mode: SyncMode::Manual, .. } }) = user_context.get() {
                     let sync_toaster = toaster.clone();
                     let start_full_sync = move |_| {
+                        if is_syncing.get_untracked() {
+                            return;
+                        }
+                        set_is_syncing.set(true);
+
                         let t = sync_toaster.clone();
                         spawn_local(async move {
-                            try_exec!(
-                                trigger_full_sync().await,
-                                "Failed to start syncing...",
-                                t
-                            );
+                            let result = trigger_full_sync().await;
+                            set_is_syncing.set(false);
+                            try_exec!(result, "Synchronization failed", t);
+                            toast_sync_successful(&t);
                         });
                     };
 
                     view!{
-                        <button title="Sync data" class="tool">
-                            <img alt="sync-icon" src="/public/icons/synchronize-light.png" on:click=start_full_sync />
+                        <button
+                            title=move || if is_syncing.get() { "Synchronizing..." } else { "Sync all groups" }
+                            class="tool"
+                            class:syncing=move || is_syncing.get()
+                            disabled=move || is_syncing.get()
+                            on:click=start_full_sync
+                        >
+                            <img alt="sync-icon" src="/public/icons/synchronize-light.png" />
                         </button>
                     }.into_any()
                 } else {

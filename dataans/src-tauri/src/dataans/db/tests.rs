@@ -8,8 +8,8 @@ use std::sync::Arc;
 use common::group::Id as GroupId;
 use common::note::Id as NoteId;
 use common::space::Id as SpaceId;
-use dataans_crypto::MasterKey;
 use dataans_crypto::secrecy::ExposeSecret;
+use dataans_crypto::{MasterKey, PlaintextChecksum};
 use sqlx::SqlitePool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -130,17 +130,46 @@ impl TestDb {
         created_at: OffsetDateTime,
     ) -> AppliedOperation {
         self.logger
-            .apply_operation(
-                group_id,
-                &OperationRecord {
-                    id: Uuid::new_v4(),
-                    created_at,
-                    operation,
-                },
-            )
+            .apply_operation(group_id, &self.remote(group_id, operation, created_at))
             .await
             .unwrap()
     }
+
+    /// Creates the operation as if another device created it.
+    fn remote(&self, group_id: GroupId, operation: Operation<'static>, created_at: OffsetDateTime) -> RemoteOperation {
+        let record = OperationRecord {
+            id: Uuid::new_v4(),
+            created_at,
+            operation,
+        };
+        let payload = serde_json::to_string(&record).unwrap();
+        let checksum = self
+            .keyring
+            .get(group_id)
+            .unwrap()
+            .checksum_key()
+            .checksum(payload.as_bytes());
+
+        RemoteOperation {
+            record,
+            payload,
+            checksum,
+        }
+    }
+
+    /// Returns ids of purged operations that are not reported to the sync server.
+    async fn unreported_purges(&self, group_id: GroupId) -> Vec<Uuid> {
+        self.operations(group_id)
+            .await
+            .into_iter()
+            .filter(|operation| operation.is_purged && !operation.purge_reported)
+            .map(|operation| operation.id)
+            .collect()
+    }
+}
+
+fn checksum(byte: u8) -> PlaintextChecksum {
+    PlaintextChecksum::try_from([byte; 32].as_slice()).unwrap()
 }
 
 fn random_master_key() -> MasterKey {
@@ -261,8 +290,13 @@ async fn operation_has_group_checksum_and_entities(pool: SqlitePool) {
     let space = db.add_space(group_id).await;
 
     let operation = db.last_operation(group_id).await;
-    let body = serde_json::to_string(operation.operation.as_ref().unwrap()).unwrap();
+    let payload = operation.payload.as_ref().unwrap();
+    let record = serde_json::from_str::<OperationRecordOwned>(payload).unwrap();
 
+    // The checksummed payload contains the operation id and creation time.
+    assert_eq!(record.id, operation.id);
+    assert_eq!(record.created_at, operation.created_at);
+    assert_eq!(record.created_at.nanosecond() % 1_000, 0);
     assert_eq!(operation.group_id, group_id);
     assert!(matches!(operation.operation, Some(Operation::CreateSpace(_))));
     assert!(!operation.is_purged);
@@ -273,9 +307,7 @@ async fn operation_has_group_checksum_and_entities(pool: SqlitePool) {
             .get(group_id)
             .unwrap()
             .checksum_key()
-            .checksum(body.as_bytes())
-            .as_bytes()
-            .to_vec()
+            .checksum(payload.as_bytes())
     );
     assert_eq!(db.entities(operation.id).await, [space.id]);
 }
@@ -561,11 +593,11 @@ async fn remote_operation_of_another_group_fails(pool: SqlitePool) {
         .logger
         .apply_operation(
             personal,
-            &OperationRecord {
-                id: Uuid::new_v4(),
-                created_at: OffsetDateTime::now_utc(),
-                operation: Operation::DeleteSpace(space.id.into()),
-            },
+            &db.remote(
+                personal,
+                Operation::DeleteSpace(space.id.into()),
+                OffsetDateTime::now_utc(),
+            ),
         )
         .await;
 
@@ -621,8 +653,12 @@ async fn purge_file(pool: SqlitePool) {
             "PurgeFile",
         ]
     );
-    // Purged operations keep their checksums.
-    assert!(operations.iter().all(|operation| !operation.checksum.is_empty()));
+    // Purged operations keep their checksums, but not their payloads.
+    assert!(
+        operations
+            .iter()
+            .all(|operation| operation.is_purged == operation.payload.is_none())
+    );
     assert!(
         operations
             .iter()
@@ -735,17 +771,11 @@ async fn purge_space(pool: SqlitePool) {
         ]
     );
 
-    let unreported = db.logger.unreported_purged_operations(group_id).await.unwrap();
+    let unreported = db.unreported_purges(group_id).await;
     assert_eq!(unreported.len(), 6);
 
     db.logger.mark_purges_reported(&unreported).await.unwrap();
-    assert!(
-        db.logger
-            .unreported_purged_operations(group_id)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(db.unreported_purges(group_id).await.is_empty());
     assert!(
         db.operations(group_id)
             .await
@@ -774,7 +804,7 @@ async fn remote_operation_of_purged_entity_is_purged(pool: SqlitePool) {
     let note = db.add_note(space.id, &[]).await;
     db.db.purge_note(note.id.into()).await.unwrap();
     db.logger
-        .mark_purges_reported(&db.logger.unreported_purged_operations(group_id).await.unwrap())
+        .mark_purges_reported(&db.unreported_purges(group_id).await)
         .await
         .unwrap();
 
@@ -795,12 +825,9 @@ async fn remote_operation_of_purged_entity_is_purged(pool: SqlitePool) {
     let operation = db.last_operation(group_id).await;
     assert!(operation.operation.is_none());
     assert!(operation.is_purged);
-    assert!(!operation.checksum.is_empty());
+    assert!(operation.payload.is_none());
     // The sync server must be informed about the purged operation.
-    assert_eq!(
-        db.logger.unreported_purged_operations(group_id).await.unwrap(),
-        [operation.id]
-    );
+    assert_eq!(db.unreported_purges(group_id).await, [operation.id]);
 }
 
 #[sqlx::test]
@@ -865,12 +892,12 @@ async fn store_purged_operation(pool: SqlitePool) {
     // A remote operation stub.
     let stub_id = Uuid::new_v4();
     db.logger
-        .store_purged_operation(group_id, stub_id, OffsetDateTime::now_utc(), &[1, 2, 3])
+        .store_purged_operation(group_id, stub_id, OffsetDateTime::now_utc(), &checksum(1))
         .await
         .unwrap();
     // The local operation is purged on the sync server.
     db.logger
-        .store_purged_operation(group_id, local_operation.id, local_operation.created_at, &[])
+        .store_purged_operation(group_id, local_operation.id, local_operation.created_at, &checksum(2))
         .await
         .unwrap();
 
@@ -887,7 +914,7 @@ async fn store_purged_operation(pool: SqlitePool) {
             .find(|operation| operation.id == stub_id)
             .unwrap()
             .checksum,
-        [1, 2, 3]
+        checksum(1)
     );
     // The local checksum is kept.
     assert_eq!(
@@ -898,13 +925,7 @@ async fn store_purged_operation(pool: SqlitePool) {
             .checksum,
         local_operation.checksum
     );
-    assert!(
-        db.logger
-            .unreported_purged_operations(group_id)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(db.unreported_purges(group_id).await.is_empty());
     // The space itself is not changed: entities are purged only by `Purge*` operations.
     assert!(db.db.space_by_id(space.id.into()).await.is_ok());
 }

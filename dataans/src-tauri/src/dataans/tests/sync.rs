@@ -1,0 +1,550 @@
+//! Synchronization tests.
+//!
+//! Every test spawns a real sync server (see [TestServer]) and several app instances (devices).
+//! Devices change their data and synchronize it as the user does: by sending Tauri commands.
+//!
+//! All devices and the sync server run on the same machine, so their clocks are the same.
+
+use std::collections::BTreeMap;
+
+use common::group::Group;
+use common::note::{FileId, OwnedNote};
+use common::space::OwnedSpace;
+use dataans_crypto::{GroupKeys, MasterKey};
+use serde_json::json;
+use tauri::async_runtime::block_on;
+use uuid::Uuid;
+
+use super::TestApp;
+use super::server::TestServer;
+use crate::dataans::db::OperationDb;
+
+/// Device-independent space state.
+#[derive(Debug, PartialEq, Eq)]
+struct SpaceState {
+    space: (Uuid, Uuid, String),
+    dates: (common::CreationDate, common::UpdateDate, common::CreationDate),
+    avatar_id: Uuid,
+    notes: Vec<NoteState>,
+}
+
+/// Device-independent note state: file paths and statuses depend on the device.
+#[derive(Debug, PartialEq, Eq)]
+struct NoteState {
+    id: Uuid,
+    text: String,
+    dates: (common::CreationDate, common::UpdateDate),
+    files: Vec<(FileId, String)>,
+}
+
+impl TestApp {
+    /// Returns the state of all spaces sorted by id.
+    fn data(&self) -> Vec<SpaceState> {
+        let mut spaces = self
+            .list_spaces()
+            .into_iter()
+            .map(|space| {
+                let OwnedSpace {
+                    id,
+                    group_id,
+                    name,
+                    created_at,
+                    updated_at,
+                    avatar,
+                    newest_note,
+                } = space.clone();
+
+                let mut notes = self
+                    .list_notes(&space)
+                    .into_iter()
+                    .map(|note| {
+                        let OwnedNote {
+                            id,
+                            text,
+                            created_at,
+                            updated_at,
+                            space_id: _,
+                            files,
+                        } = note;
+
+                        NoteState {
+                            id: id.inner(),
+                            text: text.as_ref().to_owned(),
+                            dates: (created_at, updated_at),
+                            files: files.into_iter().map(|file| (file.id, file.name)).collect(),
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                notes.sort_by_key(|note| note.id);
+
+                SpaceState {
+                    space: (id.inner(), group_id.inner(), name.as_ref().to_owned()),
+                    dates: (created_at, updated_at, newest_note),
+                    avatar_id: avatar.id(),
+                    notes,
+                }
+            })
+            .collect::<Vec<_>>();
+        spaces.sort_by_key(|space| space.space.0);
+
+        spaces
+    }
+
+    /// Returns the group operations history: operation id and whether it is purged.
+    fn history(&self, group: &Group) -> BTreeMap<Uuid, bool> {
+        block_on(self.state().sync_service.operation_logger().operations(group.id))
+            .unwrap()
+            .into_iter()
+            .map(|operation| (operation.id, operation.is_purged))
+            .collect()
+    }
+
+    fn sync_err(&self) -> String {
+        self.call_err("full_sync", json!({}))
+    }
+
+    fn update_note(&self, note: &OwnedNote, text: &str) -> OwnedNote {
+        self.call("update_note", json!({ "noteData": { "id": note.id, "text": text } }))
+    }
+}
+
+/// Returns the group operations history stored on the sync server.
+fn server_history(server: &TestServer, group: &Group) -> BTreeMap<Uuid, bool> {
+    server.operations(group.id.inner()).into_iter().collect()
+}
+
+/// Checks that all devices and the sync server have the same group operations history,
+/// and all devices have the same data.
+fn assert_converged(server: &TestServer, group: &Group, devices: &[&TestApp]) {
+    let server_history = server_history(server, group);
+    let data = devices[0].data();
+
+    for device in devices {
+        assert_eq!(device.history(group), server_history);
+        assert_eq!(device.data(), data);
+    }
+}
+
+/// Signs in two devices: the first one has the `group`, and the second one joins it.
+fn two_devices(server: &TestServer) -> (TestApp, TestApp, Group) {
+    let a = TestApp::new();
+    let b = TestApp::new();
+    a.sign_in(server);
+    b.sign_in(server);
+
+    let group = a.add_group("shared");
+    a.sync();
+    b.join_group(&a, &group);
+    b.sync();
+
+    (a, b, group)
+}
+
+#[test]
+fn joined_device_downloads_group_data() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("shared");
+    let space = a.create_space(&group, "space");
+    let file = a.upload_file_with(&space, "hello.txt", b"hello");
+    let note = a.create_note(&space, "note", &[&file]);
+    let avatar: common::note::File = a.call("gen_random_avatar", json!({ "spaceId": space.id }));
+    a.call::<OwnedSpace>(
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": avatar.id }),
+    );
+
+    // The first sync registers the group and uploads all its data.
+    a.sync();
+    assert_eq!(server_history(&server, &group), a.history(&group));
+    assert!(server.file_exists(group.id.inner(), file.id.inner()));
+    assert!(server.file_exists(group.id.inner(), avatar.id.inner()));
+
+    let b = TestApp::new();
+    b.sign_in(&server);
+    let joined = b.join_group(&a, &group);
+    assert_eq!(joined.id, group.id);
+    assert_eq!(joined.name, group.name);
+    b.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(b.data()[0].notes[0].id, note.id.inner());
+    assert_eq!(b.read_file(&file), b"hello");
+    assert_eq!(b.read_file(&avatar), a.read_file(&avatar));
+
+    // Nothing changes when there is nothing to synchronize.
+    let history = server_history(&server, &group);
+    a.sync();
+    b.sync();
+    assert_eq!(server_history(&server, &group), history);
+    assert_converged(&server, &group, &[&a, &b]);
+}
+
+#[test]
+fn offline_changes_are_merged() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    a.sync();
+    b.sync();
+
+    // Both devices change the data without synchronization.
+    let a_file = a.upload_file_with(&space, "a.txt", b"a");
+    a.create_note(&space, "from a", &[&a_file]);
+    let b_space = b.create_space(&group, "space from b");
+    let b_file = b.upload_file_with(&b_space, "b.txt", b"b");
+    b.create_note(&b_space, "from b", &[&b_file]);
+    b.create_note(&space, "from b in a's space", &[]);
+
+    a.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(a.data().len(), 2);
+    assert_eq!(a.read_file(&b_file), b"b");
+    assert_eq!(b.read_file(&a_file), b"a");
+}
+
+#[test]
+fn last_write_wins() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let first = a.create_note(&space, "first", &[]);
+    let second = a.create_note(&space, "second", &[]);
+    a.sync();
+    b.sync();
+
+    // The first note: the latest update is synchronized last.
+    a.update_note(&first, "first: a");
+    b.update_note(&first, "first: b");
+    // The second note: the latest update is synchronized first.
+    b.update_note(&second, "second: b");
+    a.update_note(&second, "second: a");
+
+    a.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    let notes = a.list_notes(&space);
+    let text = |id| {
+        notes
+            .iter()
+            .find(|note| note.id == id)
+            .map(|note| note.text.as_ref().to_owned())
+            .unwrap()
+    };
+    assert_eq!(text(first.id), "first: b");
+    assert_eq!(text(second.id), "second: a");
+}
+
+#[test]
+fn deletions_are_synchronized() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let other_space = a.create_space(&group, "other space");
+    let file = a.upload_file(&space, "file.txt");
+    let note = a.create_note(&space, "note", &[&file]);
+    a.create_note(&other_space, "other note", &[]);
+    a.sync();
+    b.sync();
+
+    b.call::<OwnedNote>("remove_note_file", json!({ "noteId": note.id, "fileId": file.id }));
+    b.call::<()>("delete_note", json!({ "noteId": note.id }));
+    b.call::<()>("delete_space", json!({ "spaceData": { "id": other_space.id } }));
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(a.list_spaces().len(), 1);
+    assert!(a.list_notes(&space).is_empty());
+}
+
+#[test]
+fn same_change_on_two_devices() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let note = a.create_note(&space, "note", &[]);
+    a.sync();
+    b.sync();
+
+    // Operations with the same body are different operations: both of them are synchronized.
+    a.call::<()>("delete_note", json!({ "noteId": note.id }));
+    b.call::<()>("delete_note", json!({ "noteId": note.id }));
+    a.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    let history = server_history(&server, &group);
+    assert_eq!(history.len(), 4);
+}
+
+#[test]
+fn purged_note_is_purged_everywhere() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let file = a.upload_file_with(&space, "secret.txt", b"secret");
+    let note = a.create_note(&space, "secret", &[&file]);
+    a.update_note(&note, "secret: updated");
+    a.create_note(&space, "public", &[]);
+    a.sync();
+    b.sync();
+    assert!(b.file_exists(&file));
+
+    a.call::<()>("purge_note", json!({ "noteId": note.id }));
+    a.sync();
+
+    // The note operations are purged on the sync server, and the note file is deleted.
+    let history = server_history(&server, &group);
+    assert_eq!(history, a.history(&group));
+    assert!(!server.file_exists(group.id.inner(), file.id.inner()));
+
+    b.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert!(!b.file_exists(&file));
+    assert_eq!(b.list_notes(&space).len(), 1);
+    // CreateSpace, CreateFile, CreateNote, AddNoteFile, UpdateNote, CreateNote, PurgeNote.
+    assert_eq!(history.len(), 7);
+    assert_eq!(history.values().filter(|is_purged| **is_purged).count(), 4);
+}
+
+#[test]
+fn offline_changes_of_purged_space_are_purged() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let kept_space = a.create_space(&group, "kept space");
+    let note = a.create_note(&space, "note", &[]);
+    a.sync();
+    b.sync();
+
+    // The second device changes the space before it learns about the purging.
+    b.update_note(&note, "updated");
+    let file = b.upload_file_with(&space, "file.txt", b"file");
+    let new_note = b.create_note(&space, "new note", &[&file]);
+    b.update_note(&new_note, "new note: updated");
+    b.create_note(&kept_space, "kept note", &[]);
+
+    a.call::<()>("purge_space", json!({ "spaceId": space.id }));
+    a.sync();
+
+    // The second device uploads its changes and purges them locally at the same time.
+    b.sync();
+    assert_eq!(b.list_spaces().len(), 1);
+    assert!(!b.file_exists(&file));
+    assert!(!server.file_exists(group.id.inner(), file.id.inner()));
+
+    // The first device receives operations of the purged space and purges them too.
+    a.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(a.list_spaces().len(), 1);
+    assert_eq!(a.list_notes(&kept_space).len(), 1);
+    // Only the purge operation and the kept space operations are not purged.
+    assert_eq!(
+        server_history(&server, &group)
+            .values()
+            .filter(|is_purged| !**is_purged)
+            .count(),
+        3
+    );
+}
+
+#[test]
+fn data_purged_before_sync_is_never_uploaded() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("shared");
+    let space = a.create_space(&group, "space");
+    let file = a.upload_file(&space, "secret.txt");
+    let note = a.create_note(&space, "secret", &[&file]);
+    a.call::<()>("purge_note", json!({ "noteId": note.id }));
+
+    a.sync();
+
+    // The purged operations are uploaded as stubs.
+    let history = server_history(&server, &group);
+    assert_eq!(history, a.history(&group));
+    assert_eq!(history.values().filter(|is_purged| **is_purged).count(), 3);
+    assert!(!server.file_exists(group.id.inner(), file.id.inner()));
+
+    let b = TestApp::new();
+    b.sign_in(&server);
+    b.join_group(&a, &group);
+    b.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert!(b.list_notes(&space).is_empty());
+}
+
+#[test]
+fn groups_are_synchronized_independently() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let work = a.add_group("work");
+    let personal = a.add_group("personal");
+    let work_space = a.create_space(&work, "work space");
+    let personal_space = a.create_space(&personal, "personal space");
+
+    // Only one group is synchronized.
+    a.sync_group(&personal);
+    assert_eq!(server_history(&server, &personal).len(), 1);
+    assert!(server_history(&server, &work).is_empty());
+
+    a.sync();
+    assert_eq!(server_history(&server, &work).len(), 1);
+
+    // The second device joins only one group and does not receive other groups data.
+    let b = TestApp::new();
+    b.sign_in(&server);
+    b.join_group(&a, &personal);
+    b.sync();
+    assert_converged(&server, &personal, &[&b]);
+    assert_eq!(
+        b.list_spaces().into_iter().map(|space| space.id).collect::<Vec<_>>(),
+        [personal_space.id]
+    );
+
+    a.create_note(&work_space, "work note", &[]);
+    a.create_note(&personal_space, "personal note", &[]);
+    a.sync();
+    b.sync();
+
+    assert_eq!(a.history(&personal), b.history(&personal));
+    assert!(b.history(&work).is_empty());
+    assert_eq!(b.list_notes(&personal_space).len(), 1);
+}
+
+#[test]
+fn group_name_collision_fails_only_this_group() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    a.add_group("shared");
+    a.sync();
+
+    // Another device created a group with the same name independently.
+    let b = TestApp::new();
+    b.sign_in(&server);
+    let duplicate = b.add_group("shared");
+    let other = b.add_group("other");
+    b.create_space(&duplicate, "space");
+    b.create_space(&other, "space");
+
+    let error = b.sync_err();
+    assert!(error.contains("'shared'"), "{error}");
+    assert!(error.contains("must be renamed"), "{error}");
+    assert!(!error.contains("'other'"), "{error}");
+
+    // The other group is synchronized.
+    assert_eq!(server_history(&server, &other).len(), 1);
+    assert!(server_history(&server, &duplicate).is_empty());
+}
+
+#[test]
+fn join_group_with_invalid_credentials_fails() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("shared");
+    a.sync();
+
+    let b = TestApp::new();
+    b.sign_in(&server);
+    let state = b.state();
+    let client = state.web_service.client().unwrap();
+
+    let wrong_key = MasterKey::from_slice(&[7; 32]).unwrap();
+    let error = block_on(
+        state
+            .group_service
+            .join_group_with_key(&client, group.name.to_string(), wrong_key),
+    )
+    .unwrap_err();
+    assert_eq!(error.to_string(), "invalid group name or password");
+
+    // The group is not registered on the sync server.
+    let error = block_on(state.group_service.join_group_with_key(
+        &client,
+        "unknown".to_owned(),
+        MasterKey::from_slice(&[7; 32]).unwrap(),
+    ))
+    .unwrap_err();
+    assert_eq!(error.to_string(), "invalid group name or password");
+
+    // The device cannot join the same group twice.
+    b.join_group(&a, &group);
+    let master_key = block_on(a.state().group_service.master_key(group.id));
+    let error = block_on(
+        state
+            .group_service
+            .join_group_with_key(&client, group.name.to_string(), master_key),
+    )
+    .unwrap_err();
+    assert_eq!(error.to_string(), "the device is already in the group");
+}
+
+#[test]
+fn deleted_group_is_not_synchronized() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("shared");
+    a.create_space(&group, "space");
+    a.sync();
+
+    // Another device purges the group on the sync server.
+    let client = a.state().web_service.client().unwrap();
+    let master_key = block_on(a.state().group_service.master_key(group.id));
+    let keys = std::sync::Arc::new(GroupKeys::from_master_key(group.name.as_ref(), &master_key));
+    block_on(async { client.join_group(keys).await.unwrap().delete().await.unwrap() });
+
+    let error = a.sync_err();
+    assert!(error.contains("deleted on the sync server"), "{error}");
+    // The local data is kept.
+    assert_eq!(a.list_spaces().len(), 1);
+}
+
+#[test]
+fn long_history_is_synchronized() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+
+    // More operations than one upload request holds, and operations larger than one upload request size.
+    for index in 0..300 {
+        a.create_note(&space, &format!("note {index}"), &[]);
+    }
+    for index in 0..3 {
+        a.create_note(&space, &format!("{index}: {}", "large ".repeat(10_000)), &[]);
+    }
+    a.sync();
+    b.sync();
+    assert_converged(&server, &group, &[&a, &b]);
+
+    // Both devices continue changing the data: only the last blocks differ.
+    let notes = a.list_notes(&space);
+    a.update_note(&notes[0], "updated by a");
+    b.update_note(&notes[100], "updated by b");
+    b.create_note(&space, "new note", &[]);
+    a.sync();
+    b.sync();
+    a.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(b.list_notes(&space).len(), 304);
+}

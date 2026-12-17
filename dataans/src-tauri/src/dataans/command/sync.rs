@@ -1,14 +1,11 @@
-use std::sync::Arc;
-
 use common::error::{CommandResult, CommandResultEmpty};
-use common::event::{STATUS_UPDATE_EVENT, StatusUpdateEvent};
+use common::group::Id as GroupId;
 use common::profile::{Sync, UserContext, UserProfile};
-use tauri::{AppHandle, Emitter, Runtime, State, async_runtime};
+use tauri::{AppHandle, Runtime, State};
 use url::Url;
 
 use crate::dataans::command::auth::emit_user_context;
-use crate::dataans::crypto::EncryptionKey;
-use crate::dataans::sync::{SyncError, sync_future};
+use crate::dataans::service::sync::SyncServiceError;
 use crate::dataans::{DataansError, DataansState};
 use crate::window::cf_auth;
 
@@ -25,62 +22,49 @@ pub async fn set_sync_options<R: Runtime>(
     Ok(user_context)
 }
 
+/// Synchronizes all sync device groups.
+///
+/// The command finishes when the synchronization finishes.
+/// Failing to synchronize one group does not affect other groups.
+#[instrument(level = "trace", ret, skip(app, state))]
 #[tauri::command]
 pub async fn full_sync<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansState>) -> CommandResultEmpty {
-    let Some(user_profile) = state.web_service.user_profile() else {
-        return Err(DataansError::UserNotSignedIn.into());
-    };
+    let client = state.web_service.client()?;
 
-    // TODO(#225): synchronization is disabled until the sync algorithm supports sync device groups.
-    warn!("Synchronization is disabled: it does not support sync device groups yet");
-    let _ = (app, user_profile);
+    let result = state.sync_service.sync_all(&client, &app).await;
 
-    Ok(())
+    Ok(handle_sync_result(&app, &state, result).await?)
 }
 
-/// Runs the synchronization process in the background.
-// TODO(#225): rewrite the sync process with sync device groups support.
-#[allow(dead_code)]
-fn spawn_sync<R: Runtime>(app: AppHandle<R>, state: State<'_, DataansState>, user_profile: UserProfile) {
-    let operation_logger = Arc::clone(&state.operation_logger);
-    let files_path = Arc::clone(&state.files_path);
+/// Synchronizes one sync device group.
+///
+/// The command finishes when the synchronization finishes.
+#[instrument(level = "trace", ret, skip(app, state))]
+#[tauri::command]
+pub async fn sync_group<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, DataansState>,
+    group_id: GroupId,
+) -> CommandResultEmpty {
+    let client = state.web_service.client()?;
 
-    let UserProfile {
-        auth_token,
-        secret_key,
-        sync_config,
-        salt: _,
-    } = user_profile;
+    let result = state.sync_service.sync_group(&client, group_id, &app).await;
 
-    async_runtime::spawn(async move {
-        let sync_result = sync_future(
-            operation_logger,
-            Url::from(sync_config.url.clone()),
-            EncryptionKey::try_from(secret_key.as_ref().as_slice()).expect("secret key length is always correct"),
-            &app,
-            files_path,
-            &auth_token,
-        )
-        .await
-        .map(|_| StatusUpdateEvent::SyncSuccessful);
+    Ok(handle_sync_result(&app, &state, result).await?)
+}
 
-        if let Err(SyncError::TokenExpired) = &sync_result {
-            if let Err(err) = app.emit(
-                STATUS_UPDATE_EVENT,
-                StatusUpdateEvent::SyncFailed("Access token is expired. Please, sign-in again".into()),
-            ) {
-                error!(?err, "Failed to emit status update event");
-            };
+/// Opens the sign-in window when the session is expired.
+async fn handle_sync_result<R: Runtime>(
+    app: &AppHandle<R>,
+    state: &DataansState,
+    result: Result<(), SyncServiceError>,
+) -> Result<(), DataansError> {
+    if let Err(SyncServiceError::SignInRequired) = &result
+        && let Some(UserProfile { sync_config, .. }) = state.web_service.user_profile()
+        && let Err(error) = cf_auth(app.clone(), Url::from(sync_config.url)).await
+    {
+        error!(?error, "Failed to open the CF-Auth window");
+    }
 
-            if let Err(err) = cf_auth(app, Url::from(sync_config.url.clone())).await {
-                error!(?err, "Failed to open CF-Auth window");
-            }
-        } else {
-            let status_update_event = sync_result.unwrap_or_else(|err| StatusUpdateEvent::SyncFailed(err.to_string()));
-
-            if let Err(err) = app.emit(STATUS_UPDATE_EVENT, status_update_event) {
-                error!(?err, "Failed to emit status update event");
-            };
-        }
-    });
+    Ok(result?)
 }

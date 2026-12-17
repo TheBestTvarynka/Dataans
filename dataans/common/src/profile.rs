@@ -8,18 +8,6 @@ use url::Url;
 #[derive(Debug, Serialize, Deserialize, AsRef, From, Into, Clone)]
 pub struct AuthorizationToken(String);
 
-/// Key derivation salt (nonce).
-///
-/// The salt is used to derive the encryption key from the user's password.
-#[derive(Debug, Serialize, Deserialize, AsRef, From, Into, Clone)]
-pub struct Salt(String);
-
-/// Secret key.
-///
-/// This key is used to encrypt the user's data.
-#[derive(Debug, Serialize, Deserialize, AsRef, From, Into, Clone)]
-pub struct SecretKey(Vec<u8>);
-
 /// Web server URL.
 ///
 /// The authentication and synchronization server URL.
@@ -49,17 +37,15 @@ pub struct Sync {
 /// User profile.
 ///
 /// Represents the user's profile.
+///
+/// Profiles written before sync device groups also contain the encryption key and its salt.
+/// Unknown fields are ignored, so such profiles are still loaded.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct UserProfile {
     /// Authorization token.
-    pub auth_token: AuthorizationToken,
-    /// Secret key.
-    pub secret_key: SecretKey,
-    /// Key derivation salt (nonce).
     ///
-    /// The app does not need this value. It is stored only for the user to be able read it
-    /// and login on another device.
-    pub salt: Salt,
+    /// Group keys are not a part of the profile: they are stored in the local database with sync device groups.
+    pub auth_token: AuthorizationToken,
     /// Synchronization configuration.
     pub sync_config: Sync,
 }

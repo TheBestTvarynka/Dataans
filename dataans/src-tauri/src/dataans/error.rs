@@ -8,6 +8,7 @@ use crate::dataans::db::DbError;
 use crate::dataans::service::group::GroupServiceError;
 use crate::dataans::service::note::NoteServiceError;
 use crate::dataans::service::space::SpaceServiceError;
+use crate::dataans::service::sync::SyncServiceError;
 
 #[derive(Debug, Error)]
 pub enum DataansError {
@@ -28,6 +29,9 @@ pub enum DataansError {
 
     #[error(transparent)]
     SpaceService(#[from] SpaceServiceError),
+
+    #[error(transparent)]
+    SyncService(#[from] SyncServiceError),
 
     #[error("time format error: {0:?}")]
     TimeFormatError(#[from] time::error::Format),
@@ -56,23 +60,14 @@ pub enum DataansError {
     #[error("failed to parse the url: {0:?}")]
     ParseUrl(#[from] url::ParseError),
 
-    #[error("failed to send a request: {0:?}")]
-    Reqwest(#[from] reqwest::Error),
-
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 
     #[error("user is not signed in")]
     UserNotSignedIn,
 
-    #[error(transparent)]
-    Crypto(#[from] crate::dataans::crypto::CryptoError),
-
-    #[error("invalid credentials: {0}")]
-    InvalidCredentials(&'static str),
-
-    #[error(transparent)]
-    Sync(#[from] crate::dataans::sync::SyncError),
+    #[error("sync server request failed: {0}")]
+    Client(#[from] web_client::Error),
 }
 
 impl From<DataansError> for CommandError {

@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use common::profile::{Sync, UserContext, UserProfile};
 use tokio::fs;
+use url::Url;
+use web_client::Client;
 
 use crate::dataans::DataansError;
 
@@ -51,16 +53,21 @@ impl WebService {
         Ok(())
     }
 
-    pub async fn load_user_profile(&self) -> Result<UserProfile, DataansError> {
-        if !self.profile_path.exists() {
-            return Err(DataansError::UserNotSignedIn);
-        }
-
-        Ok(serde_json::from_slice(&fs::read(&self.profile_path).await?)?)
-    }
-
     pub fn user_profile(&self) -> Option<UserProfile> {
         self.user_profile.lock().unwrap().clone()
+    }
+
+    /// Creates the sync server client for the signed-in user.
+    pub fn client(&self) -> Result<Arc<Client>, DataansError> {
+        let UserProfile {
+            auth_token,
+            sync_config,
+        } = self.user_profile().ok_or(DataansError::UserNotSignedIn)?;
+
+        Ok(Arc::new(new_client(
+            Url::from(sync_config.url),
+            String::from(auth_token),
+        )?))
     }
 
     pub async fn user_context(&self) -> Result<Option<UserContext>, DataansError> {
@@ -68,8 +75,6 @@ impl WebService {
             let UserProfile {
                 sync_config,
                 auth_token: _,
-                secret_key: _,
-                salt: _,
             } = serde_json::from_slice(&fs::read(&self.profile_path).await?)?;
 
             Ok(Some(UserContext { sync_config }))
@@ -92,4 +97,9 @@ impl WebService {
 
         Ok(user_context)
     }
+}
+
+/// Creates the sync server client.
+pub fn new_client(sync_server: Url, auth_token: String) -> Result<Client, DataansError> {
+    Ok(Client::new(sync_server, auth_token.into())?)
 }

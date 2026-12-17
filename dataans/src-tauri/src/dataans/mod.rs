@@ -13,7 +13,6 @@ use crate::dataans::db::sqlite::SqliteDb;
 use crate::{CONFIG_FILE_NAME, CONFIGS_DIR, FILES_DIR, PROFILE_DIR};
 
 mod command;
-mod crypto;
 mod db;
 pub mod error;
 mod keyring;
@@ -28,18 +27,18 @@ use crate::dataans::service::file::FileService;
 use crate::dataans::service::group::GroupService;
 use crate::dataans::service::note::NoteService;
 use crate::dataans::service::space::SpaceService;
+use crate::dataans::service::sync::SyncService;
 use crate::dataans::service::web::WebService;
 
 pub struct State<D> {
     base_path: Arc<Path>,
-    files_path: Arc<Path>,
 
     group_service: Arc<GroupService<D>>,
     space_service: Arc<SpaceService<D>>,
     note_service: Arc<NoteService<D>>,
     file_service: Arc<FileService<D>>,
+    sync_service: Arc<SyncService<D>>,
     web_service: Arc<WebService>,
-    operation_logger: Arc<OperationLogger>,
 }
 
 pub type DataansState = State<SqliteDb>;
@@ -73,7 +72,11 @@ impl DataansState {
         let sqlite = Arc::new(SqliteDb::new(Arc::clone(&operation_logger)));
         let files_path: Arc<Path> = base_path.join(FILES_DIR).into();
 
-        let group_service = Arc::new(GroupService::new(Arc::clone(&sqlite), keyring, Arc::clone(&files_path)));
+        let group_service = Arc::new(GroupService::new(
+            Arc::clone(&sqlite),
+            Arc::clone(&keyring),
+            Arc::clone(&files_path),
+        ));
         // All groups are loaded into memory on start.
         group_service
             .load_keys()
@@ -87,6 +90,12 @@ impl DataansState {
             Arc::clone(&files_path),
         ));
         let file_service = Arc::new(FileService::new(Arc::clone(&sqlite), Arc::clone(&files_path)));
+        let sync_service = Arc::new(SyncService::new(
+            Arc::clone(&sqlite),
+            operation_logger,
+            keyring,
+            Arc::clone(&files_path),
+        ));
         let web_service = Arc::new(
             WebService::new(&base_path.join(PROFILE_DIR))
                 .await
@@ -95,14 +104,13 @@ impl DataansState {
 
         Self {
             base_path,
-            files_path,
 
             group_service,
             space_service,
             note_service,
             file_service,
+            sync_service,
             web_service,
-            operation_logger,
         }
     }
 }
@@ -115,6 +123,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::group::list_groups,
         command::group::create_group,
         command::group::delete_group,
+        command::group::join_group,
         command::space::list_spaces,
         command::space::create_space,
         command::space::update_space,
@@ -144,6 +153,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::auth::sign_out,
         command::sync::set_sync_options,
         command::sync::full_sync,
+        command::sync::sync_group,
     ])
 }
 

@@ -619,6 +619,20 @@ impl SqliteDb {
         Ok(files)
     }
 
+    /// Returns non-deleted files of the group spaces.
+    pub async fn group_files(group_id: GroupId, connection: &mut SqliteConnection) -> Result<Vec<File>, DbError> {
+        let files = sqlx::query_as(
+            "SELECT files.id, files.space_id, files.name, files.path, files.created_at, files.updated_at, files.is_deleted, files.is_uploaded
+            FROM files INNER JOIN spaces ON files.space_id = spaces.id
+            WHERE spaces.group_id = ?1 AND files.is_deleted = FALSE",
+        )
+        .bind(group_id.inner())
+        .fetch_all(&mut *connection)
+        .await?;
+
+        Ok(files)
+    }
+
     /// Returns `true` if at least one of the entities is purged.
     pub async fn is_any_purged(entity_ids: &[Uuid], connection: &mut SqliteConnection) -> Result<bool, DbError> {
         for entity_id in entity_ids {
@@ -660,6 +674,8 @@ impl SqliteDb {
 
         let spaces = Self::purge_files(&files, transaction).await?;
         Self::purge_entities_operations(group_id, &[file_id.inner()], now, transaction).await?;
+        // The file may not exist locally, but it may be uploaded by another device.
+        Self::track_purged_files(group_id, &[file_id.inner()], transaction).await?;
 
         Ok(PurgedData {
             files,
@@ -699,6 +715,12 @@ impl SqliteDb {
             .chain([note_id.inner()])
             .collect::<Vec<_>>();
         Self::purge_entities_operations(group_id, &entities, now, transaction).await?;
+        Self::track_purged_files(
+            group_id,
+            &files.iter().map(|file| file.id).collect::<Vec<_>>(),
+            transaction,
+        )
+        .await?;
 
         Ok(PurgedData {
             files,
@@ -738,6 +760,12 @@ impl SqliteDb {
             .chain([space_id.inner()])
             .collect::<Vec<_>>();
         Self::purge_entities_operations(group_id, &entities, now, transaction).await?;
+        Self::track_purged_files(
+            group_id,
+            &files.iter().map(|file| file.id).collect::<Vec<_>>(),
+            transaction,
+        )
+        .await?;
 
         Ok(PurgedData {
             files,
@@ -775,7 +803,7 @@ impl SqliteDb {
     ///
     /// INVARIANT: `Purge*` operations are linked only to the purged entity, which is already purged.
     /// So, this function never wipes out `Purge*` operations.
-    async fn purge_entities_operations(
+    pub async fn purge_entities_operations(
         group_id: GroupId,
         entity_ids: &[Uuid],
         now: OffsetDateTime,
@@ -796,6 +824,23 @@ impl SqliteDb {
             .bind(entity_id)
             .execute(&mut **transaction)
             .await?;
+        }
+
+        Ok(())
+    }
+
+    /// Remembers purged files, so the sync process deletes them from the sync server.
+    async fn track_purged_files(
+        group_id: GroupId,
+        file_ids: &[Uuid],
+        transaction: &mut Transaction<'_, Sqlite>,
+    ) -> Result<(), DbError> {
+        for file_id in file_ids {
+            sqlx::query("INSERT OR IGNORE INTO purged_files (id, group_id) VALUES (?1, ?2)")
+                .bind(file_id)
+                .bind(group_id.inner())
+                .execute(&mut **transaction)
+                .await?;
         }
 
         Ok(())

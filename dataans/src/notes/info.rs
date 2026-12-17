@@ -1,5 +1,6 @@
 use common::Config;
 use common::group::{Group, Id as GroupId};
+use common::profile::UserContext;
 use common::space::{CreateSpace, DeleteSpace, Id as SpaceId, OwnedSpace, UpdateSpace};
 use leptos::callback::Callback;
 use leptos::ev::keydown;
@@ -14,6 +15,7 @@ use crate::app::GlobalState;
 use crate::backend::convert_file_src;
 use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
+use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm};
 use crate::dom::MatchKeyBinding;
 
@@ -468,9 +470,29 @@ fn SpaceTitle(
 }
 
 /// Name of the space group with the group sync button.
+///
+/// The sync button is shown only when the user is signed in to the sync server.
 #[component]
 fn SpaceGroup(group_id: GroupId) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
     let groups = expect_context::<RwSignal<Vec<Group>>>();
+    let user_context = expect_context::<RwSignal<Option<UserContext>>>();
+    let (is_syncing, set_is_syncing) = signal(false);
+
+    let sync = move |_| {
+        if is_syncing.get_untracked() {
+            return;
+        }
+        set_is_syncing.set(true);
+
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            let result = sync_group(group_id).await;
+            set_is_syncing.set(false);
+            try_exec!(result, "Synchronization failed", toaster);
+            toast_sync_successful(&toaster);
+        });
+    };
 
     let group_name = move || {
         groups.with(|groups| {
@@ -485,10 +507,17 @@ fn SpaceGroup(group_id: GroupId) -> impl IntoView {
     view! {
         <div class="space-group">
             <span>{group_name}</span>
-            // TODO(#225): synchronize the group.
-            <button class="tool" title="Sync group">
-                <img alt="sync group" src="/public/icons/refresh.svg" />
-            </button>
+            <Show when=move || user_context.with(Option::is_some)>
+                <button
+                    class="tool"
+                    class:syncing=move || is_syncing.get()
+                    title=move || if is_syncing.get() { "Synchronizing..." } else { "Sync group" }
+                    disabled=move || is_syncing.get()
+                    on:click=sync.clone()
+                >
+                    <img alt="sync group" src="/public/icons/refresh.svg" />
+                </button>
+            </Show>
         </div>
     }
 }
