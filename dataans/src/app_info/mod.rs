@@ -1,5 +1,4 @@
-mod export;
-mod import;
+mod groups;
 mod sync_settings;
 
 use std::path::PathBuf;
@@ -9,14 +8,87 @@ use common::{App, Appearance, Config};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use self::groups::Groups;
 use self::sync_settings::SyncState;
-use crate::app_info::export::Export;
-use crate::app_info::import::Import;
 use crate::backend::{open_config_file, open_config_file_folder, open_theme_file};
 use crate::notes::md_node::InlineCode;
 
+/// App info window section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Groups,
+    Synchronization,
+    Settings,
+}
+
+impl Section {
+    const ALL: [Section; 3] = [Section::Groups, Section::Synchronization, Section::Settings];
+
+    fn name(self) -> &'static str {
+        match self {
+            Section::Groups => "Groups",
+            Section::Synchronization => "Synchronization",
+            Section::Settings => "Settings",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Section::Groups => "/public/icons/groups.svg",
+            Section::Synchronization => "/public/icons/refresh.svg",
+            Section::Settings => "/public/icons/settings.svg",
+        }
+    }
+}
+
+/// App info window: the sections list on the left and the selected section on the right.
 #[component]
 pub fn AppInfo() -> impl IntoView {
+    let (section, set_section) = signal(Section::Groups);
+
+    view! {
+        <div class="app-info">
+            <nav class="app-info-sections">
+                {Section::ALL
+                    .into_iter()
+                    .map(|item| view! {
+                        <button
+                            class="app-info-sections-item"
+                            class:app-info-sections-item-selected=move || section.get() == item
+                            on:click=move |_| set_section.set(item)
+                        >
+                            <img alt="" src=item.icon() />
+                            <span>{item.name()}</span>
+                        </button>
+                    })
+                    .collect_view()}
+            </nav>
+            <div class="app-info-content">
+                {move || match section.get() {
+                    Section::Groups => view! { <Groups /> }.into_any(),
+                    Section::Synchronization => view! { <Synchronization /> }.into_any(),
+                    Section::Settings => view! { <Settings /> }.into_any(),
+                }}
+            </div>
+        </div>
+    }
+}
+
+/// Synchronization settings: sync server URL, sync mode, sign in and sign out.
+#[component]
+fn Synchronization() -> impl IntoView {
+    view! {
+        <div class="app-info-section">
+            <h2>"Synchronization"</h2>
+            <span class="app-info-section-description">"Back up and synchronize your data between devices."</span>
+            <SyncState />
+        </div>
+    }
+}
+
+/// App settings: about info, config file location, autostart, and config values.
+#[component]
+fn Settings() -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
 
     let global_config = expect_context::<RwSignal<Config>>();
@@ -52,13 +124,15 @@ pub fn AppInfo() -> impl IntoView {
     });
 
     view! {
-        <div class="app-into-window">
+        <div class="app-info-section">
+            <h2>"Settings"</h2>
             <span>"Take notes in the form of markdown snippets grouped into spaces."</span>
+            <span>{format!("Version: {}.", env!("CARGO_PKG_VERSION"))}</span>
             <span>"Source code: "<a href="https://github.com/TheBestTvarynka/Dataans" target="_blank">"GitHub/TbeBestTvarynka/Dataans"</a>"."</span>
-            <span class="icons-by-icons8">"Icons by "<a href="https://icons8.com" target="_blank">"Icons8"</a>"."</span>
-            <hr style="width: 100%" />
-            <SyncState />
-            <hr style="width: 80%" />
+            <span>
+                "Icons by "<a href="https://icons8.com" target="_blank">"Icons8"</a>
+                " and "<a href="https://www.flaticon.com/uicons" target="_blank">"Flaticon"</a>"."
+            </span>
             <div class="horizontal">
                 <button class="button_ok" on:click=open_config_file>"Edit config file"</button>
                 <button
@@ -197,11 +271,6 @@ pub fn AppInfo() -> impl IntoView {
                     </table>
                 }
             }}
-            <hr style="width: 100%" />
-            <div class="app-info-window-data-actions">
-                <Export />
-                <Import />
-            </div>
         </div>
     }
 }

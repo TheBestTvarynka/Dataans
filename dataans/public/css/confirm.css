@@ -53,3 +53,12 @@
     background-color: var(--confirm-cancel-button-background-color);
     color: var(--confirm-cancel-button-text-color);
 }
+
+.confirm-action-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.confirm-danger {
+    color: var(--danger-color);
+}

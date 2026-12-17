@@ -1,3 +1,4 @@
+use common::group::Group;
 use common::note::Note;
 use common::profile::UserContext;
 use common::space::{Id as SpaceId, OwnedSpace, sort_spaces};
@@ -11,6 +12,8 @@ use leptos_router::path;
 
 use crate::app_info::AppInfo;
 use crate::backend::auth::profile;
+use crate::backend::groups::{list_groups, on_groups_updated};
+use crate::backend::spaces::list_spaces;
 use crate::backend::sync::{on_data, on_status_update, on_user_context};
 use crate::backend::{load_config, load_theme};
 use crate::notes::Notes;
@@ -36,6 +39,10 @@ pub struct GlobalState {
     pub selected_space: Option<OwnedSpace>,
     pub minimize_spaces: bool,
     pub find_note_mode: FindNoteMode,
+    /// The user is creating a new space.
+    ///
+    /// The space creation form is rendered in the header instead of the selected space info.
+    pub creating_space: bool,
 }
 
 impl Default for GlobalState {
@@ -46,6 +53,7 @@ impl Default for GlobalState {
             selected_space: Default::default(),
             minimize_spaces: true,
             find_note_mode: Default::default(),
+            creating_space: false,
         }
     }
 }
@@ -55,6 +63,21 @@ impl GlobalState {
     pub fn set_spaces(&mut self, mut spaces: Vec<OwnedSpace>) {
         sort_spaces(&mut spaces);
         self.spaces = spaces;
+    }
+
+    /// Replaces all spaces and refreshes the selected space.
+    ///
+    /// Deselects the space if it does not exist anymore.
+    pub fn reload_spaces(&mut self, spaces: Vec<OwnedSpace>) {
+        if let Some(selected_space_id) = self.selected_space.as_ref().map(|space| space.id) {
+            if let Some(updated_space) = spaces.iter().find(|space| space.id == selected_space_id) {
+                self.selected_space = Some(updated_space.clone());
+            } else {
+                self.selected_space = None;
+                self.notes.clear();
+            }
+        }
+        self.set_spaces(spaces);
     }
 
     /// Adds a new space or replaces the existing one with the same id.
@@ -115,9 +138,36 @@ pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(GlobalState::default()));
     provide_context(RwSignal::new(Config::default()));
     provide_context(RwSignal::new(Option::<UserContext>::None));
+    provide_context(RwSignal::new(Vec::<Group>::new()));
     provide_toaster();
 
     let toaster = leptoaster::expect_toaster();
+
+    let groups = expect_context::<RwSignal<Vec<Group>>>();
+    let t = toaster.clone();
+    spawn_local(async move {
+        groups.set(try_exec!(list_groups().await, "Failed to load groups", t));
+    });
+
+    let app_data = expect_context::<RwSignal<GlobalState>>();
+    let t = toaster.clone();
+    spawn_local(async move {
+        let reload_toaster = t.clone();
+        try_exec!(
+            on_groups_updated(move || {
+                let t = reload_toaster.clone();
+                spawn_local(async move {
+                    groups.set(try_exec!(list_groups().await, "Failed to load groups", t));
+                    // Group deletion also deletes all group spaces.
+                    let spaces = try_exec!(list_spaces().await, "Failed to load spaces", t);
+                    app_data.update(|state| state.reload_spaces(spaces));
+                });
+            })
+            .await,
+            "Failed to listen on group events",
+            t
+        );
+    });
 
     let user_context = expect_context::<RwSignal<Option<UserContext>>>();
     let t = toaster.clone();
@@ -129,7 +179,6 @@ pub fn App() -> impl IntoView {
         );
     });
 
-    let app_data = expect_context::<RwSignal<GlobalState>>();
     let t = toaster.clone();
     spawn_local(async move {
         try_exec!(on_data(app_data).await, "Failed to listen on data events", t);

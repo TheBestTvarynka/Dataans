@@ -2,50 +2,66 @@ use std::path::Path;
 
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
-use common::note::File;
+use common::note::{File, FileId};
+use common::space::Id as SpaceId;
 use serde::Serialize;
-use uuid::Uuid;
 
-use crate::backend::{EmptyArgs, invoke_command};
+use crate::backend::invoke_command;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileData<'name, 'data> {
-    id: Uuid,
+    space_id: SpaceId,
+    id: FileId,
     name: &'name str,
     data: &'data [u8],
 }
 
-pub async fn upload_file(id: Uuid, name: &str, data: &[u8]) -> CommandResult<File> {
+pub async fn upload_file(space_id: SpaceId, id: FileId, name: &str, data: &[u8]) -> CommandResult<File> {
     invoke_command(
         &format!("plugin:{APP_PLUGIN_NAME}|upload_file"),
-        &FileData { id, name, data },
+        &FileData {
+            space_id,
+            id,
+            name,
+            data,
+        },
     )
     .await
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FileId {
-    id: Uuid,
+struct FileIdArgs {
+    id: FileId,
 }
 
-pub async fn remove_file(id: Uuid) -> CommandResultEmpty {
-    invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|delete_file"), &FileId { id }).await
+pub async fn delete_file(id: FileId) -> CommandResultEmpty {
+    invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|delete_file"), &FileIdArgs { id }).await
 }
 
-pub async fn gen_avatar() -> CommandResult<File> {
-    invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|gen_random_avatar"), &EmptyArgs {}).await
+pub async fn purge_file(id: FileId) -> CommandResultEmpty {
+    invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|purge_file"), &FileIdArgs { id }).await
 }
 
-pub async fn pick_avatar() -> CommandResult<Option<File>> {
-    invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|pick_avatar"), &EmptyArgs {}).await
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SpaceIdArgs {
+    space_id: SpaceId,
 }
 
-pub async fn load_clipboard_image() -> CommandResult<File> {
+pub async fn pick_avatar(space_id: SpaceId) -> CommandResult<Option<File>> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|pick_avatar"),
+        &SpaceIdArgs { space_id },
+    )
+    .await
+}
+
+pub async fn load_clipboard_image(space_id: SpaceId) -> CommandResult<File> {
     invoke_command(
         &format!("plugin:{APP_PLUGIN_NAME}|handle_clipboard_image"),
-        &EmptyArgs {},
+        &SpaceIdArgs { space_id },
     )
     .await
 }

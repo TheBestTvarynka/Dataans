@@ -12,8 +12,9 @@ use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 
 use self::editor::Editor;
-use self::info::Info;
+use self::info::Header;
 use self::note::Note;
+pub use self::note::short_month;
 use crate::FindNoteMode;
 use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
@@ -30,17 +31,7 @@ pub fn Notes() -> impl IntoView {
     let (_, set_spaces) = create_slice(
         global_state,
         |_state| (),
-        |state, spaces: Vec<SpaceData>| {
-            if let Some(selected_space) = state.selected_space.as_mut() {
-                let selected_space_id = selected_space.id;
-                if let Some(updated_space) = spaces.iter().find(|s| s.id == selected_space_id) {
-                    *selected_space = updated_space.clone();
-                } else {
-                    state.selected_space = None;
-                }
-            }
-            state.set_spaces(spaces);
-        },
+        |state, spaces: Vec<SpaceData>| state.reload_spaces(spaces),
     );
 
     let (_, set_find_node_mode) = create_slice(
@@ -125,26 +116,19 @@ pub fn Notes() -> impl IntoView {
 
     view! {
         <div class="notes-container">
-            <Show
-                when=move || current_space.get().is_some()
-                fallback=|| view! { <div /> }
-            >
-                {move || view! {
-                    <Info
-                        current_space=current_space.get().unwrap()
-                        set_spaces
-                        delete_state_space
-                        toggle_note_search=move || {
-                            set_spaces_minimized.set(false);
-                            set_find_node_mode.set(FindNoteMode::FindNote {
-                                space: Some(current_space.get().unwrap()),
-                            });
-                            focus_element(SEARCH_NOTE_INPUT_ID);
-                        }
-                        config=config.get()
-                    />
-                }}
-            </Show>
+            <Header
+                current_space
+                set_spaces
+                delete_state_space
+                toggle_note_search=move || {
+                    set_spaces_minimized.set(false);
+                    set_find_node_mode.set(FindNoteMode::FindNote {
+                        space: current_space.get_untracked(),
+                    });
+                    focus_element(SEARCH_NOTE_INPUT_ID);
+                }
+                config=config.into()
+            />
             <div class="notes-inner">
                 <div class="notes" id="notes">
                     {move || notes

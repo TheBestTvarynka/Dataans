@@ -12,10 +12,14 @@
     "dataans:allow-profile",
     "dataans:allow-set-sync-options",
     "dataans:allow-sign-out",
-    "dataans:allow-export-app-data",
+    "dataans:allow-list-groups",
+    "dataans:allow-create-group",
+    "dataans:allow-delete-group",
+    "dataans:allow-list-spaces",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
-    "core:event:allow-listen"
+    "core:event:allow-listen",
+    "core:event:allow-emit"
   ]
 }

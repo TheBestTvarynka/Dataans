@@ -90,26 +90,6 @@ h4 {
     cursor: crosshair;
 }
 
-.icons-by-icons8 {
-    width: 100%;
-    text-align: left;
-    display: block;
-}
-
-.icons-by-icons8 a {
-    color: inherit;
-    text-decoration: underline;
-    padding: 0 0.2em 0 0.2em;
-    border-radius: 0.2em;
-    transition: all 0.2s;
-}
-
-.icons-by-icons8 a:hover {
-    background-color: #50437f;
-    color: #dbcfbf;
-    cursor: pointer;
-}
-
 /* switch */
 
 .switch-span {

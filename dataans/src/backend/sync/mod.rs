@@ -1,4 +1,4 @@
-mod event;
+pub(crate) mod event;
 
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};

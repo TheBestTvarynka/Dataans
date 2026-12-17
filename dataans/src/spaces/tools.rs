@@ -1,6 +1,4 @@
 use common::Config;
-use common::space::OwnedSpace;
-use leptos::callback::Callback;
 use leptos::ev::keydown;
 use leptos::prelude::*;
 use leptos_use_document::use_document;
@@ -8,23 +6,22 @@ use leptos_use_event_listener::use_event_listener;
 use web_sys::KeyboardEvent;
 
 use crate::FindNoteMode;
-use crate::common::Modal;
+use crate::app::GlobalState;
 use crate::dom::{MatchKeyBinding, focus_element};
-use crate::spaces::space_form::SpaceForm;
 
 pub const SEARCH_NOTE_INPUT_ID: &str = "search-note-input";
 
 #[component]
 pub fn Tools(
-    set_spaces: SignalSetter<Vec<OwnedSpace>>,
     spaces_minimized: Signal<bool>,
     set_spaces_minimized: SignalSetter<bool>,
     set_find_node_mode: SignalSetter<FindNoteMode>,
     set_query: SignalSetter<String>,
-    #[prop(into)] set_selected_space: Callback<(OwnedSpace,), ()>,
     config: Config,
 ) -> impl IntoView {
-    let (show_modal, set_show_modal) = signal(false);
+    let global_state = expect_context::<RwSignal<GlobalState>>();
+    // The space creation form is rendered in the notes header.
+    let start_space_creation = move || global_state.update(|state| state.creating_space = true);
 
     let class = move || {
         if spaces_minimized.get() {
@@ -47,7 +44,7 @@ pub fn Tools(
 
         if create_space.matches(&ev) {
             ev.prevent_default();
-            set_show_modal.set(true);
+            start_space_creation();
         }
 
         if find_note.matches(&ev) {
@@ -71,7 +68,7 @@ pub fn Tools(
     view! {
         <div class=class>
             <Show when=move || !spaces_minimized.get()>
-                <button class="tool" title="Add a new space" on:click=move |_| set_show_modal.set(true)>
+                <button class="tool" title="Add a new space" on:click=move |_| start_space_creation()>
                     <img alt="add-space" src="/public/icons/add-space-1.png" />
                 </button>
             </Show>
@@ -100,22 +97,6 @@ pub fn Tools(
                     }
                 }}
             </button>
-            <Show when=move || show_modal.get()>
-                {
-                    let config = config.clone();
-                    view! {
-                        <Modal>
-                            <SpaceForm
-                                space=None
-                                on_cancel=move || set_show_modal.set(false)
-                                set_spaces
-                                set_selected_space
-                                config
-                            />
-                        </Modal>
-                    }
-                }
-            </Show>
         </div>
     }
 }

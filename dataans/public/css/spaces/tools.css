@@ -87,3 +87,24 @@
     cursor: pointer;
     border: 2px solid var(--button-cancel-color);
 }
+
+.button_ok:disabled,
+.button_cancel:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.button_danger {
+    padding: 0.2em;
+    margin: 0;
+    border: 2px solid transparent;
+    border-radius: 0.2em;
+    transition: 0.15s;
+    background-color: transparent;
+    color: var(--danger-color);
+}
+
+.button_danger:hover {
+    cursor: pointer;
+    border: 2px solid var(--danger-color);
+}
