@@ -6,18 +6,21 @@
 //! All devices and the sync server run on the same machine, so their clocks are the same.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use common::group::Group;
 use common::note::{FileId, OwnedNote};
 use common::space::OwnedSpace;
 use dataans_crypto::{GroupKeys, MasterKey};
 use serde_json::json;
+use tauri::Manager;
 use tauri::async_runtime::block_on;
 use uuid::Uuid;
 
-use super::TestApp;
 use super::server::TestServer;
+use super::{TestApp, invoke};
 use crate::dataans::db::OperationDb;
+use crate::window::CF_WINDOW_TITLE;
 
 /// Device-independent space state.
 #[derive(Debug, PartialEq, Eq)]
@@ -547,4 +550,34 @@ fn long_history_is_synchronized() {
 
     assert_converged(&server, &group, &[&a, &b]);
     assert_eq!(b.list_notes(&space).len(), 304);
+}
+
+#[test]
+fn sync_is_retried_after_sign_in() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in_with(&server, server.expired_auth_token());
+    let group = a.add_group("shared");
+    a.create_space(&group, "space");
+
+    std::thread::scope(|scope| {
+        let webview = a.webview.clone();
+        let sync = scope.spawn(move || invoke(&webview, "full_sync", json!({})));
+
+        // The expired session opens the sign-in window.
+        let window = (0..100)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(50));
+                a.webview.get_webview_window(CF_WINDOW_TITLE)
+            })
+            .expect("sign-in window is not opened");
+
+        // The `sign_in` command saves the new profile and closes the sign-in window.
+        a.sign_in(&server);
+        window.destroy().unwrap();
+
+        sync.join().unwrap().unwrap();
+    });
+
+    assert_eq!(server_history(&server, &group), a.history(&group));
 }

@@ -3,8 +3,8 @@ use common::event::{USER_CONTEXT_EVENT, UserContextEvent};
 use common::profile::{Sync, SyncMode, UserContext, UserProfile};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use url::Url;
+use web_client::Client;
 
-use crate::dataans::service::web::new_client;
 use crate::dataans::{DataansError, DataansState};
 
 pub fn emit_user_context<R: Runtime>(app: &AppHandle<R>, user_context: UserContext) -> Result<(), DataansError> {
@@ -54,7 +54,7 @@ pub async fn sign_in<R: Runtime>(
         },
     };
 
-    let client = new_client(url, token.clone())?;
+    let client = Client::new(url, token.clone().into()).map_err(DataansError::from)?;
     client.auth_health().await.map_err(|err| {
         error!(?err, "Failed to perform auth health check");
         DataansError::from(err)

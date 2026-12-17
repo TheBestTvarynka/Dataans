@@ -31,6 +31,25 @@ use self::server::TestServer;
 use super::{DataansState, plugin_builder};
 use crate::FILES_DIR;
 
+/// Sends the command to the `dataans` plugin from the webview.
+///
+/// The [TestApp] cannot be shared between threads, but its webview can.
+fn invoke(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
+    get_ipc_response(
+        webview,
+        InvokeRequest {
+            cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        },
+    )
+    .map(|body| body.deserialize::<Value>().unwrap())
+}
+
 struct TestApp {
     // The app must be dropped before the app data directory.
     webview: WebviewWindow<MockRuntime>,
@@ -88,19 +107,7 @@ impl TestApp {
 
     /// Sends the command to the `dataans` plugin.
     fn invoke(&self, command: &str, args: Value) -> Result<Value, Value> {
-        get_ipc_response(
-            &self.webview,
-            InvokeRequest {
-                cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
-                callback: CallbackFn(0),
-                error: CallbackFn(1),
-                url: "tauri://localhost".parse().unwrap(),
-                body: InvokeBody::Json(args),
-                headers: Default::default(),
-                invoke_key: INVOKE_KEY.to_owned(),
-            },
-        )
-        .map(|body| body.deserialize::<Value>().unwrap())
+        invoke(&self.webview, command, args)
     }
 
     /// Sends the command and expects a successful result.
@@ -139,8 +146,13 @@ impl TestApp {
     ///
     /// The `sign_in` command is allowed only in the CF-Auth window, so the profile is saved directly.
     fn sign_in(&self, server: &TestServer) {
+        self.sign_in_with(server, server.auth_token());
+    }
+
+    /// Signs in to the sync server with the given Cloudflare Access token.
+    fn sign_in_with(&self, server: &TestServer, auth_token: String) {
         block_on(self.state().web_service.authorize(UserProfile {
-            auth_token: server.auth_token().into(),
+            auth_token: auth_token.into(),
             sync_config: Sync {
                 url: server.url.clone().into(),
                 mode: SyncMode::Manual,

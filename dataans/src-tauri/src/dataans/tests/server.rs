@@ -33,6 +33,7 @@ const TOKEN_KEY: &[u8] = b"test-group-token-signing-key-0123456789";
 ///
 /// The test server does not verify it (the `dev` feature), but the client needs its expiration time.
 const AUTH_TOKEN: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJleHAiOjQxMDI0NDQ4MDB9.dev";
+const EXPIRED_AUTH_TOKEN: &str = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJleHAiOjEwMDAwMDAwMDB9.dev";
 
 pub struct TestServer {
     pub url: Url,
@@ -116,6 +117,11 @@ impl TestServer {
             files_dir,
             shutdown,
         }
+    }
+
+    /// Cloudflare Access token that expired in 2001.
+    pub fn expired_auth_token(&self) -> String {
+        EXPIRED_AUTH_TOKEN.to_owned()
     }
 
     pub fn auth_token(&self) -> String {
