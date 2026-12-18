@@ -100,28 +100,31 @@ fn Settings() -> impl IntoView {
     let (is_autostart_enabled, set_autostart) = signal(false);
 
     let t = toaster.clone();
-    let enable_autostart = Callback::new(move |_| {
-        let t = t.clone();
-        spawn_local(async move {
-            set_autostart.set(try_exec!(
-                crate::backend::autostart::enable().await,
-                "Failed to enable autostart",
-                t
-            ));
-        })
+    spawn_local(async move {
+        set_autostart.set(try_exec!(
+            crate::backend::autostart::is_enabled().await,
+            "Failed to check autostart state",
+            t
+        ));
     });
 
-    let t = toaster.clone();
-    let disable_autostart = Callback::new(move |_| {
-        let t = t.clone();
+    let toggle_autostart = move |ev| {
+        let enable = event_target_checked(&ev);
+        let t = toaster.clone();
         spawn_local(async move {
-            set_autostart.set(try_exec!(
-                crate::backend::autostart::disable().await,
-                "Failed to disable autostart",
-                t
-            ));
+            let (result, msg) = if enable {
+                (crate::backend::autostart::enable().await, "Failed to enable autostart")
+            } else {
+                (
+                    crate::backend::autostart::disable().await,
+                    "Failed to disable autostart",
+                )
+            };
+            // On failure, restore the previous value so the checkbox reflects the actual state.
+            let result = result.inspect_err(|_| set_autostart.set(!enable));
+            set_autostart.set(try_exec!(result, msg, t));
         })
-    });
+    };
 
     view! {
         <div class="app-info-section">
@@ -142,12 +145,15 @@ fn Settings() -> impl IntoView {
                 >
                     <img alt="edit note" src="/public/icons/folder-light.svg" />
                 </button>
-                {move || if is_autostart_enabled.get() {view! {
-                    <button class="button_ok" on:click=move |ev| disable_autostart.run(ev) title="Disable autostart">"Disable autostart"</button>
-                }.into_any()} else {view! {
-                    <button class="button_ok" on:click=move |ev| enable_autostart.run(ev)  title="Enable autostart">"Enable autostart"</button>
-                }.into_any()}}
             </div>
+            <label class="horizontal" title="Launch the app on system startup">
+                <input
+                    type="checkbox"
+                    prop:checked=move || is_autostart_enabled.get()
+                    on:change=toggle_autostart
+                />
+                "Autostart"
+            </label>
             {move || {
                 let Config { key_bindings, appearance, app } = global_config.get();
 
