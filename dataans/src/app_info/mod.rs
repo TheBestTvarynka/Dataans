@@ -36,7 +36,7 @@ impl Section {
         match self {
             Section::Groups => "/public/icons/groups.svg",
             Section::Synchronization => "/public/icons/refresh.svg",
-            Section::Settings => "/public/icons/settings.svg",
+            Section::Settings => "/public/icons/gear.svg",
         }
     }
 }
