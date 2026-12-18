@@ -1,5 +1,6 @@
 use leptos::callback::Callback;
 use leptos::ev::keydown;
+use leptos::html;
 use leptos::prelude::*;
 use leptos_use_event_listener::use_event_listener;
 
@@ -9,7 +10,16 @@ pub fn Confirm(
     #[prop(into)] on_confirm: Callback<(), ()>,
     #[prop(into)] on_cancel: Callback<(), ()>,
 ) -> impl IntoView {
-    let confirm_window_element = NodeRef::new();
+    let confirm_window_element = NodeRef::<html::Div>::new();
+    // The `autofocus` attribute has no effect on elements inserted after the page load.
+    // Focus the modal explicitly, so `Esc` and `Enter` work without clicking it first.
+    Effect::new(move |_| {
+        confirm_window_element.on_load(|element| {
+            if let Err(err) = element.focus() {
+                warn!(error = ?err, "Can not focus the confirmation modal");
+            }
+        });
+    });
 
     let _ = use_event_listener(confirm_window_element, keydown, move |ev| {
         let key = ev.key();
@@ -29,7 +39,6 @@ pub fn Confirm(
             class="confirm-page"
             tabindex=0
             node_ref=confirm_window_element
-            autofocus
         >
             <div class="confirm-window">
                 <span>{message}</span>
