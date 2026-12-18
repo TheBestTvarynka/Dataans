@@ -22,9 +22,7 @@ pub fn read_config(path: impl AsRef<Path>) -> Result<Config, IoError> {
 ///
 /// The [AppHandle] is needed to determine the config file location.
 pub fn load_config_inner<R: Runtime>(app_handle: &AppHandle<R>) -> Result<Config, IoError> {
-    let configs_dir = crate::app_data_dir(app_handle).unwrap_or_default().join(CONFIGS_DIR);
-
-    let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
+    let config_file_path = config_file_path_inner(app_handle);
     info!(?config_file_path, "Config file path");
 
     let mut config = read_config(config_file_path)?;
@@ -62,11 +60,23 @@ pub fn theme(app_handle: AppHandle, file_path: PathBuf) -> CommandResult<Theme> 
     Ok(toml::from_str(&theme_data).map_err(|err| IoError::new(IoErrorKind::InvalidInput, err))?)
 }
 
+/// Returns the absolute path to the config file.
+fn config_file_path_inner<R: Runtime>(app_handle: &AppHandle<R>) -> PathBuf {
+    crate::app_data_dir(app_handle)
+        .unwrap_or_default()
+        .join(CONFIGS_DIR)
+        .join(CONFIG_FILE_NAME)
+}
+
+/// Returns the absolute path to the config file.
+#[tauri::command]
+pub fn config_file_path(app_handle: AppHandle) -> PathBuf {
+    config_file_path_inner(&app_handle)
+}
+
 #[tauri::command]
 pub fn open_config_file(app_handle: AppHandle) {
-    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
-
-    let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
+    let config_file_path = config_file_path_inner(&app_handle);
 
     let open_config_file_result = opener::open(&config_file_path);
     info!(?open_config_file_result);
@@ -84,9 +94,7 @@ pub fn open_theme_file(app_handle: AppHandle, file_path: PathBuf) {
 
 #[tauri::command]
 pub fn open_config_file_folder(app_handle: AppHandle) {
-    let configs_dir = crate::app_data_dir(&app_handle).unwrap_or_default().join(CONFIGS_DIR);
-
-    let config_file_path = configs_dir.join(CONFIG_FILE_NAME);
+    let config_file_path = config_file_path_inner(&app_handle);
 
     let open_config_file_folder_result = opener::reveal(&config_file_path);
     info!(?open_config_file_folder_result);

@@ -253,6 +253,7 @@ fn main() {
             config::config,
             config::open,
             config::reveal,
+            config::config_file_path,
             config::open_config_file,
             config::open_config_file_folder,
             config::open_theme_file,

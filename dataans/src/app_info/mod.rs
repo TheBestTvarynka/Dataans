@@ -10,7 +10,7 @@ use leptos::task::spawn_local;
 
 use self::groups::Groups;
 use self::sync_settings::SyncState;
-use crate::backend::{open_config_file, open_config_file_folder, open_theme_file};
+use crate::backend::{config_file_path, open_config_file, open_config_file_folder, open_theme_file};
 use crate::notes::md_node::InlineCode;
 
 /// App info window section.
@@ -97,6 +97,14 @@ fn Settings() -> impl IntoView {
     let open_config_file_folder = move |_| spawn_local(open_config_file_folder());
     let open_theme_file = move |theme: PathBuf| spawn_local(async move { open_theme_file(&theme).await });
 
+    let (config_file, set_config_file) = signal(String::new());
+
+    let t = toaster.clone();
+    spawn_local(async move {
+        let path = try_exec!(config_file_path().await, "Failed to get config file path", t);
+        set_config_file.set(path.display().to_string());
+    });
+
     let (is_autostart_enabled, set_autostart) = signal(false);
 
     let t = toaster.clone();
@@ -137,13 +145,17 @@ fn Settings() -> impl IntoView {
                 " and "<a href="https://www.flaticon.com/uicons" target="_blank">"Flaticon"</a>"."
             </span>
             <div class="horizontal">
-                <button class="button_ok" on:click=open_config_file>"Edit config file"</button>
+                <span>"Config file:"</span>
+                {move || view! { <InlineCode code=config_file.get() /> }}
+                <button class="tool" title="Edit config file" on:click=open_config_file>
+                    <img alt="edit config file" src="/public/icons/edit-space.svg" />
+                </button>
                 <button
                     class="tool"
                     title="Open config file location"
                     on:click=open_config_file_folder
                 >
-                    <img alt="edit note" src="/public/icons/folder-light.svg" />
+                    <img alt="open config file location" src="/public/icons/folder-light.svg" />
                 </button>
             </div>
             <label class="horizontal" title="Launch the app on system startup">
