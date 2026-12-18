@@ -2,12 +2,18 @@
 //!
 //! Every test builds a mock Tauri app with the `dataans` plugin and a fresh app data directory,
 //! and sends Tauri commands to the plugin as the frontend does.
+//!
+//! Synchronization tests (see [sync]) run a real sync server and several app instances (devices).
 
-use std::path::Path;
+mod server;
+mod sync;
+
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::group::{Group, Password};
 use common::note::{File, OwnedNote};
+use common::profile::{Sync, SyncMode, UserProfile};
 use common::space::OwnedSpace;
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
 use dataans_crypto::MasterKey;
@@ -21,8 +27,28 @@ use tauri::webview::{InvokeRequest, WebviewWindow, WebviewWindowBuilder};
 use tempfile::TempDir;
 use uuid::Uuid;
 
+use self::server::TestServer;
 use super::{DataansState, plugin_builder};
 use crate::FILES_DIR;
+
+/// Sends the command to the `dataans` plugin from the webview.
+///
+/// The [TestApp] cannot be shared between threads, but its webview can.
+fn invoke(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
+    get_ipc_response(
+        webview,
+        InvokeRequest {
+            cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        },
+    )
+    .map(|body| body.deserialize::<Value>().unwrap())
+}
 
 struct TestApp {
     // The app must be dropped before the app data directory.
@@ -75,25 +101,13 @@ impl TestApp {
         self.webview.state::<DataansState>()
     }
 
-    fn files_path(&self) -> &Path {
-        &self.state().inner().files_path
+    fn files_path(&self) -> PathBuf {
+        self.app_data.path().join(FILES_DIR)
     }
 
     /// Sends the command to the `dataans` plugin.
     fn invoke(&self, command: &str, args: Value) -> Result<Value, Value> {
-        get_ipc_response(
-            &self.webview,
-            InvokeRequest {
-                cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
-                callback: CallbackFn(0),
-                error: CallbackFn(1),
-                url: "tauri://localhost".parse().unwrap(),
-                body: InvokeBody::Json(args),
-                headers: Default::default(),
-                invoke_key: INVOKE_KEY.to_owned(),
-            },
-        )
-        .map(|body| body.deserialize::<Value>().unwrap())
+        invoke(&self.webview, command, args)
     }
 
     /// Sends the command and expects a successful result.
@@ -128,6 +142,51 @@ impl TestApp {
         .unwrap()
     }
 
+    /// Signs in to the sync server.
+    ///
+    /// The `sign_in` command is allowed only in the CF-Auth window, so the profile is saved directly.
+    fn sign_in(&self, server: &TestServer) {
+        self.sign_in_with(server, server.auth_token());
+    }
+
+    /// Signs in to the sync server with the given Cloudflare Access token.
+    fn sign_in_with(&self, server: &TestServer, auth_token: String) {
+        block_on(self.state().web_service.authorize(UserProfile {
+            auth_token: auth_token.into(),
+            sync_config: Sync {
+                url: server.url.clone().into(),
+                mode: SyncMode::Manual,
+            },
+        }))
+        .unwrap();
+    }
+
+    /// Joins the group created on another device.
+    ///
+    /// The master key is used instead of the password: the key derivation is slow.
+    fn join_group(&self, other: &TestApp, group: &Group) -> Group {
+        let state = self.state();
+        let client = state.web_service.client().unwrap();
+        let master_key = block_on(other.state().group_service.master_key(group.id));
+
+        block_on(
+            state
+                .group_service
+                .join_group_with_key(&client, group.name.to_string(), master_key),
+        )
+        .unwrap()
+    }
+
+    /// Synchronizes all groups and expects success.
+    fn sync(&self) {
+        self.call::<()>("full_sync", json!({}));
+    }
+
+    /// Synchronizes the group and expects success.
+    fn sync_group(&self, group: &Group) {
+        self.call::<()>("sync_group", json!({ "groupId": group.id }));
+    }
+
     fn create_space(&self, group: &Group, name: &str) -> OwnedSpace {
         self.call(
             "create_space",
@@ -136,9 +195,13 @@ impl TestApp {
     }
 
     fn upload_file(&self, space: &OwnedSpace, name: &str) -> File {
+        self.upload_file_with(space, name, &[1, 2, 3])
+    }
+
+    fn upload_file_with(&self, space: &OwnedSpace, name: &str, data: &[u8]) -> File {
         self.call(
             "upload_file",
-            json!({ "spaceId": space.id, "id": Uuid::new_v4(), "name": name, "data": [1, 2, 3] }),
+            json!({ "spaceId": space.id, "id": Uuid::new_v4(), "name": name, "data": data }),
         )
     }
 
@@ -159,6 +222,10 @@ impl TestApp {
 
     fn file_exists(&self, file: &File) -> bool {
         self.files_path().join(&file.path).exists()
+    }
+
+    fn read_file(&self, file: &File) -> Vec<u8> {
+        std::fs::read(self.files_path().join(&file.path)).unwrap()
     }
 }
 
@@ -502,11 +569,13 @@ fn purge_space() {
 }
 
 #[test]
-fn sync_is_disabled() {
+fn sync_requires_sign_in() {
     let app = TestApp::new();
+    let group = app.add_group("work");
 
-    // The user is not signed in.
     let error = app.call_err("full_sync", json!({}));
+    assert!(error.contains("user is not signed in"), "{error}");
 
+    let error = app.call_err("sync_group", json!({ "groupId": group.id }));
     assert!(error.contains("user is not signed in"), "{error}");
 }

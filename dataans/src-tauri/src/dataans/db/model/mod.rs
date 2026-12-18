@@ -3,8 +3,10 @@ mod operation;
 use common::note::Id as NoteId;
 use common::space::Id as SpaceId;
 use dataans_crypto::MasterKey;
+#[cfg(test)]
+pub use operation::OperationRecord;
 pub use operation::{
-    AppliedOperation, Operation, OperationLogger, OperationRecord, OperationRecordOwned, StoredOperation,
+    AppliedOperation, Operation, OperationLogger, OperationRecordOwned, RemoteOperation, StoredOperation,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
@@ -12,8 +14,6 @@ use sqlx::{FromRow, Row};
 use time::OffsetDateTime;
 use time::serde::rfc3339;
 use uuid::Uuid;
-
-use crate::dataans::sync::{Hash, Hasher};
 
 /// Sync device group.
 ///
@@ -91,17 +91,6 @@ impl Space {
     }
 }
 
-impl Hash for Space {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-        self.group_id.hash(state);
-        self.name.hash(state);
-        self.created_at.hash(state);
-        self.updated_at.hash(state);
-        self.is_deleted.hash(state);
-    }
-}
-
 #[derive(Debug, FromRow, PartialEq, Eq, Serialize, Deserialize, Clone)]
 pub struct Note {
     pub id: Uuid,
@@ -112,17 +101,6 @@ pub struct Note {
     pub updated_at: OffsetDateTime,
     pub space_id: Uuid,
     pub is_deleted: bool,
-}
-
-impl Hash for Note {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-        self.text.hash(state);
-        self.created_at.hash(state);
-        self.updated_at.hash(state);
-        self.space_id.hash(state);
-        self.is_deleted.hash(state);
-    }
 }
 
 impl Note {
@@ -152,18 +130,6 @@ pub struct File {
     pub is_deleted: bool,
     #[serde(skip)]
     pub is_uploaded: bool,
-}
-
-impl Hash for File {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-        self.space_id.hash(state);
-        self.name.hash(state);
-        self.path.hash(state);
-        self.created_at.hash(state);
-        self.updated_at.hash(state);
-        self.is_deleted.hash(state);
-    }
 }
 
 impl File {

@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use common::event::DataEvent;
@@ -24,6 +24,7 @@ use common::group::Id as GroupId;
 use common::note::{File as EventFile, FileId, FileStatus, Id as NoteId, MdText, Note as EventNote};
 use common::space::{Avatar, Id as SpaceId, Name as SpaceName, Space as EventSpace};
 use common::{CreationDate, DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH, UpdateDate};
+use dataans_crypto::PlaintextChecksum;
 use serde::{Deserialize, Serialize};
 use sqlx::pool::PoolConnection;
 use sqlx::{FromRow, Sqlite, SqliteConnection, SqlitePool, SqliteTransaction, Transaction};
@@ -34,7 +35,6 @@ use uuid::Uuid;
 use crate::dataans::db::sqlite::SqliteDb;
 use crate::dataans::db::{DbError, File, Note, OperationDb, Space};
 use crate::dataans::keyring::Keyring;
-use crate::dataans::sync::{Hash, Hasher};
 
 /// The user's operation type (and its data).
 ///
@@ -155,6 +155,36 @@ impl Operation<'_> {
         }
     }
 
+    /// Returns `(parent, child)` pairs of entities mentioned in the operation body.
+    ///
+    /// The child entity is purged together with its parent: space notes and files, and note files.
+    /// The device may receive operations of a child entity it has never seen, because its parent was purged before the
+    /// child creation reached the device.
+    /// Such a child must be purged too, so its later operations are purged instead of failing to apply.
+    pub fn child_entities(&self) -> Vec<(Uuid, Uuid)> {
+        match self {
+            Operation::CreateNote(note) | Operation::UpdateNote(note) => vec![(note.space_id, note.id)],
+            Operation::CreateFile(file) => vec![(file.space_id, file.id)],
+            Operation::AddNoteFile { note_id, file_id } | Operation::RemoveNoteFile { note_id, file_id } => {
+                vec![(note_id.inner(), file_id.inner())]
+            }
+            // Every file belongs to a space, so the space avatar is a space file.
+            Operation::SetSpaceAvatar {
+                space_id,
+                avatar_id: Some(avatar_id),
+            } => vec![(space_id.inner(), avatar_id.inner())],
+            Operation::SetSpaceAvatar { avatar_id: None, .. }
+            | Operation::CreateSpace(_)
+            | Operation::UpdateSpace(_)
+            | Operation::DeleteSpace(_)
+            | Operation::DeleteNote(_)
+            | Operation::DeleteFile(_)
+            | Operation::PurgeFile(_)
+            | Operation::PurgeNote(_)
+            | Operation::PurgeSpace(_) => Vec::new(),
+        }
+    }
+
     /// Resolves the operation group and all entities it involves.
     ///
     /// Every operation (except `Purge*` ones) is also linked to the space its entities belong to.
@@ -193,10 +223,13 @@ impl Operation<'_> {
     ///
     /// There can be conflicts during the operation applying. The current strategy is
     /// last write wins.
+    ///
+    /// `files_path` is the files directory: event files have absolute paths, like files returned by the services.
     pub async fn apply(
         &self,
         group_id: GroupId,
         operation_time: OffsetDateTime,
+        files_path: &Path,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<AppliedOperation, DbError> {
         let mut applied = AppliedOperation::default();
@@ -205,9 +238,9 @@ impl Operation<'_> {
             Operation::CreateNote(note) => {
                 SqliteDb::add_note(note.as_ref(), operation_time, transaction).await?;
 
-                applied
-                    .events
-                    .push(DataEvent::NoteAdded(note_event(note.id.into(), transaction).await?));
+                applied.events.push(DataEvent::NoteAdded(
+                    note_event(note.id.into(), files_path, transaction).await?,
+                ));
             }
             Operation::UpdateNote(note) => {
                 let local_note = SqliteDb::absolute_note_by_id(note.id.into(), transaction).await?;
@@ -215,9 +248,9 @@ impl Operation<'_> {
                 if local_note.updated_at < operation_time {
                     SqliteDb::update_note(note.as_ref(), operation_time, transaction).await?;
 
-                    applied
-                        .events
-                        .push(DataEvent::NoteUpdated(note_event(note.id.into(), transaction).await?));
+                    applied.events.push(DataEvent::NoteUpdated(
+                        note_event(note.id.into(), files_path, transaction).await?,
+                    ));
                 }
             }
             Operation::DeleteNote(id) => {
@@ -246,7 +279,7 @@ impl Operation<'_> {
                     is_uploaded,
                 } = file.as_ref();
 
-                let path = PathBuf::from(path.clone());
+                let path = files_path.join(path);
                 let status = FileStatus::status_for_file(&path, *is_uploaded);
 
                 applied.events.push(DataEvent::FileAdded(EventFile {
@@ -299,7 +332,9 @@ impl Operation<'_> {
             }
             Operation::AddNoteFile { note_id, file_id } => {
                 if SqliteDb::add_note_file(*note_id, *file_id, transaction).await? {
-                    applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                    applied
+                        .events
+                        .extend(note_updated_event(*note_id, files_path, transaction).await?);
                 } else {
                     debug!(?note_id, ?file_id, "The file is already attached or removed, skipping");
                 }
@@ -307,7 +342,9 @@ impl Operation<'_> {
             Operation::RemoveNoteFile { note_id, file_id } => {
                 SqliteDb::remove_note_file(*note_id, *file_id, transaction).await?;
 
-                applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                applied
+                    .events
+                    .extend(note_updated_event(*note_id, files_path, transaction).await?);
             }
             Operation::PurgeFile(id) => {
                 let purged = SqliteDb::purge_file(*id, group_id, operation_time, transaction).await?;
@@ -318,7 +355,9 @@ impl Operation<'_> {
                         .extend(space_updated_event(*space_id, transaction).await?);
                 }
                 for note_id in &purged.updated_notes {
-                    applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                    applied
+                        .events
+                        .extend(note_updated_event(*note_id, files_path, transaction).await?);
                 }
                 applied.purged_files = purged.files;
             }
@@ -348,6 +387,17 @@ impl Operation<'_> {
 
         Ok(applied)
     }
+}
+
+/// Returns the current time truncated to microseconds.
+///
+/// The sync server stores operation creation times with microsecond precision and sorts operations by them.
+/// Local operations are truncated the same way, so the device and the sync server sort operations in the same order.
+fn operation_time() -> OffsetDateTime {
+    let now = OffsetDateTime::now_utc();
+
+    now.replace_microsecond(now.microsecond())
+        .expect("current microsecond is always valid")
 }
 
 /// Converts the [sqlx::Error::RowNotFound] error into `None`.
@@ -443,7 +493,11 @@ async fn space_updated_event(
 }
 
 /// Builds the note event data.
-async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<EventNote<'static>, DbError> {
+async fn note_event(
+    note_id: NoteId,
+    files_path: &Path,
+    connection: &mut SqliteConnection,
+) -> Result<EventNote<'static>, DbError> {
     let Note {
         id,
         text,
@@ -468,7 +522,7 @@ async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Resul
                 is_uploaded,
             } = file;
 
-            let path = PathBuf::from(path);
+            let path = files_path.join(path);
             let status = FileStatus::status_for_file(&path, is_uploaded);
 
             EventFile {
@@ -491,14 +545,20 @@ async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Resul
 }
 
 /// Returns the [DataEvent::NoteUpdated] event if the note is not deleted.
-async fn note_updated_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Option<DataEvent>, DbError> {
+async fn note_updated_event(
+    note_id: NoteId,
+    files_path: &Path,
+    connection: &mut SqliteConnection,
+) -> Result<Option<DataEvent>, DbError> {
     let note = SqliteDb::absolute_note_by_id(note_id, connection).await?;
 
     if note.is_deleted {
         return Ok(None);
     }
 
-    Ok(Some(DataEvent::NoteUpdated(note_event(note_id, connection).await?)))
+    Ok(Some(DataEvent::NoteUpdated(
+        note_event(note_id, files_path, connection).await?,
+    )))
 }
 
 /// Builds the [DataEvent::NoteDeleted] event.
@@ -514,31 +574,12 @@ async fn note_deleted_event(note: &Note, connection: &mut SqliteConnection) -> R
     })
 }
 
-impl Hash for Operation<'_> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.name().hash(state);
-
-        match self {
-            Operation::CreateNote(note) => note.hash(state),
-            Operation::UpdateNote(note) => note.hash(state),
-            Operation::CreateFile(file) => file.hash(state),
-            Operation::CreateSpace(space) => space.hash(state),
-            Operation::UpdateSpace(space) => space.hash(state),
-            Operation::DeleteNote(id) | Operation::PurgeNote(id) => id.inner().hash(state),
-            Operation::DeleteFile(id) | Operation::PurgeFile(id) => id.inner().hash(state),
-            Operation::DeleteSpace(id) | Operation::PurgeSpace(id) => id.inner().hash(state),
-            Operation::SetSpaceAvatar { space_id, avatar_id } => {
-                space_id.inner().hash(state);
-                avatar_id.unwrap_or_default().inner().hash(state);
-            }
-            Operation::AddNoteFile { note_id, file_id } | Operation::RemoveNoteFile { note_id, file_id } => {
-                note_id.inner().hash(state);
-                file_id.inner().hash(state);
-            }
-        }
-    }
-}
-
+/// Operation with its id and creation time.
+///
+/// The serialized record is the operation payload: the device computes the operation checksum over it,
+/// and the sync server stores it encrypted.
+/// So, the operation id and creation time are protected by the checksum too, and two different operations
+/// with the same body (e.g., two devices delete the same note) have different checksums.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, Clone)]
 pub struct OperationRecord<'data> {
     pub id: Uuid,
@@ -549,12 +590,16 @@ pub struct OperationRecord<'data> {
 
 pub type OperationRecordOwned = OperationRecord<'static>;
 
-impl Hash for OperationRecord<'_> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.id.hash(state);
-        self.created_at.hash(state);
-        self.operation.hash(state);
-    }
+/// Operation received from the sync server.
+#[derive(Debug, Clone)]
+pub struct RemoteOperation {
+    /// Deserialized [RemoteOperation::payload].
+    pub record: OperationRecordOwned,
+    /// Serialized [OperationRecord] exactly as the device that created the operation checksummed it.
+    ///
+    /// The payload is stored as is, so the stored checksum always matches it.
+    pub payload: String,
+    pub checksum: PlaintextChecksum,
 }
 
 /// Operation as it is stored in the local database.
@@ -565,10 +610,14 @@ pub struct StoredOperation {
     pub created_at: OffsetDateTime,
     /// `None` if the operation is purged.
     pub operation: Option<OperationOwned>,
-    /// HMAC-SHA256 of the serialized operation body computed with the group checksum key.
+    /// Serialized [OperationRecord]: the operation data uploaded to the sync server.
+    ///
+    /// `None` if the operation is purged.
+    pub payload: Option<String>,
+    /// HMAC-SHA256 of the [StoredOperation::payload] computed with the group checksum key.
     ///
     /// The checksum is kept after the operation is purged.
-    pub checksum: Vec<u8>,
+    pub checksum: PlaintextChecksum,
     pub is_purged: bool,
     pub purge_reported: bool,
 }
@@ -579,7 +628,7 @@ struct PlainOperationRecord {
     id: Uuid,
     group_id: Uuid,
     created_at: OffsetDateTime,
-    /// JSON string: serialized [Operation].
+    /// JSON string: serialized [OperationRecord].
     operation: Option<String>,
     checksum: Vec<u8>,
     is_purged: bool,
@@ -658,7 +707,7 @@ impl OperationLogger {
         let OperationScope { group_id, entities } = operation.scope(&mut transaction).await?;
 
         Ok(OperationLoggerGuard {
-            now: OffsetDateTime::now_utc(),
+            now: operation_time(),
             group_id,
             operation,
             entities,
@@ -667,7 +716,9 @@ impl OperationLogger {
         })
     }
 
-    /// Writes a new operation into a local database.
+    /// Writes a new local operation into the local database.
+    ///
+    /// The operation payload (serialized [OperationRecord]) is checksummed with the group checksum key.
     ///
     /// This function should never be exported and should never be used outside of this module.
     async fn log(
@@ -679,13 +730,30 @@ impl OperationLogger {
         entities: &[Uuid],
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
-        let operation = serde_json::to_string(operation)?;
+        let payload = serde_json::to_string(&OperationRecord {
+            id,
+            created_at,
+            operation: operation.clone(),
+        })?;
         let checksum = keyring
             .get(group_id)
             .ok_or(DbError::UnknownGroup(group_id))?
             .checksum_key()
-            .checksum(operation.as_bytes());
+            .checksum(payload.as_bytes());
 
+        Self::insert(id, group_id, created_at, &payload, &checksum, entities, transaction).await
+    }
+
+    /// Inserts the operation with its payload and checksum.
+    async fn insert(
+        id: Uuid,
+        group_id: GroupId,
+        created_at: OffsetDateTime,
+        payload: &str,
+        checksum: &PlaintextChecksum,
+        entities: &[Uuid],
+        transaction: &mut Transaction<'_, Sqlite>,
+    ) -> Result<(), DbError> {
         sqlx::query(
             "INSERT INTO operations (id, group_id, created_at, operation, checksum, is_purged, purge_reported)
             VALUES (?1, ?2, ?3, ?4, ?5, FALSE, FALSE)",
@@ -693,7 +761,7 @@ impl OperationLogger {
         .bind(id)
         .bind(group_id.inner())
         .bind(created_at)
-        .bind(operation)
+        .bind(payload)
         .bind(checksum.as_bytes().as_slice())
         .execute(&mut **transaction)
         .await?;
@@ -723,7 +791,7 @@ impl OperationLogger {
         id: Uuid,
         group_id: GroupId,
         created_at: OffsetDateTime,
-        checksum: &[u8],
+        checksum: &PlaintextChecksum,
         purge_reported: bool,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<(), DbError> {
@@ -734,7 +802,7 @@ impl OperationLogger {
         .bind(id)
         .bind(group_id.inner())
         .bind(created_at)
-        .bind(checksum)
+        .bind(checksum.as_bytes().as_slice())
         .bind(purge_reported)
         .execute(&mut **transaction)
         .await?;
@@ -767,14 +835,18 @@ impl OperationDb for OperationLogger {
                     purge_reported,
                 } = operation;
 
+                let record = operation
+                    .as_deref()
+                    .map(serde_json::from_str::<OperationRecordOwned>)
+                    .transpose()?;
+
                 Result::<_, DbError>::Ok(StoredOperation {
                     id,
                     group_id: group_id.into(),
                     created_at,
-                    operation: operation
-                        .map(|operation| serde_json::from_str::<OperationOwned>(&operation))
-                        .transpose()?,
-                    checksum,
+                    operation: record.map(|record| record.operation),
+                    payload: operation,
+                    checksum: PlaintextChecksum::try_from(checksum.as_slice())?,
                     is_purged,
                     purge_reported,
                 })
@@ -789,14 +861,20 @@ impl OperationDb for OperationLogger {
     async fn apply_operation(
         &self,
         group_id: GroupId,
-        operation: &OperationRecord<'_>,
+        operation: &RemoteOperation,
+        files_path: &Path,
     ) -> Result<AppliedOperation, DbError> {
         let mut transaction = self.pool.begin().await?;
 
-        let OperationRecord {
-            id,
-            created_at,
-            operation,
+        let RemoteOperation {
+            record:
+                OperationRecord {
+                    id,
+                    created_at,
+                    operation,
+                },
+            payload,
+            checksum,
         } = operation;
 
         // In theory, the following check is not needed. But in the past we has a bug in the synchronization
@@ -823,16 +901,17 @@ impl OperationDb for OperationLogger {
                 "Operation entity is purged, purging the operation"
             );
 
-            let body = serde_json::to_string(operation)?;
-            let checksum = self
-                .keyring
-                .get(group_id)
-                .ok_or(DbError::UnknownGroup(group_id))?
-                .checksum_key()
-                .checksum(body.as_bytes());
+            // Child entities of purged entities are purged too, even if they do not exist locally.
+            let mut children = Vec::new();
+            for (parent, child) in operation.child_entities() {
+                if SqliteDb::is_any_purged(&[parent], &mut transaction).await? {
+                    children.push(child);
+                }
+            }
+            SqliteDb::purge_entities_operations(group_id, &children, operation_time(), &mut transaction).await?;
 
             // The sync server must be informed about the purged operation.
-            Self::insert_purged(*id, group_id, *created_at, checksum.as_bytes(), false, &mut transaction).await?;
+            Self::insert_purged(*id, group_id, *created_at, checksum, false, &mut transaction).await?;
             Self::link_entities(*id, &body_entities, &mut transaction).await?;
 
             transaction.commit().await?;
@@ -859,13 +938,15 @@ impl OperationDb for OperationLogger {
             entities
         };
 
-        let applied = operation.apply(group_id, *created_at, &mut transaction).await?;
-        OperationLogger::log(
-            &self.keyring,
+        let applied = operation
+            .apply(group_id, *created_at, files_path, &mut transaction)
+            .await?;
+        OperationLogger::insert(
             *id,
             group_id,
             *created_at,
-            operation,
+            payload,
+            checksum,
             &entities,
             &mut transaction,
         )
@@ -881,7 +962,7 @@ impl OperationDb for OperationLogger {
         group_id: GroupId,
         operation_id: Uuid,
         created_at: OffsetDateTime,
-        checksum: &[u8],
+        checksum: &PlaintextChecksum,
     ) -> Result<(), DbError> {
         let mut transaction = self.pool.begin().await?;
 
@@ -903,19 +984,6 @@ impl OperationDb for OperationLogger {
         Ok(())
     }
 
-    async fn unreported_purged_operations(&self, group_id: GroupId) -> Result<Vec<Uuid>, DbError> {
-        let mut connection = self.pool.acquire().await?;
-
-        let operations: Vec<(Uuid,)> = sqlx::query_as(
-            "SELECT id FROM operations WHERE group_id = ?1 AND is_purged = TRUE AND purge_reported = FALSE",
-        )
-        .bind(group_id.inner())
-        .fetch_all(&mut *connection)
-        .await?;
-
-        Ok(operations.into_iter().map(|(id,)| id).collect())
-    }
-
     async fn mark_purges_reported(&self, operation_ids: &[Uuid]) -> Result<(), DbError> {
         let mut transaction = self.pool.begin().await?;
 
@@ -931,20 +999,36 @@ impl OperationDb for OperationLogger {
         Ok(())
     }
 
-    async fn files(&self) -> Result<Vec<File>, DbError> {
+    async fn group_files(&self, group_id: GroupId) -> Result<Vec<File>, DbError> {
         let mut connection = self.pool.acquire().await?;
 
-        let files = SqliteDb::files(&mut connection).await?;
-
-        Ok(files)
+        SqliteDb::group_files(group_id, &mut connection).await
     }
 
-    async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError> {
+    async fn purged_files(&self, group_id: GroupId) -> Result<Vec<FileId>, DbError> {
         let mut connection = self.pool.acquire().await?;
 
-        let file = SqliteDb::file_by_id(file_id, &mut connection).await?;
+        let files: Vec<(Uuid,)> = sqlx::query_as("SELECT id FROM purged_files WHERE group_id = ?1")
+            .bind(group_id.inner())
+            .fetch_all(&mut *connection)
+            .await?;
 
-        Ok(file)
+        Ok(files.into_iter().map(|(id,)| id.into()).collect())
+    }
+
+    async fn forget_purged_files(&self, file_ids: &[FileId]) -> Result<(), DbError> {
+        let mut transaction = self.pool.begin().await?;
+
+        for file_id in file_ids {
+            sqlx::query("DELETE FROM purged_files WHERE id = ?1")
+                .bind(file_id.inner())
+                .execute(&mut *transaction)
+                .await?;
+        }
+
+        transaction.commit().await?;
+
+        Ok(())
     }
 
     async fn mark_file_as_uploaded(&self, file_id: FileId) -> Result<(), DbError> {

@@ -4,10 +4,12 @@ pub mod sqlite;
 mod tests;
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use common::group::Id as GroupId;
 use common::note::{FileId, Id as NoteId};
 use common::space::Id as SpaceId;
+use dataans_crypto::PlaintextChecksum;
 use thiserror::Error;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -27,6 +29,9 @@ pub enum DbError {
 
     #[error("operation belongs to the group {actual}, but the group {expected} is expected")]
     GroupMismatch { expected: GroupId, actual: GroupId },
+
+    #[error("invalid operation checksum")]
+    Checksum(#[from] dataans_crypto::CryptoError),
 }
 
 // TODO: split into separate traits (see the `web-server` crate).
@@ -97,47 +102,43 @@ pub trait OperationDb: Send + Sync {
 
     /// Applies the remote operation to the local database.
     ///
+    /// The operation payload and checksum are stored as received from the sync server.
     /// If at least one of the operation entities is purged, the operation is not applied but stored as purged.
     ///
     /// The returned [AppliedOperation] contains [DataEvent](common::event::DataEvent)s that can be sent,
     /// for example, to the frontend to inform about new local changes. There are no events when the operation loses
     /// (local one has the latest update timestamp) to the local changes.
+    /// Event files have absolute paths in the `files_path` directory.
     async fn apply_operation(
         &self,
         group_id: GroupId,
-        operation: &OperationRecord<'_>,
+        operation: &RemoteOperation,
+        files_path: &Path,
     ) -> Result<AppliedOperation, DbError>;
 
     /// Stores the remote purged operation (stub): an operation without a body.
     ///
+    /// If the operation exists locally, its body is wiped out.
     /// The sync server already knows that the operation is purged, so it is not reported again.
-    // TODO(#225): it is used by the sync algorithm.
-    #[allow(dead_code)]
     async fn store_purged_operation(
         &self,
         group_id: GroupId,
         operation_id: Uuid,
         created_at: OffsetDateTime,
-        checksum: &[u8],
+        checksum: &PlaintextChecksum,
     ) -> Result<(), DbError>;
 
-    /// Returns ids of purged group operations that are not reported to the sync server yet.
-    // TODO(#225): it is used by the sync algorithm.
-    #[allow(dead_code)]
-    async fn unreported_purged_operations(&self, group_id: GroupId) -> Result<Vec<Uuid>, DbError>;
-
     /// Marks purged operations as reported to the sync server.
-    // TODO(#225): it is used by the sync algorithm.
-    #[allow(dead_code)]
     async fn mark_purges_reported(&self, operation_ids: &[Uuid]) -> Result<(), DbError>;
 
-    /// Returns all registered files in the local database.
-    ///
-    /// Simply talking, returns all files recorded in the local database.
-    async fn files(&self) -> Result<Vec<File>, DbError>;
+    /// Returns non-deleted files of the group spaces.
+    async fn group_files(&self, group_id: GroupId) -> Result<Vec<File>, DbError>;
 
-    /// Returns file by its id.
-    async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError>;
+    /// Returns ids of purged group files that are not deleted from the sync server yet.
+    async fn purged_files(&self, group_id: GroupId) -> Result<Vec<FileId>, DbError>;
+
+    /// Forgets purged files: they are deleted from the sync server.
+    async fn forget_purged_files(&self, file_ids: &[FileId]) -> Result<(), DbError>;
 
     /// Marks the file as uploaded in the local database.
     async fn mark_file_as_uploaded(&self, file_id: FileId) -> Result<(), DbError>;

@@ -35,18 +35,8 @@
       const token = dummyToken();
       console.log("Generated dummy token:", token);
 
-      const password = document.getElementById("password").value;
-      const salt = document.getElementById("salt").value;
-
-      let args = { token, url: window.location.origin };
-      if (password && password.length > 0) {
-        args.password = password;
-      }
-      if (salt && salt.length > 0) {
-        args.salt = salt;
-      }
-
-      console.log(args);
+      // Group passwords are not needed for the sign-in: every sync device group has its own keys on the device.
+      const args = { token, url: window.location.origin };
 
       if (!window.__TAURI__) {
         status.textContent = "Tauri API is not available. Open this page from the Dataans app (CF-Auth window).";
@@ -75,13 +65,6 @@
       height: calc(100vh - 1.6em);
     }
 
-    .field {
-      display: flex;
-      flex-direction: column;
-      justify-content: flex-start;
-      align-items: flex-start;
-      gap: 0.3em;
-    }
 
     .dev-banner {
       padding: 0.4em 0.8em;
@@ -95,16 +78,6 @@
   <h2>Authorization</h2>
 
   <div class="dev-banner">Local development server: Cloudflare Access is bypassed, a dummy token is used.</div>
-
-  <div class="field">
-    <label for="password">Password:</label>
-    <input type="password" id="password" placeholder="Enter password" />
-  </div>
-
-  <div class="field">
-    <label for="salt">Unique Passphrase:</label>
-    <input type="text" id="salt" placeholder="Enter passphrase" />
-  </div>
 
   <button onclick="signIn()">Let me in!</button>
 

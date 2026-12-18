@@ -1,8 +1,10 @@
 use common::group::{CreateGroup, Group};
+use common::profile::UserContext;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::backend::groups::{create_group, delete_group, emit_groups_updated, list_groups};
+use crate::backend::groups::{create_group, delete_group, emit_groups_updated, join_group, list_groups};
+use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::PhraseConfirm;
 use crate::notes::short_month;
 
@@ -10,7 +12,10 @@ use crate::notes::short_month;
 #[component]
 pub fn Groups() -> impl IntoView {
     let groups = expect_context::<RwSignal<Vec<Group>>>();
+    let user_context = expect_context::<RwSignal<Option<UserContext>>>();
     let (show_create_form, set_show_create_form) = signal(false);
+    let (show_join_form, set_show_join_form) = signal(false);
+    let is_form_shown = move || show_create_form.get() || show_join_form.get();
 
     view! {
         <div class="app-info-section">
@@ -19,15 +24,27 @@ pub fn Groups() -> impl IntoView {
                 "Every space belongs to a sync device group. Devices in the same group share the group spaces."
             </span>
             <div class="app-info-group-actions">
-                <button class="button_ok" on:click=move |_| set_show_create_form.set(true) disabled=move || show_create_form.get()>
+                <button class="button_ok" on:click=move |_| set_show_create_form.set(true) disabled=is_form_shown>
                     "Create group"
                 </button>
-                <button class="button_ok" disabled=true title="Joining a group needs the sync server. It will be available with synchronization.">
+                <button
+                    class="button_ok"
+                    on:click=move |_| set_show_join_form.set(true)
+                    disabled=move || is_form_shown() || user_context.with(Option::is_none)
+                    title=move || if user_context.with(Option::is_none) {
+                        "Joining a group needs the sync server: set up the synchronization first."
+                    } else {
+                        "Add this device to a group created on another device."
+                    }
+                >
                     "Join group"
                 </button>
             </div>
             <Show when=move || show_create_form.get()>
                 <CreateGroupForm on_close=move || set_show_create_form.set(false) />
+            </Show>
+            <Show when=move || show_join_form.get()>
+                <JoinGroupForm on_close=move || set_show_join_form.set(false) />
             </Show>
             {move || {
                 let groups = groups.get();
@@ -194,6 +211,103 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
                     disabled=move || is_creating.get() || validation_error().is_some()
                 >
                     {move || if is_creating.get() { "Creating..." } else { "Create" }}
+                </button>
+            </div>
+        </div>
+    }
+}
+
+/// In-page form for joining an existing group.
+///
+/// The group must be created on another device and synchronized with the sync server.
+/// The group data is downloaded right after joining.
+#[component]
+fn JoinGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+    let groups = expect_context::<RwSignal<Vec<Group>>>();
+
+    let (name, set_name) = signal(String::new());
+    let (password, set_password) = signal(String::new());
+
+    let validation_error = move || {
+        let name = name.get();
+        let name = name.trim();
+
+        if name.is_empty() {
+            Some("Group name is required.")
+        } else if groups.with(|groups| groups.iter().any(|group| group.name.as_ref() == name)) {
+            Some("A group with this name already exists on this device.")
+        } else if password.with(String::is_empty) {
+            Some("Password is required.")
+        } else {
+            None
+        }
+    };
+
+    // Joining derives the group keys and downloads the group data, which takes a noticeable time.
+    let (status, set_status) = signal(Option::<&'static str>::None);
+
+    let join = move |_| {
+        if validation_error().is_some() || status.get_untracked().is_some() {
+            return;
+        }
+        set_status.set(Some("Joining..."));
+
+        let group_data = CreateGroup {
+            name: name.get_untracked().trim().to_owned().into(),
+            password: password.get_untracked().into(),
+        };
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            let result = join_group(group_data).await.inspect_err(|_| set_status.set(None));
+            let group = try_exec!(result, "Failed to join the group", toaster);
+            reload_groups(groups, toaster.clone()).await;
+
+            set_status.set(Some("Synchronizing..."));
+            let result = sync_group(group.id).await;
+            // The form is closed even if the synchronization fails: the device is already in the group.
+            on_close.run(());
+            try_exec!(result, "Failed to synchronize the group", toaster);
+            toast_sync_successful(&toaster);
+        });
+    };
+
+    view! {
+        <div class="app-info-group-form">
+            <h3>"Join group"</h3>
+            <span class="app-info-section-description">
+                "Type the name and password of the group created on another device. "
+                "The group data is downloaded from the sync server."
+            </span>
+            <div class="app-info-form-row">
+            <label class="app-info-form-field">
+                <span>"Name"</span>
+                <input
+                    type="text"
+                    class="input"
+                    prop:value=name
+                    on:input=move |ev| set_name.set(event_target_value(&ev))
+                />
+            </label>
+            <label class="app-info-form-field">
+                <span>"Password"</span>
+                <input
+                    type="password"
+                    class="input"
+                    prop:value=password
+                    on:input=move |ev| set_password.set(event_target_value(&ev))
+                />
+            </label>
+            </div>
+            {move || validation_error().map(|error| view! { <span class="app-info-section-description">{error}</span> })}
+            <div class="app-info-group-actions">
+                <button class="button_cancel" on:click=move |_| on_close.run(())>"Cancel"</button>
+                <button
+                    class="button_ok"
+                    on:click=join
+                    disabled=move || status.get().is_some() || validation_error().is_some()
+                >
+                    {move || status.get().unwrap_or("Join")}
                 </button>
             </div>
         </div>

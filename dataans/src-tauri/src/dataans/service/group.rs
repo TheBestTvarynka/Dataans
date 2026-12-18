@@ -3,11 +3,12 @@ use std::sync::Arc;
 
 use common::error::CommandError;
 use common::group::{CreateGroup, Group, Id as GroupId, Name, Password};
-use dataans_crypto::MasterKey;
 use dataans_crypto::secrecy::ExposeSecret;
+use dataans_crypto::{GroupKeys, MasterKey};
 use thiserror::Error;
 use time::OffsetDateTime;
 use uuid::Uuid;
+use web_client::Client;
 
 use crate::dataans::DataansError;
 use crate::dataans::db::model::Group as GroupModel;
@@ -34,6 +35,15 @@ pub enum GroupServiceError {
 
     #[error("failed to derive the group master key: {0}")]
     KeyDerivation(String),
+
+    #[error("invalid group name or password")]
+    InvalidCredentials,
+
+    #[error("the device is already in the group")]
+    AlreadyJoined,
+
+    #[error("sync server request failed: {0}")]
+    Client(web_client::Error),
 }
 
 impl From<DbError> for GroupServiceError {
@@ -98,6 +108,56 @@ impl<D: Db> GroupService<D> {
     ///
     /// The group password is not stored: the group master key is derived from it and stored instead.
     pub async fn create_group(&self, group: CreateGroup) -> GroupServiceResult<Group> {
+        let (name, master_key) = self.derive_group_key(group).await?;
+
+        self.add_group(name, master_key).await
+    }
+
+    /// Adds the group with the already derived master key.
+    pub(crate) async fn add_group(&self, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
+        self.insert_group(Uuid::new_v4(), name, master_key).await
+    }
+
+    /// Adds the device to the existing group registered on the sync server.
+    ///
+    /// The group data is downloaded during the group synchronization.
+    pub async fn join_group(&self, client: &Arc<Client>, group: CreateGroup) -> GroupServiceResult<Group> {
+        let (name, master_key) = self.derive_group_key(group).await?;
+
+        self.join_group_with_key(client, name, master_key).await
+    }
+
+    /// Joins the group with the already derived master key.
+    pub(crate) async fn join_group_with_key(
+        &self,
+        client: &Arc<Client>,
+        name: String,
+        master_key: MasterKey,
+    ) -> GroupServiceResult<Group> {
+        let keys = Arc::new(GroupKeys::from_master_key(&name, &master_key));
+
+        let group_client = client.join_group(keys).await.map_err(|error| {
+            if error.status().is_some_and(|status| status.as_u16() == 401) {
+                GroupServiceError::InvalidCredentials
+            } else {
+                GroupServiceError::Client(error)
+            }
+        })?;
+        let id = Uuid::from(group_client.id());
+
+        if self.db.groups().await?.iter().any(|group| group.id == id) {
+            return Err(GroupServiceError::AlreadyJoined);
+        }
+
+        let group = self.insert_group(id, name, master_key).await?;
+
+        info!(group_id = ?group.id, "Joined the sync device group");
+
+        Ok(group)
+    }
+
+    /// Validates the group data and derives the group master key from the password.
+    async fn derive_group_key(&self, group: CreateGroup) -> GroupServiceResult<(String, MasterKey)> {
         let CreateGroup { name, password } = group;
 
         let name = String::from(name).trim().to_owned();
@@ -116,13 +176,12 @@ impl<D: Db> GroupService<D> {
 
         let master_key = derive_master_key(name.clone(), password).await?;
 
-        self.add_group(name, master_key).await
+        Ok((name, master_key))
     }
 
-    /// Adds the group with the already derived master key.
-    pub(crate) async fn add_group(&self, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
+    async fn insert_group(&self, id: Uuid, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
         let group = GroupModel {
-            id: Uuid::new_v4(),
+            id,
             name,
             master_key,
             created_at: OffsetDateTime::now_utc(),
@@ -131,7 +190,7 @@ impl<D: Db> GroupService<D> {
         self.db.create_group(&group).await?;
         self.keyring.add(group.id.into(), &group.name, &group.master_key);
 
-        info!(group_id = ?group.id, "Created a new sync device group");
+        debug!(group_id = ?group.id, "Added the sync device group");
 
         Ok(map_group(group))
     }

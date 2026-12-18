@@ -41,13 +41,25 @@ Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before cha
 ## Sync
 
 Read the [`sync_server.md`](../../doc/sync_server.md) document to get synchronization and encryption algorithms description.
+The sync algorithm with sync device groups is described in the [`sync_groups.md`](../../doc/sync_groups.md#updated-sync-algorithm) document and in the `sync` module docs.
 
-The sync process is disabled in the `full_sync` command until it supports sync device groups.
+* The app talks to the sync server only through the [`web-client`](../../crates/web-client/AGENTS.md) crate.
+* Every group is synchronized independently: failing to synchronize one group does not affect other groups.
+* The operation payload is the serialized `OperationRecord` (id, creation time, and operation).
+  The checksum is computed over the payload, and the payload is stored and uploaded as is, so the device and the sync server always have the same checksums.
+* Operation creation times are truncated to microseconds (the sync server precision), so the device and the sync server sort operations in the same order.
+* Purged operations are reported to the sync server only after the successful upload, and only those purged before the sync started.
 
 ## Testing
 
 * Database-layer tests (`src/dataans/db/tests.rs`) use `#[sqlx::test]` with SQLite: every test gets a fresh database with all migrations applied.
 * Tauri command tests (`src/dataans/tests.rs`) build a mock Tauri app with the `dataans` plugin and send commands as the frontend does.
+* Synchronization tests (`src/dataans/tests/sync.rs`) spawn a real `web-server` with a fresh PostgreSQL database and several mock apps (devices).
+  Every sync scenario must end with all devices and the sync server having the same operations history and data.
+  The `DATABASE_URL` env var must point to a PostgreSQL server:
+  ```bash
+  DATABASE_URL=postgres://postgres:<password>@localhost:5432/postgres SQLX_OFFLINE=true cargo test -p dataans
+  ```
 * Tests create groups with random master keys: the master key derivation from the password is slow in debug builds.
 * After changing `sqlx::query!` macros, regenerate the offline query data:
   ```bash

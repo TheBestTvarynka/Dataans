@@ -35,6 +35,7 @@
     "dataans:allow-pick-avatar",
     "dataans:allow-handle-clipboard-image",
     "dataans:allow-full-sync",
+    "dataans:allow-sync-group",
     "dataans:allow-profile",
     "dataans:allow-set-sync-options",
     "global-shortcut:default",

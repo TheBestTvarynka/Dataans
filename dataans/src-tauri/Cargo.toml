@@ -20,17 +20,10 @@ tracing-appender = "0.2"
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "uuid", "time", "migrate"] }
 
 # Web
-reqwest = { workspace = true, features = ["json", "rustls", "http2"] }
 url.workspace = true
+web-client = { path = "../../crates/web-client" }
 
 # Crypto
-aes-gcm.workspace = true
-hmac.workspace = true
-sha2.workspace = true
-pbkdf2 = "0.13"
-argon2 = "0.6"
-rand = "0.10"
-phraze = "0.3"
 dataans-crypto.workspace = true
 
 # Utils
@@ -42,7 +35,6 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = "1.0"
 thiserror.workspace = true
 toml = "1.2"
-base64ct = "1.8"
 avatar_generator = { git = "https://gitlab.com/dataans/tools.git", rev = "0a3f1c526d86e223216ab0cb26afa076cfddc363", package = "image" }
 opener = { version = "0.9", features = ["reveal"] }
 image = "0.25"
@@ -58,7 +50,6 @@ tauri-plugin-shell = "2.6"
 tauri-plugin-autostart = "2.7"
 tauri-plugin-dialog = "2.9"
 tokio = { workspace = true, features = ["fs"] }
-tokio-stream = "0.1"
 futures.workspace = true
 
 [features]
@@ -71,7 +62,13 @@ tauri-plugin-global-shortcut = "2.4"
 
 [dev-dependencies]
 # Db
-sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "uuid", "time", "migrate", "macros"] }
+# The `postgres` feature is needed for the sync server database in synchronization tests.
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "postgres", "uuid", "time", "migrate", "macros", "tls-rustls"] }
+
+# Web
+# The `dev` feature disables Cloudflare Access authentication, and the `fs` feature stores files in the local file system.
+web-server = { path = "../../crates/web-server", default-features = false, features = ["fs", "dev"] }
+rocket = { workspace = true }
 
 # Utils
 tempfile = "3.27"
