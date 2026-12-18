@@ -566,6 +566,47 @@ fn deleted_group_is_not_synchronized() {
 }
 
 #[test]
+fn delete_group_purges_it_on_sync_server() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let file = a.upload_file(&space, "file.txt");
+    a.create_note(&space, "note", &[&file]);
+    a.sync();
+    b.sync();
+
+    a.call::<()>("delete_group", json!({ "groupId": group.id }));
+
+    assert!(a.call::<Vec<Group>>("list_groups", json!({})).is_empty());
+    assert!(a.list_spaces().is_empty());
+    assert!(!a.file_exists(&file));
+
+    // Other devices can not synchronize the deleted group, but keep their local data.
+    let error = b.sync_err();
+    assert!(error.contains("deleted on the sync server"), "{error}");
+    assert_eq!(b.list_spaces().len(), 1);
+    assert!(!server.file_exists(group.id.inner(), file.id.inner()));
+
+    // The group is already deleted on the sync server, so another device only removes it locally.
+    b.call::<()>("delete_group", json!({ "groupId": group.id }));
+    assert!(b.call::<Vec<Group>>("list_groups", json!({})).is_empty());
+}
+
+#[test]
+fn delete_unsynchronized_group_removes_it_locally() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("local");
+    a.create_space(&group, "space");
+
+    a.call::<()>("delete_group", json!({ "groupId": group.id }));
+
+    assert!(a.call::<Vec<Group>>("list_groups", json!({})).is_empty());
+    assert!(a.list_spaces().is_empty());
+}
+
+#[test]
 fn long_history_is_synchronized() {
     let server = TestServer::spawn();
     let (a, b, group) = two_devices(&server);

@@ -19,11 +19,24 @@ pub async fn create_group(state: State<'_, DataansState>, group_data: CreateGrou
     Ok(state.group_service.create_group(group_data).await?)
 }
 
-/// Removes the sync device group and all its data locally (the device leaves the group).
+/// The device leaves the sync device group: the group and all its data are removed locally.
+///
+/// The group data on the sync server is not changed.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn leave_group(state: State<'_, DataansState>, group_id: GroupId) -> CommandResultEmpty {
+    Ok(state.group_service.leave_group(group_id).await?)
+}
+
+/// Deletes (purges) the sync device group on the sync server, then removes it locally.
+///
+/// The user must be signed in. Other devices can not synchronize the deleted group anymore.
 #[instrument(level = "trace", ret, skip(state))]
 #[tauri::command]
 pub async fn delete_group(state: State<'_, DataansState>, group_id: GroupId) -> CommandResultEmpty {
-    Ok(state.group_service.delete_group(group_id).await?)
+    let client = state.web_service.client()?;
+
+    Ok(state.group_service.delete_group(&client, group_id).await?)
 }
 
 /// Adds the device to the existing sync device group.

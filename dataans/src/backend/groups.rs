@@ -48,6 +48,16 @@ struct GroupIdArgs {
     group_id: GroupId,
 }
 
+/// The device leaves the group: the group and all its data are removed locally.
+pub async fn leave_group(group_id: GroupId) -> CommandResultEmpty {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|leave_group"),
+        &GroupIdArgs { group_id },
+    )
+    .await
+}
+
+/// Deletes (purges) the group on the sync server, then removes it locally.
 pub async fn delete_group(group_id: GroupId) -> CommandResultEmpty {
     invoke_command(
         &format!("plugin:{APP_PLUGIN_NAME}|delete_group"),

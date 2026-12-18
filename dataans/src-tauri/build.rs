@@ -6,6 +6,7 @@ fn main() {
         tauri_build::InlinedPlugin::new().commands(&[
             "list_groups",
             "create_group",
+            "leave_group",
             "delete_group",
             "join_group",
             "list_spaces",

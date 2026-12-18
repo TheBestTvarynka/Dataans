@@ -122,6 +122,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
     Builder::<R>::new(APP_PLUGIN_NAME).invoke_handler(tauri::generate_handler![
         command::group::list_groups,
         command::group::create_group,
+        command::group::leave_group,
         command::group::delete_group,
         command::group::join_group,
         command::space::list_spaces,
