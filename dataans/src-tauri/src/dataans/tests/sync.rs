@@ -6,15 +6,18 @@
 //! All devices and the sync server run on the same machine, so their clocks are the same.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::event::{DATA_EVENT, DataEvent};
 use common::group::Group;
-use common::note::{FileId, OwnedNote};
+use common::note::{FileId, FileStatus, OwnedNote};
 use common::space::OwnedSpace;
 use dataans_crypto::{GroupKeys, MasterKey};
 use serde_json::json;
-use tauri::Manager;
 use tauri::async_runtime::block_on;
+use tauri::{Listener, Manager};
 use uuid::Uuid;
 
 use super::server::TestServer;
@@ -109,6 +112,46 @@ impl TestApp {
     fn update_note(&self, note: &OwnedNote, text: &str) -> OwnedNote {
         self.call("update_note", json!({ "noteData": { "id": note.id, "text": text } }))
     }
+
+    /// Records all data events emitted by the backend from now on.
+    fn record_events(&self) -> Arc<Mutex<Vec<DataEvent>>> {
+        let events = Arc::new(Mutex::new(Vec::new()));
+
+        let recorded = Arc::clone(&events);
+        self.webview.app_handle().listen_any(DATA_EVENT, move |event| {
+            recorded
+                .lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+
+        events
+    }
+}
+
+/// Note files as the frontend sees them after handling the data events: file path and status by file id.
+///
+/// The frontend updates notes and their files the same way (see `dataans/src/backend/sync/mod.rs`).
+fn files_from_events(events: &[DataEvent]) -> BTreeMap<FileId, (PathBuf, FileStatus)> {
+    let mut files = BTreeMap::new();
+
+    for event in events {
+        match event {
+            DataEvent::NoteAdded(note) | DataEvent::NoteUpdated(note) => {
+                for file in &note.files {
+                    files.insert(file.id, (file.path.clone(), file.status));
+                }
+            }
+            DataEvent::FileStatusUpdated(file_id, status) => {
+                if let Some((_, file_status)) = files.get_mut(file_id) {
+                    *file_status = *status;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    files
 }
 
 /// Returns the group operations history stored on the sync server.
@@ -580,4 +623,40 @@ fn sync_is_retried_after_sign_in() {
     });
 
     assert_eq!(server_history(&server, &group), a.history(&group));
+}
+
+/// Note events emitted during the synchronization contain the same files as the reloaded notes.
+#[test]
+fn note_events_have_actual_file_statuses() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let downloaded = a.upload_file(&space, "downloaded.txt");
+    let note = a.create_note(&space, "note", &[&downloaded]);
+    a.sync();
+    b.sync();
+    assert!(b.file_exists(&downloaded));
+
+    // The note is changed on another device: a new file is attached, and the note text is updated.
+    let new = a.upload_file(&space, "new.txt");
+    a.call::<OwnedNote>("add_note_file", json!({ "noteId": note.id, "fileId": new.id }));
+    a.update_note(&note, "updated");
+    a.sync();
+
+    let events = b.record_events();
+    b.sync();
+
+    let notes = b.list_notes(&space);
+    let expected = notes[0]
+        .files
+        .iter()
+        .map(|file| (file.id, (file.path.clone(), file.status)))
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(expected.len(), 2);
+    assert!(
+        expected
+            .values()
+            .all(|(_, status)| *status == FileStatus::ExistAndUploaded)
+    );
+    assert_eq!(files_from_events(&events.lock().unwrap()), expected);
 }
