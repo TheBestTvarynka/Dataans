@@ -57,6 +57,15 @@ pub async fn leave_group(group_id: GroupId) -> CommandResultEmpty {
     .await
 }
 
+/// Deletes (purges) the group on the sync server, then removes it locally.
+pub async fn delete_group(group_id: GroupId) -> CommandResultEmpty {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|delete_group"),
+        &GroupIdArgs { group_id },
+    )
+    .await
+}
+
 /// Notifies all app windows that the group list has changed.
 pub async fn emit_groups_updated() -> CommandResultEmpty {
     event::emit(GROUPS_UPDATED_EVENT, &GROUPS_UPDATED_EVENT).await

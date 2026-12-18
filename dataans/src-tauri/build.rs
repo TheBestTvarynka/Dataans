@@ -7,6 +7,7 @@ fn main() {
             "list_groups",
             "create_group",
             "leave_group",
+            "delete_group",
             "join_group",
             "list_spaces",
             "create_space",

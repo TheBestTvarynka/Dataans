@@ -28,6 +28,17 @@ pub async fn leave_group(state: State<'_, DataansState>, group_id: GroupId) -> C
     Ok(state.group_service.leave_group(group_id).await?)
 }
 
+/// Deletes (purges) the sync device group on the sync server, then removes it locally.
+///
+/// The user must be signed in. Other devices can not synchronize the deleted group anymore.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn delete_group(state: State<'_, DataansState>, group_id: GroupId) -> CommandResultEmpty {
+    let client = state.web_service.client()?;
+
+    Ok(state.group_service.delete_group(&client, group_id).await?)
+}
+
 /// Adds the device to the existing sync device group.
 ///
 /// The group must be registered on the sync server, so the user must be signed in.

@@ -137,7 +137,7 @@ impl<D: Db> GroupService<D> {
         let keys = Arc::new(GroupKeys::from_master_key(&name, &master_key));
 
         let group_client = client.join_group(keys).await.map_err(|error| {
-            if error.status().is_some_and(|status| status.as_u16() == 401) {
+            if has_status(&error, 401) {
                 GroupServiceError::InvalidCredentials
             } else {
                 GroupServiceError::Client(error)
@@ -208,6 +208,42 @@ impl<D: Db> GroupService<D> {
 
         Ok(())
     }
+
+    /// Deletes (purges) the group on the sync server, then leaves it.
+    ///
+    /// The deleted group cannot be recreated from other devices' local history: they fail to synchronize it.
+    /// If the sync server does not have the group (e.g., it was never synchronized or is already deleted),
+    /// the group is only removed locally.
+    /// The local data is kept if the sync server request fails.
+    ///
+    /// Read more: [Sync Device Groups][1], section "Groups lifecycle".
+    ///
+    /// [1]: ../../../../../doc/sync_groups.md#groups-lifecycle
+    pub async fn delete_group(&self, client: &Arc<Client>, group_id: GroupId) -> GroupServiceResult<()> {
+        let keys = self.keyring.get(group_id).ok_or(GroupServiceError::NotFound)?;
+
+        match client.join_group(keys).await {
+            Ok(group_client) if Uuid::from(group_client.id()) == group_id.inner() => {
+                match group_client.delete().await {
+                    Ok(()) => info!(?group_id, "Deleted the sync device group on the sync server"),
+                    // Another device has deleted the group concurrently.
+                    Err(error) if has_status(&error, 410) => {
+                        debug!(?group_id, "The group is already deleted on the sync server");
+                    }
+                    Err(error) => return Err(GroupServiceError::Client(error)),
+                }
+            }
+            // The group name and password belong to another group, so this group is not on the sync server.
+            Ok(_) => debug!(?group_id, "The group is not registered on the sync server"),
+            // The sync server does not know the group (never synchronized or already deleted).
+            Err(error) if has_status(&error, 401) => {
+                debug!(?group_id, "The group is not registered on the sync server");
+            }
+            Err(error) => return Err(GroupServiceError::Client(error)),
+        }
+
+        self.leave_group(group_id).await
+    }
 }
 
 #[cfg(test)]
@@ -230,6 +266,10 @@ async fn derive_master_key(name: String, password: Password) -> GroupServiceResu
     tauri::async_runtime::spawn_blocking(move || MasterKey::derive(&name, password.secret()))
         .await
         .map_err(|error| GroupServiceError::KeyDerivation(error.to_string()))
+}
+
+fn has_status(error: &web_client::Error, status: u16) -> bool {
+    error.status().is_some_and(|actual| actual.as_u16() == status)
 }
 
 fn map_group(group: GroupModel) -> Group {

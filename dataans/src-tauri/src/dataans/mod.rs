@@ -123,6 +123,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::group::list_groups,
         command::group::create_group,
         command::group::leave_group,
+        command::group::delete_group,
         command::group::join_group,
         command::space::list_spaces,
         command::space::create_space,

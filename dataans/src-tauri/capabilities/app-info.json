@@ -15,6 +15,7 @@
     "dataans:allow-list-groups",
     "dataans:allow-create-group",
     "dataans:allow-leave-group",
+    "dataans:allow-delete-group",
     "dataans:allow-join-group",
     "dataans:allow-sync-group",
     "dataans:allow-list-spaces",

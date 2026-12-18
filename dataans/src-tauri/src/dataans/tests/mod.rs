@@ -339,6 +339,20 @@ fn leave_group_removes_group_data() {
 }
 
 #[test]
+fn delete_group_requires_sign_in() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    app.create_space(&group, "space");
+
+    let error = app.call_err("delete_group", json!({ "groupId": group.id }));
+    assert!(error.contains("not signed in"), "{error}");
+
+    // The local data is kept.
+    assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})), [group]);
+    assert_eq!(app.list_spaces().len(), 1);
+}
+
+#[test]
 fn new_files_are_placed_in_group_and_space_directories() {
     let app = TestApp::new();
     let group = app.add_group("work/personal");

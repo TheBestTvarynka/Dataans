@@ -3,7 +3,7 @@ use common::profile::UserContext;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::backend::groups::{create_group, emit_groups_updated, join_group, leave_group, list_groups};
+use crate::backend::groups::{create_group, delete_group, emit_groups_updated, join_group, leave_group, list_groups};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::PhraseConfirm;
 use crate::notes::short_month;
@@ -67,13 +67,25 @@ fn GroupItem(group: Group) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
     let groups = expect_context::<RwSignal<Vec<Group>>>();
     let (show_leave_modal, set_show_leave_modal) = signal(false);
+    let (show_delete_modal, set_show_delete_modal) = signal(false);
 
     let group_id = group.id;
-    let leave = move || {
-        set_show_leave_modal.set(false);
+    let leave = {
+        let toaster = toaster.clone();
+        move || {
+            set_show_leave_modal.set(false);
+            let toaster = toaster.clone();
+            spawn_local(async move {
+                try_exec!(leave_group(group_id).await, "Failed to leave the group", toaster);
+                reload_groups(groups, toaster).await;
+            });
+        }
+    };
+    let delete = move || {
+        set_show_delete_modal.set(false);
         let toaster = toaster.clone();
         spawn_local(async move {
-            try_exec!(leave_group(group_id).await, "Failed to leave the group", toaster);
+            try_exec!(delete_group(group_id).await, "Failed to delete the group", toaster);
             reload_groups(groups, toaster).await;
         });
     };
@@ -90,6 +102,11 @@ fn GroupItem(group: Group) -> impl IntoView {
         The group data on the sync server is kept, so you can join the group again.",
         group.name
     );
+    let delete_message = format!(
+        "Delete '{}' group? All its data will be removed from the sync server and this device. \
+        Other devices will not be able to synchronize this group anymore. This can not be undone.",
+        group.name
+    );
 
     view! {
         <div class="app-info-group">
@@ -101,8 +118,7 @@ fn GroupItem(group: Group) -> impl IntoView {
                 <button class="button_cancel" on:click=move |_| set_show_leave_modal.set(true)>
                     "Leave"
                 </button>
-                // TODO: purge the group on the sync server.
-                <button class="button_danger" disabled=true title="Not implemented yet">
+                <button class="button_danger" on:click=move |_| set_show_delete_modal.set(true)>
                     "Delete"
                 </button>
             </div>
@@ -111,6 +127,13 @@ fn GroupItem(group: Group) -> impl IntoView {
                     message=leave_message.clone()
                     on_confirm=leave.clone()
                     on_cancel=move || set_show_leave_modal.set(false)
+                />
+            </Show>
+            <Show when=move || show_delete_modal.get()>
+                <PhraseConfirm
+                    message=delete_message.clone()
+                    on_confirm=delete.clone()
+                    on_cancel=move || set_show_delete_modal.set(false)
                 />
             </Show>
         </div>
