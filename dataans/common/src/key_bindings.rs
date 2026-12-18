@@ -34,6 +34,19 @@ pub struct KeyBindings {
     /// Regenerate space avatar image.
     #[serde(default = "regenerate_space_avatar")]
     pub regenerate_space_avatar: KeyBinding,
+    /// Open the app info window.
+    #[serde(default = "open_app_info")]
+    pub open_app_info: KeyBinding,
+}
+
+fn open_app_info() -> KeyBinding {
+    KeyBinding {
+        modifiers: KeyModifiers {
+            ctrl: true,
+            ..Default::default()
+        },
+        key: ",".into(),
+    }
 }
 
 fn regenerate_space_avatar() -> KeyBinding {

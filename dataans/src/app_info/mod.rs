@@ -169,7 +169,7 @@ fn Settings() -> impl IntoView {
             {move || {
                 let Config { key_bindings, appearance, app } = global_config.get();
 
-                let KeyBindings { toggle_spaces_bar, create_space, edit_current_space, delete_current_space, select_next_list_item, select_prev_list_item, find_note, find_note_in_selected_space, regenerate_space_avatar } = key_bindings;
+                let KeyBindings { toggle_spaces_bar, create_space, edit_current_space, delete_current_space, select_next_list_item, select_prev_list_item, find_note, find_note_in_selected_space, regenerate_space_avatar, open_app_info } = key_bindings;
                 let Appearance { theme } = appearance;
                 let App { app_toggle, always_on_top, hide_window_decorations, hide_taskbar_icon, base_path } = app;
 
@@ -284,6 +284,12 @@ fn Settings() -> impl IntoView {
                             <td>"Regenerate space avatar image"</td>
                             <td>
                                 <InlineCode code=regenerate_space_avatar.to_string() />
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>"Open the app info window"</td>
+                            <td>
+                                <InlineCode code=open_app_info.to_string() />
                             </td>
                         </tr>
                     </table>
