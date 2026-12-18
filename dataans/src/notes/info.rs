@@ -213,8 +213,9 @@ fn GroupSelect(
     }
 }
 
-/// Header of the selected space: avatar, title, group, and space actions.
+/// Header of the selected space: avatar, group, title, and space actions.
 ///
+/// The avatar, group, and title are rendered as a path: `<avatar> / <group> / <title>`.
 /// The avatar and the title can be edited in place.
 #[component]
 fn Info(
@@ -292,9 +293,10 @@ fn Info(
     view! {
         <div class="info">
             <div class="space-info">
+                <SpaceGroup group_id=current_space.group_id />
+                <span class="space-path-separator">"/"</span>
                 <SpaceAvatar space=current_space.clone() set_spaces />
                 <SpaceTitle space=current_space.clone() edit_title set_edit_title set_spaces />
-                <SpaceGroup group_id=current_space.group_id />
             </div>
             <div>
                 <div class="horizontal">
@@ -506,10 +508,10 @@ fn SpaceGroup(group_id: GroupId) -> impl IntoView {
 
     view! {
         <div class="space-group">
-            <span>{group_name}</span>
+            <span class="space-group-name">{group_name}</span>
             <Show when=move || user_context.with(Option::is_some)>
                 <button
-                    class="tool"
+                    class="tool space-group-sync"
                     class:syncing=move || is_syncing.get()
                     title=move || if is_syncing.get() { "Synchronizing..." } else { "Sync group" }
                     disabled=move || is_syncing.get()
