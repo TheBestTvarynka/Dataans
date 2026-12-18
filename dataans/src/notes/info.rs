@@ -250,7 +250,7 @@ fn Info(
 
     let more_actions = vec![
         MenuItem {
-            icon: "/public/icons/delete-space.png",
+            icon: "/public/icons/delete-light.svg",
             label: "Delete space",
             on_select: Callback::new(move |_| set_show_delete_modal.set(true)),
         },
@@ -463,7 +463,7 @@ fn SpaceTitle(
                 let submit = submit.clone();
                 move |_| submit()
             }>
-                <img alt="save space name" src="/public/icons/accept.png" />
+                <img alt="save space name" src="/public/icons/accept-light.svg" />
             </button>
         </Show>
     }

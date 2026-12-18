@@ -44,7 +44,7 @@ pub fn Attachment(id: String, space_id: SpaceId, #[prop(into)] on_upload: Callba
     view! {
         <button class="tool" title="Attach files">
             <label for=format!("attachment_{}", id)>
-                <img alt="attach file" src="/public/icons/attachment.png" />
+                <img alt="attach file" src="/public/icons/attachment-light.svg" />
             </label>
             <input id=format!("attachment_{}", id) type="file" multiple=true style="display: none" on:input=handle_files_upload />
         </button>

@@ -140,7 +140,7 @@ fn Settings() -> impl IntoView {
                     title="Open config file location"
                     on:click=open_config_file_folder
                 >
-                    <img alt="edit note" src="/public/icons/folder-light.png" />
+                    <img alt="edit note" src="/public/icons/folder-light.svg" />
                 </button>
                 {move || if is_autostart_enabled.get() {view! {
                     <button class="button_ok" on:click=move |ev| disable_autostart.run(ev) title="Disable autostart">"Disable autostart"</button>
