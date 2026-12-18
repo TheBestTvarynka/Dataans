@@ -66,13 +66,15 @@ pub fn TextArea(
                     .dyn_into::<web_sys::HtmlTextAreaElement>()
                     .expect("Element should be textarea");
 
+                // The image path is wrapped in `<...>` because it may contain spaces (e.g., from the group name).
+                // The path can not contain `<` or `>`: they are replaced when the directory name is created.
                 if let Some(start) = text_area.selection_start().expect("selection start error") {
                     let start = start as usize;
-                    text = format!("{}![]({}){}", &text[0..start], image_path, &text[start..]);
+                    text = format!("{}![](<{}>){}", &text[0..start], image_path, &text[start..]);
                 } else {
-                    text.push_str("![](");
+                    text.push_str("![](<");
                     text.push_str(image_path);
-                    text.push(')');
+                    text.push_str(">)");
                 }
 
                 set_text.run((text,));

@@ -76,14 +76,15 @@ impl<D: Db> FileService<D> {
 
     /// Returns the path (relative to the `files_path`) for the new space file and creates its parent directories.
     ///
-    /// New files are placed in the `{group name}/{space name}` directory.
+    /// New files are placed in the `{group name}/{space id}` directory.
+    /// The space id is used instead of the space name, because the space can be renamed.
     /// Existing files are not moved: the file path is assigned once and stored in the file record.
     /// Path segments are separated by `/` on every platform, because file paths are synchronized between devices.
     async fn new_file_path(&self, space_id: SpaceId, file_name: &str) -> Result<String, DataansError> {
         let space = self.db.space_by_id(space_id).await?;
         let group = self.db.group_by_id(space.group_id.into()).await?;
 
-        let dir = format!("{}/{}", dir_name(&group.name), dir_name(&space.name));
+        let dir = format!("{}/{}", dir_name(&group.name), space_id.inner());
         fs::create_dir_all(self.files_path.join(&dir))?;
 
         Ok(format!("{dir}/{file_name}"))
@@ -284,7 +285,7 @@ impl<D: Db> FileService<D> {
     }
 }
 
-/// Converts the group or space name into a directory name that is valid on every supported platform.
+/// Converts the group name into a directory name that is valid on every supported platform.
 ///
 /// Characters that are forbidden in file names (on Windows, the strictest platform) or that break asset URLs
 /// (`#`, `%`) are replaced with `_`.

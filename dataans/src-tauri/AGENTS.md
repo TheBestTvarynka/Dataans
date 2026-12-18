@@ -39,7 +39,7 @@ Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before cha
 * The old (pre-groups) tables are kept with the `legacy_` prefix for the data migration.
 * Leaving a group removes the group and all its data (including files) locally; the sync server keeps the group data.
   Deleting a group purges it on the sync server first (other devices can not synchronize it anymore), then leaves it.
-* New files are written to `{FILES_DIR}/{group name}/{space name}/`. The path (relative to `FILES_DIR`, `/`-separated) is assigned once on file creation and synchronized as is, so files are never moved, and older files stay directly in `FILES_DIR`.
+* New files are written to `{FILES_DIR}/{group name}/{space id}/` (the space id, not the space name, because the space can be renamed). The path (relative to `FILES_DIR`, `/`-separated) is assigned once on file creation and synchronized as is, so files are never moved: older files stay where they were written (directly in `FILES_DIR` or in `{group name}/{space name}/`).
 
 ## Sync
 
