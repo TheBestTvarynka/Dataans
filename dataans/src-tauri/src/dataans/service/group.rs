@@ -8,13 +8,14 @@ use dataans_crypto::{GroupKeys, MasterKey};
 use thiserror::Error;
 use time::OffsetDateTime;
 use uuid::Uuid;
-use web_client::Client;
+use web_client::{Client, StatusCode};
 
 use crate::dataans::DataansError;
 use crate::dataans::db::model::Group as GroupModel;
 use crate::dataans::db::{Db, DbError};
 use crate::dataans::keyring::Keyring;
 use crate::dataans::service::remove_files;
+use crate::dataans::sync::has_status;
 
 #[derive(Debug, Error)]
 pub enum GroupServiceError {
@@ -137,7 +138,7 @@ impl<D: Db> GroupService<D> {
         let keys = Arc::new(GroupKeys::from_master_key(&name, &master_key));
 
         let group_client = client.join_group(keys).await.map_err(|error| {
-            if has_status(&error, 401) {
+            if has_status(&error, StatusCode::UNAUTHORIZED) {
                 GroupServiceError::InvalidCredentials
             } else {
                 GroupServiceError::Client(error)
@@ -227,7 +228,7 @@ impl<D: Db> GroupService<D> {
                 match group_client.delete().await {
                     Ok(()) => info!(?group_id, "Deleted the sync device group on the sync server"),
                     // Another device has deleted the group concurrently.
-                    Err(error) if has_status(&error, 410) => {
+                    Err(error) if has_status(&error, StatusCode::GONE) => {
                         debug!(?group_id, "The group is already deleted on the sync server");
                     }
                     Err(error) => return Err(GroupServiceError::Client(error)),
@@ -236,7 +237,7 @@ impl<D: Db> GroupService<D> {
             // The group name and password belong to another group, so this group is not on the sync server.
             Ok(_) => debug!(?group_id, "The group is not registered on the sync server"),
             // The sync server does not know the group (never synchronized or already deleted).
-            Err(error) if has_status(&error, 401) => {
+            Err(error) if has_status(&error, StatusCode::UNAUTHORIZED) => {
                 debug!(?group_id, "The group is not registered on the sync server");
             }
             Err(error) => return Err(GroupServiceError::Client(error)),
@@ -266,10 +267,6 @@ async fn derive_master_key(name: String, password: Password) -> GroupServiceResu
     tauri::async_runtime::spawn_blocking(move || MasterKey::derive(&name, password.secret()))
         .await
         .map_err(|error| GroupServiceError::KeyDerivation(error.to_string()))
-}
-
-fn has_status(error: &web_client::Error, status: u16) -> bool {
-    error.status().is_some_and(|actual| actual.as_u16() == status)
 }
 
 fn map_group(group: GroupModel) -> Group {

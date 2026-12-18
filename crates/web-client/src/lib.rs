@@ -29,6 +29,7 @@ pub use client::{AuthToken, Client};
 pub use dataans_crypto::{self, GroupKeys, MasterKey};
 pub use error::{ClientResult, Error};
 pub use group::{GroupClient, OperationBody, PlainOperation};
+pub use reqwest::StatusCode;
 
 /// Client version without the patch number.
 ///

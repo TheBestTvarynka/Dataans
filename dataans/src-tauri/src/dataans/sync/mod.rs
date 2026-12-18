@@ -61,7 +61,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 use thiserror::Error;
 use uuid::Uuid;
 use web_api_types::{CreationDate, OperationId};
-use web_client::{Client, GroupClient, OperationBody, PlainOperation};
+use web_client::{Client, GroupClient, OperationBody, PlainOperation, StatusCode};
 
 use crate::dataans::db::{DbError, OperationDb, OperationRecordOwned, RemoteOperation, StoredOperation};
 use crate::dataans::service::remove_files;
@@ -162,7 +162,7 @@ async fn register_group(client: &Arc<Client>, group_id: GroupId, keys: Arc<Group
         // The group with the same name and password is registered by another device.
         Ok(_) => return Err(SyncError::GroupNameTaken),
         // The sync server does not know the group (or its name belongs to another group).
-        Err(error) if has_status(&error, UNAUTHORIZED) => {}
+        Err(error) if has_status(&error, StatusCode::UNAUTHORIZED) => {}
         Err(error) => return Err(error.into()),
     }
 
@@ -174,8 +174,8 @@ async fn register_group(client: &Arc<Client>, group_id: GroupId, keys: Arc<Group
 
             Ok(group_client)
         }
-        Err(error) if has_status(&error, CONFLICT) => Err(SyncError::GroupNameTaken),
-        Err(error) if has_status(&error, GONE) => Err(SyncError::GroupDeleted),
+        Err(error) if has_status(&error, StatusCode::CONFLICT) => Err(SyncError::GroupNameTaken),
+        Err(error) if has_status(&error, StatusCode::GONE) => Err(SyncError::GroupDeleted),
         Err(error) => Err(error.into()),
     }
 }
@@ -400,7 +400,7 @@ impl<D: OperationDb, R: Runtime> Synchronizer<'_, D, R> {
             match self.client.delete_file(file_id.inner().into()).await {
                 Ok(()) => {}
                 // The file is not uploaded or already deleted by another device.
-                Err(error) if has_status(&error, NOT_FOUND) => {}
+                Err(error) if has_status(&error, StatusCode::NOT_FOUND) => {}
                 Err(error) => return Err(error.into()),
             }
         }
@@ -457,12 +457,7 @@ fn remote_operation_record(
     })
 }
 
-const UNAUTHORIZED: u16 = 401;
-const NOT_FOUND: u16 = 404;
-const CONFLICT: u16 = 409;
-const GONE: u16 = 410;
-
 /// Returns `true` if the sync server responded with the `status` code.
-fn has_status(error: &web_client::Error, status: u16) -> bool {
-    error.status().is_some_and(|actual| actual.as_u16() == status)
+pub(crate) fn has_status(error: &web_client::Error, status: StatusCode) -> bool {
+    error.status() == Some(status)
 }
