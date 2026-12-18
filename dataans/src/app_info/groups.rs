@@ -3,7 +3,7 @@ use common::profile::UserContext;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use crate::backend::groups::{create_group, delete_group, emit_groups_updated, join_group, list_groups};
+use crate::backend::groups::{create_group, emit_groups_updated, join_group, leave_group, list_groups};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::PhraseConfirm;
 use crate::notes::short_month;
@@ -66,14 +66,14 @@ pub fn Groups() -> impl IntoView {
 fn GroupItem(group: Group) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
     let groups = expect_context::<RwSignal<Vec<Group>>>();
-    let (show_delete_modal, set_show_delete_modal) = signal(false);
+    let (show_leave_modal, set_show_leave_modal) = signal(false);
 
     let group_id = group.id;
-    let delete = move || {
-        set_show_delete_modal.set(false);
+    let leave = move || {
+        set_show_leave_modal.set(false);
         let toaster = toaster.clone();
         spawn_local(async move {
-            try_exec!(delete_group(group_id).await, "Failed to delete the group", toaster);
+            try_exec!(leave_group(group_id).await, "Failed to leave the group", toaster);
             reload_groups(groups, toaster).await;
         });
     };
@@ -85,8 +85,9 @@ fn GroupItem(group: Group) -> impl IntoView {
         short_month(created_at.month()),
         created_at.year()
     );
-    let delete_message = format!(
-        "Delete '{}' group? All its spaces, notes, and files will be removed from this device.",
+    let leave_message = format!(
+        "Leave '{}' group? All its spaces, notes, and files will be removed from this device. \
+        The group data on the sync server is kept, so you can join the group again.",
         group.name
     );
 
@@ -97,19 +98,19 @@ fn GroupItem(group: Group) -> impl IntoView {
                 <span class="app-info-section-description">{format!("Created at {created_at}")}</span>
             </div>
             <div class="app-info-group-actions">
-                // TODO(#235): leave the group using the backend command.
-                <button class="button_cancel" disabled=true title="Not implemented yet">
+                <button class="button_cancel" on:click=move |_| set_show_leave_modal.set(true)>
                     "Leave"
                 </button>
-                <button class="button_danger" on:click=move |_| set_show_delete_modal.set(true)>
+                // TODO: purge the group on the sync server.
+                <button class="button_danger" disabled=true title="Not implemented yet">
                     "Delete"
                 </button>
             </div>
-            <Show when=move || show_delete_modal.get()>
+            <Show when=move || show_leave_modal.get()>
                 <PhraseConfirm
-                    message=delete_message.clone()
-                    on_confirm=delete.clone()
-                    on_cancel=move || set_show_delete_modal.set(false)
+                    message=leave_message.clone()
+                    on_confirm=leave.clone()
+                    on_cancel=move || set_show_leave_modal.set(false)
                 />
             </Show>
         </div>

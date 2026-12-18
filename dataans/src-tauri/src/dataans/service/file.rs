@@ -74,6 +74,21 @@ impl<D: Db> FileService<D> {
         Ok(())
     }
 
+    /// Returns the path (relative to the `files_path`) for the new space file and creates its parent directories.
+    ///
+    /// New files are placed in the `{group name}/{space name}` directory.
+    /// Existing files are not moved: the file path is assigned once and stored in the file record.
+    /// Path segments are separated by `/` on every platform, because file paths are synchronized between devices.
+    async fn new_file_path(&self, space_id: SpaceId, file_name: &str) -> Result<String, DataansError> {
+        let space = self.db.space_by_id(space_id).await?;
+        let group = self.db.group_by_id(space.group_id.into()).await?;
+
+        let dir = format!("{}/{}", dir_name(&group.name), dir_name(&space.name));
+        fs::create_dir_all(self.files_path.join(&dir))?;
+
+        Ok(format!("{dir}/{file_name}"))
+    }
+
     pub async fn file_by_id(&self, file_id: FileId) -> Result<File, DataansError> {
         let FileModel {
             id,
@@ -104,7 +119,7 @@ impl<D: Db> FileService<D> {
         name: String,
         data: &[u8],
     ) -> Result<File, DataansError> {
-        let file_name = format!("{id}_{name}");
+        let file_name = self.new_file_path(space_id, &format!("{id}_{name}")).await?;
 
         let file_path = self.files_path.join(&file_name);
 
@@ -161,8 +176,9 @@ impl<D: Db> FileService<D> {
     pub async fn pick_avatar(&self, space_id: SpaceId, avatar_file: &Path) -> Result<File, DataansError> {
         let id = Uuid::new_v4();
         let name = format!("{id}.png");
+        let file_name = self.new_file_path(space_id, &name).await?;
 
-        let avatar_path = self.files_path.join(&name);
+        let avatar_path = self.files_path.join(&file_name);
 
         fs::copy(avatar_file, &avatar_path)?;
 
@@ -171,7 +187,7 @@ impl<D: Db> FileService<D> {
             id,
             space_id.inner(),
             name.clone(),
-            name.clone(),
+            file_name.clone(),
             now,
             now,
         ))
@@ -181,8 +197,8 @@ impl<D: Db> FileService<D> {
 
         Ok(File {
             id: id.into(),
-            name: name.clone(),
-            path: name.into(),
+            name,
+            path: file_name.into(),
             status,
         })
     }
@@ -192,8 +208,9 @@ impl<D: Db> FileService<D> {
 
         let avatar_id = Uuid::new_v4();
         let avatar_name = format!("{avatar_id}.png");
+        let file_name = self.new_file_path(space_id, &avatar_name).await?;
 
-        let avatar_path = self.files_path.join(&avatar_name);
+        let avatar_path = self.files_path.join(&file_name);
 
         avatar
             .save(&avatar_path)
@@ -205,7 +222,7 @@ impl<D: Db> FileService<D> {
             avatar_id,
             space_id.inner(),
             avatar_name.clone(),
-            avatar_name.clone(),
+            file_name.clone(),
             now,
             now,
         ))
@@ -215,8 +232,8 @@ impl<D: Db> FileService<D> {
 
         Ok(File {
             id: avatar_id.into(),
-            name: avatar_name.clone(),
-            path: avatar_name.into(),
+            name: avatar_name,
+            path: file_name.into(),
             status,
         })
     }
@@ -233,8 +250,9 @@ impl<D: Db> FileService<D> {
 
         let id = Uuid::new_v4();
         let name = format!("{id}.png");
+        let file_name = self.new_file_path(space_id, &name).await?;
 
-        let image_path = self.files_path.join(&name);
+        let image_path = self.files_path.join(&file_name);
 
         let img: ImageBuffer<Rgba<u8>, _> = ImageBuffer::from_raw(
             image_data.width.try_into().unwrap(),
@@ -249,7 +267,7 @@ impl<D: Db> FileService<D> {
             id,
             space_id.inner(),
             name.clone(),
-            name.clone(),
+            file_name.clone(),
             now,
             now,
         ))
@@ -259,9 +277,75 @@ impl<D: Db> FileService<D> {
 
         Ok(File {
             id: id.into(),
-            name: name.clone(),
-            path: name.into(),
+            name,
+            path: file_name.into(),
             status,
         })
+    }
+}
+
+/// Converts the group or space name into a directory name that is valid on every supported platform.
+///
+/// Characters that are forbidden in file names (on Windows, the strictest platform) or that break asset URLs
+/// (`#`, `%`) are replaced with `_`.
+/// Trailing dots and spaces are trimmed (Windows removes them silently).
+/// Empty names, `.`, `..`, and Windows reserved device names (e.g., `CON`) are prefixed with `_`.
+fn dir_name(name: &str) -> String {
+    const RESERVED_NAMES: &[&str] = &[
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1",
+        "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    ];
+
+    let name = name
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '#' | '%' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect::<String>();
+    let name = name.trim().trim_end_matches(['.', ' ']);
+
+    let stem = name.split('.').next().unwrap_or_default();
+    if name.is_empty()
+        || RESERVED_NAMES
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(stem))
+    {
+        format!("_{name}")
+    } else {
+        name.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dir_name;
+
+    #[test]
+    fn dir_name_keeps_valid_names() {
+        assert_eq!(dir_name("Work"), "Work");
+        assert_eq!(dir_name("My notes 2.0"), "My notes 2.0");
+        assert_eq!(dir_name("Нотатки"), "Нотатки");
+    }
+
+    #[test]
+    fn dir_name_replaces_forbidden_characters() {
+        assert_eq!(dir_name("a/b\\c"), "a_b_c");
+        assert_eq!(dir_name("<a>:\"b\"|?*"), "_a___b____");
+        assert_eq!(dir_name("C# 100%"), "C_ 100_");
+        assert_eq!(dir_name("tab\tname"), "tab_name");
+    }
+
+    #[test]
+    fn dir_name_prevents_special_names() {
+        assert_eq!(dir_name(""), "_");
+        assert_eq!(dir_name("   "), "_");
+        assert_eq!(dir_name("."), "_");
+        assert_eq!(dir_name(".."), "_");
+        assert_eq!(dir_name("name. . "), "name");
+        assert_eq!(dir_name("con"), "_con");
+        assert_eq!(dir_name("NUL.txt"), "_NUL.txt");
+        assert_eq!(dir_name("Console"), "Console");
     }
 }

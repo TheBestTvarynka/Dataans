@@ -195,16 +195,16 @@ impl<D: Db> GroupService<D> {
         Ok(map_group(group))
     }
 
-    /// Removes the group and all its data locally.
+    /// Leaves the group: removes the group and all its data (spaces, notes, operations, files) locally.
     ///
-    /// The device leaves the group: the group data on the sync server is not changed.
-    pub async fn delete_group(&self, group_id: GroupId) -> GroupServiceResult<()> {
+    /// The group data on the sync server is not changed, so the device can join the group again later.
+    pub async fn leave_group(&self, group_id: GroupId) -> GroupServiceResult<()> {
         let files = self.db.remove_group(group_id).await?;
         self.keyring.remove(group_id);
 
         remove_files(&self.files_path, files.iter().map(String::as_str));
 
-        info!(?group_id, "Removed the sync device group locally");
+        info!(?group_id, "Left the sync device group");
 
         Ok(())
     }

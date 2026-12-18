@@ -314,24 +314,63 @@ fn groups_are_loaded_on_start() {
 }
 
 #[test]
-fn delete_group_removes_group_data() {
+fn leave_group_removes_group_data() {
     let app = TestApp::new();
     let work = app.add_group("work");
     let personal = app.add_group("personal");
     let work_space = app.create_space(&work, "work space");
     let personal_space = app.create_space(&personal, "personal space");
     let file = app.upload_file(&work_space, "file.txt");
+    let personal_file = app.upload_file(&personal_space, "file.txt");
     app.create_note(&work_space, "note", &[&file]);
 
-    app.call::<()>("delete_group", json!({ "groupId": work.id }));
+    app.call::<()>("leave_group", json!({ "groupId": work.id }));
 
     assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})), [personal]);
     assert_eq!(app.list_spaces(), [personal_space]);
     assert!(!app.file_exists(&file));
+    // Empty group and space directories are removed too.
+    assert!(!app.files_path().join("work").exists());
+    assert!(app.file_exists(&personal_file));
     assert!(!app.state().group_service.has_keys(work.id));
 
-    let error = app.call_err("delete_group", json!({ "groupId": work.id }));
+    let error = app.call_err("leave_group", json!({ "groupId": work.id }));
     assert!(error.contains("not found"), "{error}");
+}
+
+#[test]
+fn new_files_are_placed_in_group_and_space_directories() {
+    let app = TestApp::new();
+    let group = app.add_group("work/personal");
+    let space = app.create_space(&group, "space: notes");
+
+    let file = app.upload_file(&space, "file.txt");
+    let avatar: File = app.call("gen_random_avatar", json!({ "spaceId": space.id }));
+
+    assert_eq!(
+        file.path,
+        PathBuf::from(format!("work_personal/space_ notes/{}_file.txt", file.id))
+    );
+    assert_eq!(app.read_file(&file), [1, 2, 3]);
+    assert_eq!(
+        avatar.path,
+        PathBuf::from(format!("work_personal/space_ notes/{}.png", avatar.id))
+    );
+    assert!(app.file_exists(&avatar));
+
+    // The file path is assigned on upload: renaming the space does not move existing files.
+    app.call::<OwnedSpace>(
+        "update_space",
+        json!({ "spaceData": { "id": space.id, "name": "renamed" } }),
+    );
+    let new_file = app.upload_file(&space, "file.txt");
+
+    assert_eq!(
+        new_file.path,
+        PathBuf::from(format!("work_personal/renamed/{}_file.txt", new_file.id))
+    );
+    assert!(app.file_exists(&file));
+    assert!(app.file_exists(&new_file));
 }
 
 #[test]
