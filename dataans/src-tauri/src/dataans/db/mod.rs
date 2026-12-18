@@ -4,6 +4,7 @@ pub mod sqlite;
 mod tests;
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use common::group::Id as GroupId;
 use common::note::{FileId, Id as NoteId};
@@ -107,10 +108,12 @@ pub trait OperationDb: Send + Sync {
     /// The returned [AppliedOperation] contains [DataEvent](common::event::DataEvent)s that can be sent,
     /// for example, to the frontend to inform about new local changes. There are no events when the operation loses
     /// (local one has the latest update timestamp) to the local changes.
+    /// Event files have absolute paths in the `files_path` directory.
     async fn apply_operation(
         &self,
         group_id: GroupId,
         operation: &RemoteOperation,
+        files_path: &Path,
     ) -> Result<AppliedOperation, DbError>;
 
     /// Stores the remote purged operation (stub): an operation without a body.

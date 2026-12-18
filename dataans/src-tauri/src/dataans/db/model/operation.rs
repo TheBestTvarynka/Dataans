@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 use std::ops::{Deref, DerefMut};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use common::event::DataEvent;
@@ -223,10 +223,13 @@ impl Operation<'_> {
     ///
     /// There can be conflicts during the operation applying. The current strategy is
     /// last write wins.
+    ///
+    /// `files_path` is the files directory: event files have absolute paths, like files returned by the services.
     pub async fn apply(
         &self,
         group_id: GroupId,
         operation_time: OffsetDateTime,
+        files_path: &Path,
         transaction: &mut Transaction<'_, Sqlite>,
     ) -> Result<AppliedOperation, DbError> {
         let mut applied = AppliedOperation::default();
@@ -235,9 +238,9 @@ impl Operation<'_> {
             Operation::CreateNote(note) => {
                 SqliteDb::add_note(note.as_ref(), operation_time, transaction).await?;
 
-                applied
-                    .events
-                    .push(DataEvent::NoteAdded(note_event(note.id.into(), transaction).await?));
+                applied.events.push(DataEvent::NoteAdded(
+                    note_event(note.id.into(), files_path, transaction).await?,
+                ));
             }
             Operation::UpdateNote(note) => {
                 let local_note = SqliteDb::absolute_note_by_id(note.id.into(), transaction).await?;
@@ -245,9 +248,9 @@ impl Operation<'_> {
                 if local_note.updated_at < operation_time {
                     SqliteDb::update_note(note.as_ref(), operation_time, transaction).await?;
 
-                    applied
-                        .events
-                        .push(DataEvent::NoteUpdated(note_event(note.id.into(), transaction).await?));
+                    applied.events.push(DataEvent::NoteUpdated(
+                        note_event(note.id.into(), files_path, transaction).await?,
+                    ));
                 }
             }
             Operation::DeleteNote(id) => {
@@ -276,7 +279,7 @@ impl Operation<'_> {
                     is_uploaded,
                 } = file.as_ref();
 
-                let path = PathBuf::from(path.clone());
+                let path = files_path.join(path);
                 let status = FileStatus::status_for_file(&path, *is_uploaded);
 
                 applied.events.push(DataEvent::FileAdded(EventFile {
@@ -329,7 +332,9 @@ impl Operation<'_> {
             }
             Operation::AddNoteFile { note_id, file_id } => {
                 if SqliteDb::add_note_file(*note_id, *file_id, transaction).await? {
-                    applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                    applied
+                        .events
+                        .extend(note_updated_event(*note_id, files_path, transaction).await?);
                 } else {
                     debug!(?note_id, ?file_id, "The file is already attached or removed, skipping");
                 }
@@ -337,7 +342,9 @@ impl Operation<'_> {
             Operation::RemoveNoteFile { note_id, file_id } => {
                 SqliteDb::remove_note_file(*note_id, *file_id, transaction).await?;
 
-                applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                applied
+                    .events
+                    .extend(note_updated_event(*note_id, files_path, transaction).await?);
             }
             Operation::PurgeFile(id) => {
                 let purged = SqliteDb::purge_file(*id, group_id, operation_time, transaction).await?;
@@ -348,7 +355,9 @@ impl Operation<'_> {
                         .extend(space_updated_event(*space_id, transaction).await?);
                 }
                 for note_id in &purged.updated_notes {
-                    applied.events.extend(note_updated_event(*note_id, transaction).await?);
+                    applied
+                        .events
+                        .extend(note_updated_event(*note_id, files_path, transaction).await?);
                 }
                 applied.purged_files = purged.files;
             }
@@ -484,7 +493,11 @@ async fn space_updated_event(
 }
 
 /// Builds the note event data.
-async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<EventNote<'static>, DbError> {
+async fn note_event(
+    note_id: NoteId,
+    files_path: &Path,
+    connection: &mut SqliteConnection,
+) -> Result<EventNote<'static>, DbError> {
     let Note {
         id,
         text,
@@ -509,7 +522,7 @@ async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Resul
                 is_uploaded,
             } = file;
 
-            let path = PathBuf::from(path);
+            let path = files_path.join(path);
             let status = FileStatus::status_for_file(&path, is_uploaded);
 
             EventFile {
@@ -532,14 +545,20 @@ async fn note_event(note_id: NoteId, connection: &mut SqliteConnection) -> Resul
 }
 
 /// Returns the [DataEvent::NoteUpdated] event if the note is not deleted.
-async fn note_updated_event(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Option<DataEvent>, DbError> {
+async fn note_updated_event(
+    note_id: NoteId,
+    files_path: &Path,
+    connection: &mut SqliteConnection,
+) -> Result<Option<DataEvent>, DbError> {
     let note = SqliteDb::absolute_note_by_id(note_id, connection).await?;
 
     if note.is_deleted {
         return Ok(None);
     }
 
-    Ok(Some(DataEvent::NoteUpdated(note_event(note_id, connection).await?)))
+    Ok(Some(DataEvent::NoteUpdated(
+        note_event(note_id, files_path, connection).await?,
+    )))
 }
 
 /// Builds the [DataEvent::NoteDeleted] event.
@@ -843,6 +862,7 @@ impl OperationDb for OperationLogger {
         &self,
         group_id: GroupId,
         operation: &RemoteOperation,
+        files_path: &Path,
     ) -> Result<AppliedOperation, DbError> {
         let mut transaction = self.pool.begin().await?;
 
@@ -918,7 +938,9 @@ impl OperationDb for OperationLogger {
             entities
         };
 
-        let applied = operation.apply(group_id, *created_at, &mut transaction).await?;
+        let applied = operation
+            .apply(group_id, *created_at, files_path, &mut transaction)
+            .await?;
         OperationLogger::insert(
             *id,
             group_id,

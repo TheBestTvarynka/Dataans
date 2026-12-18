@@ -3,6 +3,7 @@
 //! Every test runs on a fresh SQLite database with all migrations applied (see [sqlx::test]).
 
 use std::borrow::Cow;
+use std::path::Path;
 use std::sync::Arc;
 
 use common::group::Id as GroupId;
@@ -17,6 +18,9 @@ use uuid::Uuid;
 use super::sqlite::SqliteDb;
 use super::*;
 use crate::dataans::keyring::Keyring;
+
+/// Files directory of the test database: tests do not create files.
+const FILES_DIR: &str = "files";
 
 struct TestDb {
     pool: SqlitePool,
@@ -130,7 +134,11 @@ impl TestDb {
         created_at: OffsetDateTime,
     ) -> AppliedOperation {
         self.logger
-            .apply_operation(group_id, &self.remote(group_id, operation, created_at))
+            .apply_operation(
+                group_id,
+                &self.remote(group_id, operation, created_at),
+                Path::new(FILES_DIR),
+            )
             .await
             .unwrap()
     }
@@ -598,6 +606,7 @@ async fn remote_operation_of_another_group_fails(pool: SqlitePool) {
                 Operation::DeleteSpace(space.id.into()),
                 OffsetDateTime::now_utc(),
             ),
+            Path::new(FILES_DIR),
         )
         .await;
 

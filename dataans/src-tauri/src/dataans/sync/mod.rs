@@ -331,7 +331,7 @@ impl<D: OperationDb, R: Runtime> Synchronizer<'_, D, R> {
         for operation in purges.iter().chain(&others) {
             let applied = self
                 .db
-                .apply_operation(self.group_id, operation)
+                .apply_operation(self.group_id, operation, self.files_path)
                 .await
                 .inspect_err(|error| {
                     error!(%error, operation_id = ?operation.record.id, "Failed to apply the operation");
