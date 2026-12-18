@@ -26,7 +26,9 @@ pub fn Notes() -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
     let config = expect_context::<RwSignal<Config>>();
 
-    let current_space = Signal::derive(move || global_state.with(|state| state.selected_space.clone()));
+    // Memoize the selected space, so unrelated global state updates do not re-render the header and the editor.
+    // Otherwise, the re-rendered editor steals the focus from the space creation form.
+    let current_space = Memo::new(move |_| global_state.with(|state| state.selected_space.clone()));
 
     let (_, set_spaces) = create_slice(
         global_state,
@@ -117,7 +119,7 @@ pub fn Notes() -> impl IntoView {
     view! {
         <div class="notes-container">
             <Header
-                current_space
+                current_space=current_space.into()
                 set_spaces
                 delete_state_space
                 toggle_note_search=move || {

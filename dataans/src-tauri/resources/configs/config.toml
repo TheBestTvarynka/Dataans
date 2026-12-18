@@ -8,6 +8,7 @@ select-next-list-item = "Alt+2"
 find-note = "Ctrl+f"
 find-note-in-selected-space = "Ctrl+m"
 regenerate-space-avatar = "Ctrl+r"
+open-app-info = "Ctrl+,"
 
 [appearance]
 theme = "theme_dark.toml"

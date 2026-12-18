@@ -5,17 +5,30 @@
     min-height: calc(var(--tools-panel-height) + 0.4em);
     max-height: calc(var(--tools-panel-height) + 0.4em);
     border-bottom: 2px solid var(--notes-border-color);
-    padding: 0 0.6em 0 0.6em;
+    padding: 0 0.6em 0 0;
     justify-content: space-between;
     align-items: center;
 }
 
-.info .space-name {
+.info .space-group-name {
+    /* Fill the whole header height and keep the text vertically centered. */
+    align-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--space-selected-background-color);
+    color: var(--space-text-color);
+    padding: 0 0.4em 0 0.4em;
+}
+
+.info .space-name,
+.info .space-group-name,
+.info .space-path-separator {
     font-size: 1.2em;
 }
 
 .info .space-info {
     display: inline-flex;
+    align-self: stretch;
     align-items: center;
     gap: 0.4em;
 }
@@ -51,10 +64,13 @@
 
 .info .space-group {
     display: inline-flex;
+    align-self: stretch;
     align-items: center;
     gap: 0.2em;
-    padding: 0 0.2em 0 0.6em;
-    border-radius: 1em;
-    background-color: var(--space-selected-background-color);
-    color: var(--space-text-color);
+    padding: 0 0.2em 0 0;
+}
+
+/* The sync icon fills its whole canvas, unlike the edit icon, so it needs more padding to look the same size. */
+.info .space-group-sync {
+    padding: 0.35em;
 }

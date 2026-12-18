@@ -10,7 +10,7 @@ use leptos::task::spawn_local;
 
 use self::groups::Groups;
 use self::sync_settings::SyncState;
-use crate::backend::{open_config_file, open_config_file_folder, open_theme_file};
+use crate::backend::{config_file_path, open_config_file, open_config_file_folder, open_theme_file};
 use crate::notes::md_node::InlineCode;
 
 /// App info window section.
@@ -36,7 +36,7 @@ impl Section {
         match self {
             Section::Groups => "/public/icons/groups.svg",
             Section::Synchronization => "/public/icons/refresh.svg",
-            Section::Settings => "/public/icons/settings.svg",
+            Section::Settings => "/public/icons/gear.svg",
         }
     }
 }
@@ -97,31 +97,42 @@ fn Settings() -> impl IntoView {
     let open_config_file_folder = move |_| spawn_local(open_config_file_folder());
     let open_theme_file = move |theme: PathBuf| spawn_local(async move { open_theme_file(&theme).await });
 
+    let (config_file, set_config_file) = signal(String::new());
+
+    let t = toaster.clone();
+    spawn_local(async move {
+        let path = try_exec!(config_file_path().await, "Failed to get config file path", t);
+        set_config_file.set(path.display().to_string());
+    });
+
     let (is_autostart_enabled, set_autostart) = signal(false);
 
     let t = toaster.clone();
-    let enable_autostart = Callback::new(move |_| {
-        let t = t.clone();
-        spawn_local(async move {
-            set_autostart.set(try_exec!(
-                crate::backend::autostart::enable().await,
-                "Failed to enable autostart",
-                t
-            ));
-        })
+    spawn_local(async move {
+        set_autostart.set(try_exec!(
+            crate::backend::autostart::is_enabled().await,
+            "Failed to check autostart state",
+            t
+        ));
     });
 
-    let t = toaster.clone();
-    let disable_autostart = Callback::new(move |_| {
-        let t = t.clone();
+    let toggle_autostart = move |ev| {
+        let enable = event_target_checked(&ev);
+        let t = toaster.clone();
         spawn_local(async move {
-            set_autostart.set(try_exec!(
-                crate::backend::autostart::disable().await,
-                "Failed to disable autostart",
-                t
-            ));
+            let (result, msg) = if enable {
+                (crate::backend::autostart::enable().await, "Failed to enable autostart")
+            } else {
+                (
+                    crate::backend::autostart::disable().await,
+                    "Failed to disable autostart",
+                )
+            };
+            // On failure, restore the previous value so the checkbox reflects the actual state.
+            let result = result.inspect_err(|_| set_autostart.set(!enable));
+            set_autostart.set(try_exec!(result, msg, t));
         })
-    });
+    };
 
     view! {
         <div class="app-info-section">
@@ -134,24 +145,31 @@ fn Settings() -> impl IntoView {
                 " and "<a href="https://www.flaticon.com/uicons" target="_blank">"Flaticon"</a>"."
             </span>
             <div class="horizontal">
-                <button class="button_ok" on:click=open_config_file>"Edit config file"</button>
+                <span>"Config file:"</span>
+                {move || view! { <InlineCode code=config_file.get() /> }}
+                <button class="tool" title="Edit config file" on:click=open_config_file>
+                    <img alt="edit config file" src="/public/icons/edit-space.svg" />
+                </button>
                 <button
                     class="tool"
                     title="Open config file location"
                     on:click=open_config_file_folder
                 >
-                    <img alt="edit note" src="/public/icons/folder-light.svg" />
+                    <img alt="open config file location" src="/public/icons/folder-light.svg" />
                 </button>
-                {move || if is_autostart_enabled.get() {view! {
-                    <button class="button_ok" on:click=move |ev| disable_autostart.run(ev) title="Disable autostart">"Disable autostart"</button>
-                }.into_any()} else {view! {
-                    <button class="button_ok" on:click=move |ev| enable_autostart.run(ev)  title="Enable autostart">"Enable autostart"</button>
-                }.into_any()}}
             </div>
+            <label class="horizontal" title="Launch the app on system startup">
+                <input
+                    type="checkbox"
+                    prop:checked=move || is_autostart_enabled.get()
+                    on:change=toggle_autostart
+                />
+                "Autostart"
+            </label>
             {move || {
                 let Config { key_bindings, appearance, app } = global_config.get();
 
-                let KeyBindings { toggle_spaces_bar, create_space, edit_current_space, delete_current_space, select_next_list_item, select_prev_list_item, find_note, find_note_in_selected_space, regenerate_space_avatar } = key_bindings;
+                let KeyBindings { toggle_spaces_bar, create_space, edit_current_space, delete_current_space, select_next_list_item, select_prev_list_item, find_note, find_note_in_selected_space, regenerate_space_avatar, open_app_info } = key_bindings;
                 let Appearance { theme } = appearance;
                 let App { app_toggle, always_on_top, hide_window_decorations, hide_taskbar_icon, base_path } = app;
 
@@ -266,6 +284,12 @@ fn Settings() -> impl IntoView {
                             <td>"Regenerate space avatar image"</td>
                             <td>
                                 <InlineCode code=regenerate_space_avatar.to_string() />
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>"Open the app info window"</td>
+                            <td>
+                                <InlineCode code=open_app_info.to_string() />
                             </td>
                         </tr>
                     </table>

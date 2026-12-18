@@ -5,6 +5,7 @@ use leptos_use_document::use_document;
 use leptos_use_event_listener::use_event_listener;
 use web_sys::KeyboardEvent;
 
+use super::open_app_info_window;
 use crate::FindNoteMode;
 use crate::app::GlobalState;
 use crate::dom::{MatchKeyBinding, focus_element};
@@ -35,6 +36,8 @@ pub fn Tools(
     let toggle_spaces_bar = key_bindings.toggle_spaces_bar.clone();
     let create_space = key_bindings.create_space.clone();
     let find_note = key_bindings.find_note.clone();
+    let open_app_info = key_bindings.open_app_info.clone();
+    let toaster = leptoaster::expect_toaster();
 
     let _ = use_event_listener(use_document(), keydown, move |ev| {
         if toggle_spaces_bar.matches(&ev) {
@@ -55,6 +58,11 @@ pub fn Tools(
             }
             set_find_node_mode.set(FindNoteMode::FindNote { space: None });
             focus_element(SEARCH_NOTE_INPUT_ID);
+        }
+
+        if open_app_info.matches(&ev) {
+            ev.prevent_default();
+            open_app_info_window(toaster.clone());
         }
     });
 

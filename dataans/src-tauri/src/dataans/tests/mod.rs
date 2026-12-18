@@ -363,16 +363,16 @@ fn new_files_are_placed_in_group_and_space_directories() {
 
     assert_eq!(
         file.path,
-        PathBuf::from(format!("work_personal/space_ notes/{}_file.txt", file.id))
+        PathBuf::from(format!("work_personal/{}/{}_file.txt", space.id.inner(), file.id))
     );
     assert_eq!(app.read_file(&file), [1, 2, 3]);
     assert_eq!(
         avatar.path,
-        PathBuf::from(format!("work_personal/space_ notes/{}.png", avatar.id))
+        PathBuf::from(format!("work_personal/{}/{}.png", space.id.inner(), avatar.id))
     );
     assert!(app.file_exists(&avatar));
 
-    // The file path is assigned on upload: renaming the space does not move existing files.
+    // The space directory is named after the space id: renaming the space does not change the directory.
     app.call::<OwnedSpace>(
         "update_space",
         json!({ "spaceData": { "id": space.id, "name": "renamed" } }),
@@ -381,7 +381,7 @@ fn new_files_are_placed_in_group_and_space_directories() {
 
     assert_eq!(
         new_file.path,
-        PathBuf::from(format!("work_personal/renamed/{}_file.txt", new_file.id))
+        PathBuf::from(format!("work_personal/{}/{}_file.txt", space.id.inner(), new_file.id))
     );
     assert!(app.file_exists(&file));
     assert!(app.file_exists(&new_file));

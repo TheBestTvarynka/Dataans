@@ -69,16 +69,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
     let toaster = leptoaster::expect_toaster();
 
     let app_info_window_toaster = toaster.clone();
-    let show_app_info_window = move |_| {
-        let t = app_info_window_toaster.clone();
-        spawn_local(async move {
-            try_exec!(
-                crate::backend::window::show_app_info_window().await,
-                "Failed to open the app info window",
-                t
-            );
-        });
-    };
+    let show_app_info_window = move |_| open_app_info_window(app_info_window_toaster.clone());
 
     let user_context = expect_context::<RwSignal<Option<UserContext>>>();
     // The synchronization of all groups may take a while: the button is disabled until it finishes.
@@ -157,4 +148,17 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
             </div>
         </div>
     }
+}
+
+/// Opens the app info window.
+///
+/// Shows an error toast if the window can not be opened.
+pub fn open_app_info_window(toaster: leptoaster::ToasterContext) {
+    spawn_local(async move {
+        try_exec!(
+            crate::backend::window::show_app_info_window().await,
+            "Failed to open the app info window",
+            toaster
+        );
+    });
 }

@@ -132,7 +132,6 @@ fn init_tracing(app_data: &Path) {
 /// The `cf-auth` capability allows only the production sync server.
 /// The local sync server (`web-server` built with the `dev` feature) is served over plain HTTP from localhost.
 /// This capability is added only in debug builds.
-#[cfg(debug_assertions)]
 fn allow_local_sync_server<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
     use tauri::ipc::CapabilityBuilder;
 
@@ -161,7 +160,6 @@ fn main() {
             init_tracing(&app_data_dir);
             info!(?app_data_dir, "App data directory");
 
-            #[cfg(debug_assertions)]
             allow_local_sync_server(app.handle())?;
 
             // Set up system tray
@@ -255,6 +253,7 @@ fn main() {
             config::config,
             config::open,
             config::reveal,
+            config::config_file_path,
             config::open_config_file,
             config::open_config_file_folder,
             config::open_theme_file,

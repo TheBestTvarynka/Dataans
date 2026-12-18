@@ -7,7 +7,7 @@ pub mod spaces;
 pub mod sync;
 pub mod window;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::error::{CommandError, CommandResult, CommandResultEmpty};
 use common::{Config, Theme};
@@ -64,6 +64,10 @@ pub async fn load_theme(file_path: &Path) -> CommandResult<Theme> {
 
 #[derive(Serialize)]
 pub struct EmptyArgs {}
+
+pub async fn config_file_path() -> CommandResult<PathBuf> {
+    invoke_command("config_file_path", &EmptyArgs {}).await
+}
 
 pub async fn open_config_file() {
     let _: CommandResultEmpty = invoke_command("open_config_file", &EmptyArgs {}).await;
