@@ -32,7 +32,7 @@ pub fn Header(
     config: Signal<Config>,
 ) -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
-    let creating_space = Signal::derive(move || global_state.with(|state| state.creating_space));
+    let creating_space = Memo::new(move |_| global_state.with(|state| state.creating_space));
 
     move || {
         if creating_space.get() {
