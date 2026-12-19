@@ -2,7 +2,7 @@ use common::group::Group;
 use common::note::Note;
 use common::profile::UserContext;
 use common::space::{Id as SpaceId, OwnedSpace, sort_spaces};
-use common::{Config, CreationDate};
+use common::{Config, CreationDate, Theme};
 use leptoaster::*;
 use leptos::context::provide_context;
 use leptos::prelude::*;
@@ -139,6 +139,7 @@ pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(Config::default()));
     provide_context(RwSignal::new(Option::<UserContext>::None));
     provide_context(RwSignal::new(Vec::<Group>::new()));
+    provide_context(RwSignal::new(Theme::default()));
     provide_toaster();
 
     let toaster = leptoaster::expect_toaster();
@@ -184,17 +185,21 @@ pub fn App() -> impl IntoView {
         try_exec!(on_data(app_data).await, "Failed to listen on data events", t);
     });
 
-    let (theme_css, set_theme_css) = signal(String::default());
+    let theme = expect_context::<RwSignal<Theme>>();
 
     let global_config = expect_context::<RwSignal<Config>>();
     spawn_local(async move {
         let config = try_exec!(load_config().await, "Failed to load config", toaster);
         info!(?config, "Loaded config:");
-        let theme = config.appearance.theme.clone();
+        let theme_file = config.appearance.theme.clone();
 
         global_config.set(config.clone());
 
-        set_theme_css.set(try_exec!(load_theme(&theme).await, "Failed to load theme", toaster).to_css());
+        theme.set(try_exec!(
+            load_theme(&theme_file).await,
+            "Failed to load theme",
+            toaster
+        ));
 
         if let Some(context) = try_exec!(profile().await, "Failed to load user profile", toaster) {
             user_context.set(Some(context));
@@ -212,7 +217,7 @@ pub fn App() -> impl IntoView {
     view! {
         <Router>
             <Toaster stacked=true />
-            <main class="app" style=move || theme_css.get()>
+            <main class="app" style=move || theme.with(Theme::to_css)>
                 <Routes fallback=|| "Not found.">
                     <Route path=path!("/") view=move || view! {
                         <Spaces spaces set_spaces />

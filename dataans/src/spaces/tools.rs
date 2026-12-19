@@ -8,6 +8,7 @@ use web_sys::KeyboardEvent;
 use super::open_app_info_window;
 use crate::FindNoteMode;
 use crate::app::GlobalState;
+use crate::common::icons::{PlusIcon, SideLeftIcon, SideRightIcon};
 use crate::dom::{MatchKeyBinding, focus_element};
 
 pub const SEARCH_NOTE_INPUT_ID: &str = "search-note-input";
@@ -77,7 +78,7 @@ pub fn Tools(
         <div class=class>
             <Show when=move || !spaces_minimized.get()>
                 <button class="tool" title="Add a new space" on:click=move |_| start_space_creation()>
-                    <img alt="add-space" src="/public/icons/plus-light.svg" />
+                    <PlusIcon />
                 </button>
             </Show>
             <input
@@ -96,13 +97,9 @@ pub fn Tools(
             />
             <button class="tool" title="Toggle panel" on:click=move |_| set_spaces_minimized.set(!spaces_minimized.get())>
                 {move || if spaces_minimized.get() {
-                    view! {
-                        <img alt="maximize-spaces" src="/public/icons/side-right-light.svg" />
-                    }
+                    view! { <SideRightIcon /> }.into_any()
                 } else {
-                    view! {
-                        <img alt="minimize-spaces" src="/public/icons/side-left-light.svg" />
-                    }
+                    view! { <SideLeftIcon /> }.into_any()
                 }}
             </button>
         </div>

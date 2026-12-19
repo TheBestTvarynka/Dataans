@@ -16,6 +16,7 @@ use crate::backend::convert_file_src;
 use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
 use crate::backend::sync::{sync_group, toast_sync_successful};
+use crate::common::icons::{AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon};
 use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm};
 use crate::dom::MatchKeyBinding;
 
@@ -251,12 +252,12 @@ fn Info(
 
     let more_actions = vec![
         MenuItem {
-            icon: "/public/icons/delete-light.svg",
+            icon: ViewFn::from(|| view! { <DeleteIcon /> }),
             label: "Delete space",
             on_select: Callback::new(move |_| set_show_delete_modal.set(true)),
         },
         MenuItem {
-            icon: "/public/icons/purge.svg",
+            icon: ViewFn::from(|| view! { <PurgeIcon /> }),
             label: "Purge space",
             on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
         },
@@ -305,7 +306,7 @@ fn Info(
                         title="Find note"
                         on:click=move |_| toggle_note_search.run(())
                     >
-                        <img alt="find note" src="/public/icons/search.svg" />
+                        <SearchIcon />
                     </button>
                     <MoreMenu items=more_actions open_down=true />
                 </div>
@@ -362,7 +363,7 @@ fn SpaceAvatar(space: OwnedSpace, set_spaces: SignalSetter<Vec<OwnedSpace>>) -> 
         <div class="space-info-avatar">
             <img alt="space avatar image" src=avatar_src />
             <button class="tool space-info-avatar-edit" title="Change space avatar" on:click=change_avatar>
-                <img alt="change space avatar" src="/public/icons/edit-space.svg" />
+                <EditIcon />
             </button>
         </div>
     }
@@ -448,7 +449,7 @@ fn SpaceTitle(
             fallback=move || view! {
                 <span class="space-name">{current_name.clone()}</span>
                 <button class="tool" title="Edit space name" on:click=move |_| set_edit_title.set(true)>
-                    <img alt="edit space name" src="/public/icons/edit-space.svg" />
+                    <EditIcon />
                 </button>
             }
         >
@@ -465,7 +466,7 @@ fn SpaceTitle(
                 let submit = submit.clone();
                 move |_| submit()
             }>
-                <img alt="save space name" src="/public/icons/accept-light.svg" />
+                <AcceptIcon />
             </button>
         </Show>
     }
@@ -517,7 +518,7 @@ fn SpaceGroup(group_id: GroupId) -> impl IntoView {
                     disabled=move || is_syncing.get()
                     on:click=sync.clone()
                 >
-                    <img alt="sync group" src="/public/icons/refresh.svg" />
+                    <RefreshIcon />
                 </button>
             </Show>
         </div>

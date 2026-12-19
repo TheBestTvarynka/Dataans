@@ -54,6 +54,13 @@
 .files-file .files-file-cancel {
     height: 1.5em;
     display: none;
+    padding: 0;
+    border: none;
+    background-color: transparent;
+}
+
+.files-file .files-file-cancel .icon {
+    height: 100%;
 }
 
 .files-file-cancel:hover {

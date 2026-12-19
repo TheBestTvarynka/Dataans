@@ -11,6 +11,7 @@ use leptos::task::spawn_local;
 use self::groups::Groups;
 use self::sync_settings::SyncState;
 use crate::backend::{config_file_path, open_config_file, open_config_file_folder, open_theme_file};
+use crate::common::icons::{EditIcon, FolderIcon, GearIcon, GroupsIcon, RefreshIcon};
 use crate::notes::md_node::InlineCode;
 
 /// App info window section.
@@ -32,11 +33,11 @@ impl Section {
         }
     }
 
-    fn icon(self) -> &'static str {
+    fn icon(self) -> AnyView {
         match self {
-            Section::Groups => "/public/icons/groups.svg",
-            Section::Synchronization => "/public/icons/refresh.svg",
-            Section::Settings => "/public/icons/gear.svg",
+            Section::Groups => view! { <GroupsIcon /> }.into_any(),
+            Section::Synchronization => view! { <RefreshIcon /> }.into_any(),
+            Section::Settings => view! { <GearIcon /> }.into_any(),
         }
     }
 }
@@ -57,7 +58,7 @@ pub fn AppInfo() -> impl IntoView {
                             class:app-info-sections-item-selected=move || section.get() == item
                             on:click=move |_| set_section.set(item)
                         >
-                            <img alt="" src=item.icon() />
+                            {item.icon()}
                             <span>{item.name()}</span>
                         </button>
                     })
@@ -148,14 +149,14 @@ fn Settings() -> impl IntoView {
                 <span>"Config file:"</span>
                 {move || view! { <InlineCode code=config_file.get() /> }}
                 <button class="tool" title="Edit config file" on:click=open_config_file>
-                    <img alt="edit config file" src="/public/icons/edit-space.svg" />
+                    <EditIcon />
                 </button>
                 <button
                     class="tool"
                     title="Open config file location"
                     on:click=open_config_file_folder
                 >
-                    <img alt="open config file location" src="/public/icons/folder-light.svg" />
+                    <FolderIcon />
                 </button>
             </div>
             <label class="horizontal" title="Launch the app on system startup">
@@ -223,7 +224,7 @@ fn Settings() -> impl IntoView {
                                     title="Edit theme file"
                                     on:click=move |_| open_theme_file(theme.clone())
                                 >
-                                    <img alt="edit note" src="/public/icons/edit-space.svg" />
+                                    <EditIcon />
                                 </button>
                             </td>
                         </tr>

@@ -7,6 +7,7 @@ use uuid::Uuid;
 use web_sys::KeyboardEvent;
 
 use crate::backend::file::delete_file;
+use crate::common::icons::CreateNoteIcon;
 use crate::common::{Attachment, Files, TextArea};
 
 #[component]
@@ -106,7 +107,7 @@ pub fn Editor(space_id: SpaceId, #[prop(into)] create_note: Callback<(Note<'stat
                         on_upload=add_draft_files
                     />
                     <button on:click=move |_| create_note() title="Create note" class="tool">
-                        <img alt="create note" src="/public/icons/create-note-light.svg" />
+                        <CreateNoteIcon />
                     </button>
                 </div>
             </div>

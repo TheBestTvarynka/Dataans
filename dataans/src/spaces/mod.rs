@@ -22,6 +22,7 @@ use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
 use crate::backend::spaces::{list_spaces, on_select_space};
 use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
+use crate::common::icons::{RefreshIcon, SettingsIcon};
 use crate::dom::focus_element;
 
 #[component]
@@ -154,7 +155,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                             disabled=move || is_syncing.get()
                             on:click=start_full_sync
                         >
-                            <img alt="sync-icon" src="/public/icons/synchronize-light.svg" />
+                            <RefreshIcon />
                         </button>
                     }.into_any()
                 } else {
@@ -162,7 +163,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                 }}
                 <div style="display: inline-flex; width: 100%; justify-content: center; margin-bottom: 0.2em;">
                     <button class="tool" title="Settings" on:click=show_app_info_window>
-                        <img alt="settings" src="/public/icons/settings.svg" />
+                        <SettingsIcon />
                     </button>
                 </div>
             </div>

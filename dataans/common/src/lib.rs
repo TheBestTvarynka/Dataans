@@ -48,10 +48,50 @@ pub const DEFAULT_SPACE_AVATAR_PATH: &str = "/public/default_space_avatar.png";
 ///
 /// **Attention**: This structure do not validate anything. It's just a wrapper over
 /// the [HashMap]. It is still possible to set invalid color or invalid color name.
-#[derive(Serialize, Deserialize, Debug, Default)]
+#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq)]
 pub struct Theme(HashMap<String, String>);
 
 impl Theme {
+    /// Theme name of the light icon color.
+    pub const ICON_LIGHT_COLOR: &str = "icon-light-color";
+    /// Theme name of the dark icon color.
+    pub const ICON_DARK_COLOR: &str = "icon-dark-color";
+    /// Theme name of the danger color.
+    pub const DANGER_COLOR: &str = "danger-color";
+
+    /// Default light icon color.
+    ///
+    /// It is used when the theme does not set the [Theme::ICON_LIGHT_COLOR].
+    pub const DEFAULT_ICON_LIGHT_COLOR: &str = "#ababad";
+    /// Default dark icon color.
+    ///
+    /// It is used when the theme does not set the [Theme::ICON_DARK_COLOR].
+    pub const DEFAULT_ICON_DARK_COLOR: &str = "#232634";
+    /// Default danger color.
+    ///
+    /// It is used when the theme does not set the [Theme::DANGER_COLOR].
+    pub const DEFAULT_DANGER_COLOR: &str = "#e78284";
+
+    /// Returns the theme value by its name or `default` if the theme does not set it.
+    pub fn get_or<'theme>(&'theme self, name: &str, default: &'theme str) -> &'theme str {
+        self.0.get(name).map(String::as_str).unwrap_or(default)
+    }
+
+    /// Light icon color: for icons on dark backgrounds.
+    pub fn icon_light_color(&self) -> &str {
+        self.get_or(Self::ICON_LIGHT_COLOR, Self::DEFAULT_ICON_LIGHT_COLOR)
+    }
+
+    /// Dark icon color: for icons on light backgrounds.
+    pub fn icon_dark_color(&self) -> &str {
+        self.get_or(Self::ICON_DARK_COLOR, Self::DEFAULT_ICON_DARK_COLOR)
+    }
+
+    /// Danger color: for icons of dangerous actions.
+    pub fn danger_color(&self) -> &str {
+        self.get_or(Self::DANGER_COLOR, Self::DEFAULT_DANGER_COLOR)
+    }
+
     /// Converts [Theme] to the CSS string.
     pub fn to_css(&self) -> String {
         self.0.iter().fold(String::new(), |mut css, (key, value)| {

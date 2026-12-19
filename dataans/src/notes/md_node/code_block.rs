@@ -2,6 +2,7 @@ use leptos::html;
 use leptos::prelude::*;
 
 use crate::backend::parse_code;
+use crate::common::icons::{CopyIcon, IconColor};
 
 #[component]
 pub fn CodeBlock(code: String, lang: String) -> impl IntoView {
@@ -42,7 +43,7 @@ pub fn CodeBlock(code: String, lang: String) -> impl IntoView {
                         );
                     }
                 >
-                    <img alt="copy code" src="/public/icons/copy-dark.svg" />
+                    <CopyIcon color=IconColor::Dark />
                 </button>
             </div>
             <div class="code-block-wrapper" node_ref=code_container_ref>
