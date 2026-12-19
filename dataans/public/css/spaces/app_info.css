@@ -82,8 +82,8 @@
 .app-info-group {
     box-sizing: border-box;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    gap: 0.4em;
     padding: 0.4em;
     border: 1px solid var(--note-table-border-color);
     border-radius: 0.3em;
@@ -156,4 +156,82 @@
     display: flex;
     flex-direction: row;
     gap: 0.2em;
+}
+
+.app-info-group-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+button.app-info-group-name {
+    align-items: flex-start;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.app-info-group-chevron {
+    display: inline-block;
+    margin-right: 0.3em;
+    transition: transform 0.15s;
+}
+
+.app-info-group-chevron-expanded {
+    transform: rotate(90deg);
+}
+
+.app-info-group-spaces {
+    width: 100%;
+    padding-left: 1.2em;
+    box-sizing: border-box;
+}
+
+.app-info-group-spaces-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.4em 0;
+}
+
+.app-info-group-spaces-table td {
+    height: 2.6em;
+    padding: 0.4em 0.8em;
+    vertical-align: middle;
+}
+
+/* The id column is as narrow as the id: the name column takes the rest of the row. */
+.app-info-group-spaces-table td.app-info-group-space-id {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.app-info-group-spaces-table td.app-info-group-space-name {
+    padding: 0;
+    border-radius: 0.3em;
+}
+
+.app-info-group-spaces-table td.app-info-group-space-name:hover {
+    cursor: pointer;
+    background-color: var(--space-hover-background-color);
+}
+
+.app-info-group-space-name-content {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding-right: 0.8em;
+}
+
+/* Avatars are not always square: a non-square image is stretched to a square. */
+.app-info-group-space-avatar {
+    height: 3.4em;
+    width: 3.4em;
+    flex-shrink: 0;
+    object-fit: fill;
+    border-radius: 0.3em;
 }

@@ -20,7 +20,7 @@ use self::tools::Tools;
 use crate::FindNoteMode;
 use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
-use crate::backend::spaces::list_spaces;
+use crate::backend::spaces::{list_spaces, on_select_space};
 use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
 use crate::dom::focus_element;
 
@@ -50,6 +50,26 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
             set_notes.set(list_notes(space_id).await.expect("Notes listing should not fail"));
         });
     };
+
+    let t = leptoaster::expect_toaster();
+    spawn_local(async move {
+        try_exec!(
+            on_select_space(move |space_id| {
+                let space = global_state
+                    .with_untracked(|state| state.spaces.iter().find(|space| space.id == space_id).cloned());
+                if let Some(space) = space {
+                    set_find_node_mode.set(FindNoteMode::None);
+                    set_selected_space(space);
+                } else {
+                    warn!(?space_id, "Space to select not found");
+                }
+            })
+            .await,
+            "Failed to listen on space selection events",
+            t
+        );
+    });
+
     let focus_note = move |note_id: NoteId, space: OwnedSpace| {
         let space_id = space.id;
         set_selected_space_s.set(space);

@@ -1,11 +1,16 @@
-use common::group::{CreateGroup, Group};
+use common::Config;
+use common::group::{CreateGroup, Group, Id as GroupId};
 use common::profile::UserContext;
+use common::space::OwnedSpace;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::backend::convert_file_src;
 use crate::backend::groups::{create_group, delete_group, emit_groups_updated, join_group, leave_group, list_groups};
+use crate::backend::spaces::{emit_select_space, list_spaces};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::PhraseConfirm;
+use crate::notes::md_node::InlineCode;
 use crate::notes::short_month;
 
 /// Sync device groups: group list, group creation, and group deletion.
@@ -108,20 +113,36 @@ fn GroupItem(group: Group) -> impl IntoView {
         group.name
     );
 
+    let (is_expanded, set_is_expanded) = signal(false);
+
     view! {
         <div class="app-info-group">
-            <div class="app-info-group-name">
-                <b>{group.name.to_string()}</b>
-                <span class="app-info-section-description">{format!("Created at {created_at}")}</span>
-            </div>
-            <div class="app-info-group-actions">
-                <button class="button_cancel" on:click=move |_| set_show_leave_modal.set(true)>
-                    "Leave"
+            <div class="app-info-group-header">
+                <button
+                    class="app-info-group-name"
+                    title=move || if is_expanded.get() { "Hide group spaces" } else { "Show group spaces" }
+                    on:click=move |_| set_is_expanded.update(|is_expanded| *is_expanded = !*is_expanded)
+                >
+                    <b>
+                        <span class="app-info-group-chevron" class:app-info-group-chevron-expanded=is_expanded>
+                            "▸"
+                        </span>
+                        {group.name.to_string()}
+                    </b>
+                    <span class="app-info-section-description">{format!("Created at {created_at}")}</span>
                 </button>
-                <button class="button_danger" on:click=move |_| set_show_delete_modal.set(true)>
-                    "Delete"
-                </button>
+                <div class="app-info-group-actions">
+                    <button class="button_cancel" on:click=move |_| set_show_leave_modal.set(true)>
+                        "Leave"
+                    </button>
+                    <button class="button_danger" on:click=move |_| set_show_delete_modal.set(true)>
+                        "Delete"
+                    </button>
+                </div>
             </div>
+            <Show when=move || is_expanded.get()>
+                <GroupSpaces group_id />
+            </Show>
             <Show when=move || show_leave_modal.get()>
                 <PhraseConfirm
                     message=leave_message.clone()
@@ -137,6 +158,68 @@ fn GroupItem(group: Group) -> impl IntoView {
                 />
             </Show>
         </div>
+    }
+}
+
+/// The group spaces list.
+///
+/// Every space has a button that selects the space in the main window.
+#[component]
+fn GroupSpaces(group_id: GroupId) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+    // `None` means the spaces are not loaded yet.
+    let (spaces, set_spaces) = signal(Option::<Vec<OwnedSpace>>::None);
+
+    spawn_local(async move {
+        let spaces = try_exec!(list_spaces().await, "Failed to load spaces", toaster);
+        set_spaces.set(Some(
+            spaces.into_iter().filter(|space| space.group_id == group_id).collect(),
+        ));
+    });
+
+    view! {
+        <div class="app-info-group-spaces">
+            {move || match spaces.get() {
+                None => view! { <span class="app-info-section-description">"Loading spaces..."</span> }.into_any(),
+                Some(spaces) if spaces.is_empty() => {
+                    view! { <span class="app-info-section-description">"No spaces in this group."</span> }.into_any()
+                }
+                Some(spaces) => view! {
+                    <table class="app-info-group-spaces-table">
+                        {spaces.into_iter().map(|space| view! { <GroupSpace space /> }).collect_view()}
+                    </table>
+                }.into_any(),
+            }}
+        </div>
+    }
+}
+
+#[component]
+fn GroupSpace(space: OwnedSpace) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+    let global_config = expect_context::<RwSignal<Config>>();
+    let space_id = space.id;
+    // The config is loaded asynchronously: the avatar path is recomputed once the base path is known.
+    let avatar_src = move || global_config.with(|config| convert_file_src(space.avatar.path(), &config.app.base_path));
+    let select = move |_| {
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            try_exec!(emit_select_space(space_id).await, "Failed to select the space", toaster);
+        });
+    };
+
+    view! {
+        <tr>
+            <td class="app-info-group-space-id">
+                <InlineCode code=space_id.inner().to_string() />
+            </td>
+            <td class="app-info-group-space-name" on:click=select>
+                <div class="app-info-group-space-name-content">
+                    <img class="app-info-group-space-avatar" alt="space avatar image" src=avatar_src />
+                    <span>{space.name.to_string()}</span>
+                </div>
+            </td>
+        </tr>
     }
 }
 
