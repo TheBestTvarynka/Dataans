@@ -20,7 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::event::DataEvent;
-use common::group::Id as GroupId;
+use common::group::{Color, Id as GroupId};
 use common::note::{File as EventFile, FileId, FileStatus, Id as NoteId, MdText, Note as EventNote};
 use common::space::{Avatar, Id as SpaceId, Name as SpaceName, Space as EventSpace};
 use common::{CreationDate, DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH, UpdateDate};
@@ -41,8 +41,16 @@ use crate::dataans::keyring::Keyring;
 /// This enumeration lists all possible user operation types.
 ///
 /// The sync device group is the root entity, so its creation and removal are not operations.
+/// But the group color is changed after the group creation, so it is changed by the operation.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, Clone)]
 pub enum Operation<'data> {
+    /// Sets the group color.
+    ///
+    /// The group is created with the default color, so this operation always changes an existing group.
+    SetGroupColor {
+        group_id: GroupId,
+        color: Cow<'data, Color>,
+    },
     CreateNote(Cow<'data, Note>),
     UpdateNote(Cow<'data, Note>),
     DeleteNote(NoteId),
@@ -106,6 +114,7 @@ impl Operation<'_> {
     /// Returns operation name.
     pub fn name(&self) -> &str {
         match self {
+            Operation::SetGroupColor { .. } => "SetGroupColor",
             Operation::CreateNote(_) => "CreateNote",
             Operation::UpdateNote(_) => "UpdateNote",
             Operation::DeleteNote(_) => "DeleteNote",
@@ -137,6 +146,8 @@ impl Operation<'_> {
     /// The purged entity is removed, so `Purge*` operations are never purged by a later purging.
     pub fn body_entities(&self) -> Vec<Uuid> {
         match self {
+            // The group is not purgeable, so it is not an operation entity.
+            Operation::SetGroupColor { .. } => Vec::new(),
             Operation::CreateNote(note) | Operation::UpdateNote(note) => vec![note.id, note.space_id],
             Operation::CreateFile(file) => vec![file.id, file.space_id],
             Operation::CreateSpace(space) | Operation::UpdateSpace(space) => vec![space.id],
@@ -174,6 +185,7 @@ impl Operation<'_> {
                 avatar_id: Some(avatar_id),
             } => vec![(space_id.inner(), avatar_id.inner())],
             Operation::SetSpaceAvatar { avatar_id: None, .. }
+            | Operation::SetGroupColor { .. }
             | Operation::CreateSpace(_)
             | Operation::UpdateSpace(_)
             | Operation::DeleteSpace(_)
@@ -187,12 +199,19 @@ impl Operation<'_> {
 
     /// Resolves the operation group and all entities it involves.
     ///
-    /// Every operation (except `Purge*` ones) is also linked to the space its entities belong to.
+    /// Every operation (except `Purge*` ones and group operations) is also linked to the space its entities belong to.
     /// So, space purging purges all space operations.
+    /// Group operations (`SetGroupColor`) involve no entities: the group is not purgeable.
     ///
     /// The operation must be resolved before it is applied: the purged entity does not exist after applying.
     pub async fn scope(&self, connection: &mut SqliteConnection) -> Result<OperationScope, DbError> {
         let (space_id, group_id) = match self {
+            Operation::SetGroupColor { group_id, .. } => {
+                return Ok(OperationScope {
+                    group_id: *group_id,
+                    entities: Vec::new(),
+                });
+            }
             Operation::CreateSpace(space) => (SpaceId::from(space.id), GroupId::from(space.group_id)),
             Operation::UpdateSpace(space) => space_location(space.id.into(), connection).await?,
             Operation::DeleteSpace(id) | Operation::PurgeSpace(id) => space_location(*id, connection).await?,
@@ -235,6 +254,16 @@ impl Operation<'_> {
         let mut applied = AppliedOperation::default();
 
         match self {
+            Operation::SetGroupColor {
+                group_id: color_group_id,
+                color,
+            } => {
+                if SqliteDb::set_group_color(*color_group_id, color, operation_time, transaction).await? {
+                    let group = SqliteDb::group_by_id(*color_group_id, transaction).await?;
+
+                    applied.events.push(DataEvent::GroupUpdated(group.into()));
+                }
+            }
             Operation::CreateNote(note) => {
                 SqliteDb::add_note(note.as_ref(), operation_time, transaction).await?;
 

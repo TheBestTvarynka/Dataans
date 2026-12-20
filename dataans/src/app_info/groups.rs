@@ -1,19 +1,21 @@
 use common::Config;
-use common::group::{CreateGroup, Group, Id as GroupId};
+use common::group::{Color, CreateGroup, Group, Id as GroupId};
 use common::profile::UserContext;
 use common::space::OwnedSpace;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::backend::convert_file_src;
-use crate::backend::groups::{create_group, delete_group, emit_groups_updated, join_group, leave_group, list_groups};
+use crate::backend::groups::{
+    create_group, delete_group, emit_groups_updated, join_group, leave_group, list_groups, set_group_color,
+};
 use crate::backend::spaces::{emit_select_space, list_spaces};
 use crate::backend::sync::{sync_group, toast_sync_successful};
-use crate::common::PhraseConfirm;
+use crate::common::{PhraseConfirm, group_name_style};
 use crate::notes::md_node::InlineCode;
 use crate::notes::short_month;
 
-/// Sync device groups: group list, group creation, and group deletion.
+/// Sync device groups: group list, group creation, group color, and group deletion.
 #[component]
 pub fn Groups() -> impl IntoView {
     let groups = expect_context::<RwSignal<Vec<Group>>>();
@@ -67,6 +69,9 @@ pub fn Groups() -> impl IntoView {
     }
 }
 
+/// The group: its name, color, actions, and spaces.
+///
+/// The group is created with the default color: the user changes it here after the group creation.
 #[component]
 fn GroupItem(group: Group) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
@@ -82,6 +87,21 @@ fn GroupItem(group: Group) -> impl IntoView {
             let toaster = toaster.clone();
             spawn_local(async move {
                 try_exec!(leave_group(group_id).await, "Failed to leave the group", toaster);
+                reload_groups(groups, toaster).await;
+            });
+        }
+    };
+    let change_color = {
+        let toaster = toaster.clone();
+        move |ev| {
+            let color = Color::from(event_target_value(&ev));
+            let toaster = toaster.clone();
+            spawn_local(async move {
+                try_exec!(
+                    set_group_color(group_id, color).await,
+                    "Failed to change the group color",
+                    toaster
+                );
                 reload_groups(groups, toaster).await;
             });
         }
@@ -127,11 +147,21 @@ fn GroupItem(group: Group) -> impl IntoView {
                         <span class="app-info-group-chevron" class:app-info-group-chevron-expanded=is_expanded>
                             "▸"
                         </span>
-                        {group.name.to_string()}
+                        <span class="app-info-group-name-badge" style=group_name_style(&group.color)>
+                            {group.name.to_string()}
+                        </span>
                     </b>
                     <span class="app-info-section-description">{format!("Created at {created_at}")}</span>
                 </button>
                 <div class="app-info-group-actions">
+                    // The color is saved when the user closes the color picker, not on every picked color.
+                    <input
+                        type="color"
+                        class="app-info-group-color"
+                        title="Group color"
+                        prop:value=group.color.to_string()
+                        on:change=change_color
+                    />
                     <button class="button_cancel" on:click=move |_| set_show_leave_modal.set(true)>
                         "Leave"
                     </button>

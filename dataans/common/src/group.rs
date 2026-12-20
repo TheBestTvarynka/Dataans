@@ -38,6 +38,65 @@ impl fmt::Display for Name {
     }
 }
 
+/// Sync device group color: a CSS hex color (`#rrggbb`).
+///
+/// The app renders the group name with this background color.
+/// The group is created with the [DEFAULT_GROUP_COLOR]. The user can change it after the group creation.
+#[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq, From, Into, AsRef)]
+pub struct Color(String);
+
+/// The color of every new group.
+pub const DEFAULT_GROUP_COLOR: &str = "#70628a";
+
+impl Color {
+    /// Returns `true` if the color is a CSS hex color in the `#rrggbb` format.
+    pub fn is_valid(&self) -> bool {
+        self.0
+            .strip_prefix('#')
+            .is_some_and(|hex| hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+    }
+
+    /// Returns `true` if dark text is more readable on this color than light text.
+    ///
+    /// The color is light if its [relative luminance][1] is above the point where black and white text have the same contrast.
+    /// An invalid color is treated as dark.
+    ///
+    /// [1]: https://www.w3.org/TR/WCAG21/#dfn-relative-luminance
+    pub fn is_light(&self) -> bool {
+        const EQUAL_CONTRAST_LUMINANCE: f64 = 0.179;
+
+        if !self.is_valid() {
+            return false;
+        }
+
+        let channel = |index: usize| {
+            let value = u8::from_str_radix(&self.0[index..index + 2], 16).expect("color is valid");
+            let value = f64::from(value) / 255.0;
+
+            if value <= 0.04045 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+
+        EQUAL_CONTRAST_LUMINANCE < luminance
+    }
+}
+
+impl Default for Color {
+    fn default() -> Self {
+        Self(DEFAULT_GROUP_COLOR.to_owned())
+    }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Sync device group password.
 ///
 /// The app never stores the password: it derives the group master key from it.
@@ -85,6 +144,8 @@ pub struct Group {
     pub id: Id,
     /// Group name.
     pub name: Name,
+    /// Group color.
+    pub color: Color,
     /// Creation date.
     pub created_at: CreationDate,
 }
@@ -113,6 +174,35 @@ mod tests {
 
         assert!(!debug.contains("secret-password"));
         assert!(debug.contains("work"));
+    }
+
+    #[test]
+    fn color_validation() {
+        assert!(Color::default().is_valid());
+        assert!(Color::from("#A0b1C2".to_owned()).is_valid());
+
+        for invalid in [
+            "",
+            "#",
+            "70628a",
+            "#70628",
+            "#70628a0",
+            "#70628g",
+            "red",
+            "#７０６２８a",
+        ] {
+            assert!(!Color::from(invalid.to_owned()).is_valid(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn light_colors() {
+        for light in ["#ffffff", "#ffeb3b", "#a5d6a7", "#ababad"] {
+            assert!(Color::from(light.to_owned()).is_light(), "{light}");
+        }
+        for dark in [DEFAULT_GROUP_COLOR, "#000000", "#232634", "#1565c0", "invalid"] {
+            assert!(!Color::from(dark.to_owned()).is_light(), "{dark}");
+        }
     }
 
     #[test]

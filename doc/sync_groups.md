@@ -290,6 +290,14 @@ The group has a password, and the user is responsible for keeping it safe.
 There is no possibility to change the group's name or password.
 Both of them are permanent.
 
+**Group color.**
+The app renders the group name with the group color background.
+The group is created with the default color, and the user can change it only after the group creation.
+So, unlike the group creation, the color change is an ordinary synchronized operation: `SetGroupColor(group_id, color)`.
+The group row stores the color and its update time (last write wins).
+The operation involves no entities, because the group is never purged by entity purging.
+A device that joins the group has never updated it, so any color change downloaded from the sync server wins.
+
 The sync server does not track devices.
 When the device leaves the group, the application only deletes the group's data locally.
 The sync server keeps the group's data.

@@ -176,6 +176,31 @@ button.app-info-group-name {
     cursor: pointer;
 }
 
+.app-info-group-name-badge {
+    padding: 0.1em 0.4em;
+    border-radius: 0.3em;
+}
+
+/* The native color picker rendered as a color swatch. */
+.app-info-group-color {
+    width: 2em;
+    height: 2em;
+    padding: 0;
+    border: 1px solid var(--note-table-border-color);
+    border-radius: 0.3em;
+    background: none;
+    cursor: pointer;
+}
+
+.app-info-group-color::-webkit-color-swatch-wrapper {
+    padding: 0.15em;
+}
+
+.app-info-group-color::-webkit-color-swatch {
+    border: none;
+    border-radius: 0.2em;
+}
+
 .app-info-group-chevron {
     display: inline-block;
     margin-right: 0.3em;

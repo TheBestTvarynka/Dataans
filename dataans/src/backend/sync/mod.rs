@@ -3,7 +3,7 @@ pub(crate) mod event;
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
 use common::event::{DATA_EVENT, DataEvent, USER_CONTEXT_EVENT, UserContextEvent};
-use common::group::Id as GroupId;
+use common::group::{Group, Id as GroupId};
 use common::profile::{Sync, UserContext};
 use futures::StreamExt;
 use leptoaster::ToasterContext;
@@ -47,13 +47,22 @@ pub fn toast_sync_successful(toaster: &ToasterContext) {
     );
 }
 
-pub async fn on_data(data: RwSignal<GlobalState>) -> CommandResultEmpty {
+pub async fn on_data(data: RwSignal<GlobalState>, groups: RwSignal<Vec<Group>>) -> CommandResultEmpty {
     let mut events = event::listen::<DataEvent>(DATA_EVENT).await?;
 
     while let Some(event) = events.next().await {
         info!(?event, "Event received:");
 
         match event.payload {
+            DataEvent::GroupUpdated(group) => {
+                groups.update(|groups| {
+                    if let Some(local_group) = groups.iter_mut().find(|local_group| local_group.id == group.id) {
+                        *local_group = group;
+                    } else {
+                        warn!(group_id = ?group.id, "Received group update event for group that does not exist");
+                    }
+                });
+            }
             DataEvent::FileStatusUpdated(file_id, file_status) => {
                 data.update(|state| {
                     state.notes.iter_mut().for_each(|note| {

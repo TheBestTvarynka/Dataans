@@ -1,5 +1,7 @@
 mod operation;
 
+use common::CreationDate;
+use common::group::{Color, Group as EventGroup, Name as GroupName};
 use common::note::Id as NoteId;
 use common::space::Id as SpaceId;
 use dataans_crypto::MasterKey;
@@ -28,7 +30,13 @@ pub struct Group {
     ///
     /// All other group keys are derived from it.
     pub master_key: MasterKey,
+    /// The group color: a CSS hex color (`#rrggbb`).
+    pub color: String,
     pub created_at: OffsetDateTime,
+    /// The last-write-wins timestamp of the group color.
+    ///
+    /// The color is changed only by the [Operation::SetGroupColor] operation.
+    pub updated_at: OffsetDateTime,
 }
 
 impl FromRow<'_, SqliteRow> for Group {
@@ -42,8 +50,30 @@ impl FromRow<'_, SqliteRow> for Group {
                 index: "master_key".to_owned(),
                 source: Box::new(error),
             })?,
+            color: row.try_get("color")?,
             created_at: row.try_get("created_at")?,
+            updated_at: row.try_get("updated_at")?,
         })
+    }
+}
+
+impl From<Group> for EventGroup {
+    fn from(group: Group) -> Self {
+        let Group {
+            id,
+            name,
+            master_key: _,
+            color,
+            created_at,
+            updated_at: _,
+        } = group;
+
+        Self {
+            id: id.into(),
+            name: GroupName::from(name),
+            color: Color::from(color),
+            created_at: CreationDate::from(created_at),
+        }
     }
 }
 

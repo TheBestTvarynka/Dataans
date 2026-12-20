@@ -11,7 +11,7 @@ mod sync;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use common::group::{Group, Password};
+use common::group::{DEFAULT_GROUP_COLOR, Group, Password};
 use common::note::{File, OwnedNote};
 use common::profile::{Sync, SyncMode, UserProfile};
 use common::space::OwnedSpace;
@@ -286,6 +286,35 @@ fn create_group_rejects_invalid_data() {
     assert!(error.contains("group with the same name already exists"), "{error}");
 
     assert_eq!(app.call::<Vec<Group>>("list_groups", json!({})).len(), 1);
+}
+
+#[test]
+fn set_group_color() {
+    let app = TestApp::new();
+    let work = app.add_group("work");
+    let personal = app.add_group("personal");
+    assert_eq!(work.color.as_ref(), DEFAULT_GROUP_COLOR);
+
+    app.call::<()>("set_group_color", json!({ "groupId": work.id, "color": "#123abc" }));
+
+    let groups = app.call::<Vec<Group>>("list_groups", json!({}));
+    assert_eq!(groups[0].color.as_ref(), "#123abc");
+    assert_eq!(groups[1], personal);
+
+    for invalid in ["", "red", "#123", "123abc0", "#12345g"] {
+        let error = app.call_err("set_group_color", json!({ "groupId": work.id, "color": invalid }));
+        assert!(error.contains("invalid group color"), "{error}");
+    }
+    let error = app.call_err(
+        "set_group_color",
+        json!({ "groupId": Uuid::new_v4(), "color": "#123abc" }),
+    );
+    assert!(error.contains("not found"), "{error}");
+
+    assert_eq!(
+        app.call::<Vec<Group>>("list_groups", json!({}))[0].color.as_ref(),
+        "#123abc"
+    );
 }
 
 #[test]

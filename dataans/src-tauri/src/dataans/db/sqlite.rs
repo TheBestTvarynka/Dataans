@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use common::group::Id as GroupId;
+use common::group::{Color, Id as GroupId};
 use common::note::{FileId, Id as NoteId};
 use common::space::Id as SpaceId;
 use sqlx::{Sqlite, SqliteConnection, Transaction};
@@ -13,7 +13,7 @@ use super::*;
 
 macro_rules! group_columns {
     () => {
-        "id, name, master_key, created_at"
+        "id, name, master_key, color, created_at, updated_at"
     };
 }
 macro_rules! space_columns {
@@ -73,18 +73,49 @@ impl SqliteDb {
             id,
             name,
             master_key,
+            color,
             created_at,
+            updated_at,
         } = group;
 
-        sqlx::query("INSERT INTO groups (id, name, master_key, created_at) VALUES (?1, ?2, ?3, ?4)")
-            .bind(id)
-            .bind(name)
-            .bind(master_key.expose_secret().as_slice())
-            .bind(created_at)
+        sqlx::query(
+            "INSERT INTO groups (id, name, master_key, color, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(master_key.expose_secret().as_slice())
+        .bind(color)
+        .bind(created_at)
+        .bind(updated_at)
+        .execute(&mut **transaction)
+        .await?;
+
+        Ok(())
+    }
+
+    /// Sets the group color if the current color is older than `now` (last write wins).
+    ///
+    /// Returns `true` if the color was changed.
+    pub async fn set_group_color(
+        group_id: GroupId,
+        color: &Color,
+        now: OffsetDateTime,
+        transaction: &mut Transaction<'_, Sqlite>,
+    ) -> Result<bool, DbError> {
+        let group = SqliteDb::group_by_id(group_id, transaction).await?;
+
+        if now <= group.updated_at {
+            return Ok(false);
+        }
+
+        sqlx::query("UPDATE groups SET color = ?1, updated_at = ?2 WHERE id = ?3")
+            .bind(color.as_ref())
+            .bind(now)
+            .bind(group_id.inner())
             .execute(&mut **transaction)
             .await?;
 
-        Ok(())
+        Ok(true)
     }
 
     /// Removes the group and all its data from the local database.
@@ -867,6 +898,23 @@ impl Db for SqliteDb {
         let mut transaction = self.pool.begin_untracked().await?;
 
         SqliteDb::add_group(group, &mut transaction).await?;
+        transaction.commit().await?;
+
+        Ok(())
+    }
+
+    #[instrument(ret, skip(self))]
+    async fn set_group_color(&self, group_id: GroupId, color: &Color) -> Result<(), DbError> {
+        let mut transaction = self
+            .pool
+            .begin(Operation::SetGroupColor {
+                group_id,
+                color: Cow::Borrowed(color),
+            })
+            .await?;
+        let now = transaction.now();
+
+        SqliteDb::set_group_color(group_id, color, now, transaction.transaction()).await?;
         transaction.commit().await?;
 
         Ok(())
