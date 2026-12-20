@@ -73,4 +73,7 @@ body {
 
     --success-text-color: #57cba4;
     --danger-color: #e78284;
+
+    --icon-light-color: #ababad;
+    --icon-dark-color: #232634;
 }
