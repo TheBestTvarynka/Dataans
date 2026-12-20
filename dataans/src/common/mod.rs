@@ -1,6 +1,7 @@
 mod attachment;
 mod confirmation;
 mod file;
+pub mod icons;
 mod menu;
 mod phrase_confirmation;
 mod textarea;

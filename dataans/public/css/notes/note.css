@@ -170,12 +170,11 @@
     cursor: pointer;
 }
 
-.code-block-tool img {
+.code-block-tool .icon {
     height: 100%;
-    width: auto;
 }
 
-.code-block-tool img:hover {
+.code-block-tool .icon:hover {
     cursor: pointer;
 }
 

@@ -1,11 +1,13 @@
 use leptos::callback::Callback;
 use leptos::prelude::*;
 
+use crate::common::icons::{IconColor, MoreIcon};
+
 /// An item of the [MoreMenu].
 #[derive(Clone)]
 pub struct MenuItem {
-    /// Path to the item icon.
-    pub icon: &'static str,
+    /// Item icon.
+    pub icon: ViewFn,
     /// Item label.
     pub label: &'static str,
     /// Runs when the user selects the item.
@@ -45,13 +47,13 @@ pub fn MoreMenu(
             {match icon {
                 MenuIcon::Light => view! {
                     <button title="More actions" class="tool" on:click=move |_| set_show_items.set(true)>
-                        <img alt="more actions" src="/public/icons/more_light.svg" />
+                        <MoreIcon />
                     </button>
                 }.into_any(),
                 MenuIcon::LightOnHover => view! {
                     <button title="More actions" class="menu-trigger" on:click=move |_| set_show_items.set(true)>
-                        <img alt="more actions" class="menu-trigger-icon" src="/public/icons/more.svg" />
-                        <img alt="more actions" class="menu-trigger-icon-hover" src="/public/icons/more_light.svg" />
+                        <MoreIcon color=IconColor::Dark class="menu-trigger-icon" />
+                        <MoreIcon class="menu-trigger-icon-hover" />
                     </button>
                 }.into_any(),
             }}
@@ -68,7 +70,7 @@ pub fn MoreMenu(
                                     on_select.run(());
                                 }
                             >
-                                <img alt="" src=icon />
+                                {icon.run()}
                                 <span>{label}</span>
                             </button>
                         })

@@ -32,12 +32,11 @@
     /* border-color: var(--spaces-tools-border-color); */
 }
 
-.tool img {
+.tool .icon {
     height: 100%;
-    width: auto;
 }
 
-.tool img:hover {
+.tool .icon:hover {
     cursor: pointer;
 }
 
@@ -47,7 +46,7 @@
 }
 
 /* The sync button spins while the synchronization is in progress. */
-.tool.syncing img {
+.tool.syncing .icon {
     animation: tool-spin 1s linear infinite;
 }
 

@@ -8,6 +8,7 @@ use markdown::mdast::{Node, Text};
 use time::{Month, OffsetDateTime};
 
 use crate::backend::notes::{add_note_file, purge_note, remove_note_file};
+use crate::common::icons::{AcceptIcon, CancelIcon, CopyIcon, DeleteIcon, EditIcon, PurgeIcon};
 use crate::common::{Attachment, Confirm, Files, MenuItem, MoreMenu, PhraseConfirm, TextArea};
 use crate::notes::md_node::render_md_node;
 
@@ -141,12 +142,12 @@ pub fn Note(
 
     let more_actions = vec![
         MenuItem {
-            icon: "/public/icons/delete-light.svg",
+            icon: ViewFn::from(|| view! { <DeleteIcon /> }),
             label: "Delete note",
             on_select: Callback::new(move |_| set_show_modal.set(true)),
         },
         MenuItem {
-            icon: "/public/icons/purge.svg",
+            icon: ViewFn::from(|| view! { <PurgeIcon /> }),
             label: "Purge note",
             on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
         },
@@ -186,14 +187,14 @@ pub fn Note(
                             );
                         }
                     >
-                        <img alt="edit note" src="/public/icons/copy-light.svg" />
+                        <CopyIcon />
                     </button>
                     <button
                         class="tool"
                         title="Edit note"
                         on:click=move |_| set_edit_mode.set(true)
                     >
-                        <img alt="edit note" src="/public/icons/edit-space.svg" />
+                        <EditIcon />
                     </button>
                     <Attachment id=note_id.to_string() space_id on_upload=attach_files />
                     <MoreMenu items=more_actions open_down=true />
@@ -226,14 +227,14 @@ pub fn Note(
                                     title="Discard changed"
                                     on:click=move |_| cancel_editing()
                                 >
-                                    <img alt="discard" src="/public/icons/cancel-light.svg" />
+                                    <CancelIcon />
                                 </button>
                                 <button
                                     class="tool"
                                     title="Save changes"
                                     on:click=move |_| update_note_fn()
                                 >
-                                    <img alt="save" src="/public/icons/accept-light.svg" />
+                                    <AcceptIcon />
                                 </button>
                             </div>
                         </div>

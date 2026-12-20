@@ -44,7 +44,7 @@
     background-color: var(--space-selected-background-color);
 }
 
-.app-info-sections-item img {
+.app-info-sections-item .icon {
     height: 1.4em;
     width: 1.4em;
 }

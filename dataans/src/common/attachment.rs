@@ -10,6 +10,8 @@ use uuid::Uuid;
 use wasm_bindgen::JsCast;
 use web_sys::{Blob, HtmlInputElement};
 
+use crate::common::icons::AttachmentIcon;
+
 /// File attachment button.
 ///
 /// Uploads the selected files to the space and passes them to `on_upload`.
@@ -44,7 +46,7 @@ pub fn Attachment(id: String, space_id: SpaceId, #[prop(into)] on_upload: Callba
     view! {
         <button class="tool" title="Attach files">
             <label for=format!("attachment_{}", id)>
-                <img alt="attach file" src="/public/icons/attachment-light.svg" />
+                <AttachmentIcon />
             </label>
             <input id=format!("attachment_{}", id) type="file" multiple=true style="display: none" on:input=handle_files_upload />
         </button>

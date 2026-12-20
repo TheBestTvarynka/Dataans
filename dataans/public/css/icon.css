@@ -1,0 +1,20 @@
+/* Inline SVG icon. The icon color is set by the icon component from the theme. */
+.icon {
+    position: relative;
+    display: inline-block;
+    height: 1em;
+    aspect-ratio: 1 / 1;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+/*
+ * The SVG is positioned absolutely, so it does not take part in the icon box sizing.
+ * Otherwise, the inline SVG with a percentage width falls back to the default 300x150 size in shrink-to-fit containers (e.g., buttons).
+ */
+.icon > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}

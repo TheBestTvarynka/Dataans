@@ -3,6 +3,10 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::backend::file::{open, purge_file, reveal, save_file_as};
+use crate::common::icons::{
+    CancelIcon, DownloadIcon, FileBrokenIcon, FileDownloadIcon, FileIcon, FileUploadIcon, FolderIcon, IconColor,
+    PurgeIcon,
+};
 use crate::common::{MenuIcon, MenuItem, MoreMenu, PhraseConfirm};
 
 /// A file with its actions: reveal, open, save as, purge, and delete.
@@ -35,10 +39,16 @@ pub fn File(
     };
 
     let icon = match file.status {
-        FileStatus::ExistAndUploaded => "/public/icons/file-dark.svg",
-        FileStatus::ExistAndNotUploaded => "/public/icons/file-upload-dark.svg",
-        FileStatus::NotExistAndUploaded => "/public/icons/file-download-dark.svg",
-        FileStatus::NotExistAndNotUploaded => "/public/icons/file-broken-dark.svg",
+        FileStatus::ExistAndUploaded => view! { <FileIcon color=IconColor::Dark class="files-file-icon" /> }.into_any(),
+        FileStatus::ExistAndNotUploaded => {
+            view! { <FileUploadIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
+        }
+        FileStatus::NotExistAndUploaded => {
+            view! { <FileDownloadIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
+        }
+        FileStatus::NotExistAndNotUploaded => {
+            view! { <FileBrokenIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
+        }
     };
 
     let purge = {
@@ -59,7 +69,7 @@ pub fn File(
         let delete_file_data = file.clone();
         vec![
             MenuItem {
-                icon: "/public/icons/download-light.svg",
+                icon: ViewFn::from(|| view! { <DownloadIcon /> }),
                 label: "Save as...",
                 on_select: Callback::new(move |_| {
                     let file = save_as_file.clone();
@@ -69,12 +79,12 @@ pub fn File(
                 }),
             },
             MenuItem {
-                icon: "/public/icons/purge.svg",
+                icon: ViewFn::from(|| view! { <PurgeIcon /> }),
                 label: "Purge",
                 on_select: Callback::new(move |_| set_show_purge_modal.set(true)),
             },
             MenuItem {
-                icon: "/public/icons/cancel-light.svg",
+                icon: ViewFn::from(|| view! { <CancelIcon /> }),
                 label: "Delete",
                 on_select: Callback::new(move |_| delete_file.run((delete_file_data.clone(),))),
             },
@@ -85,8 +95,10 @@ pub fn File(
 
     view! {
         <div class="files-file">
-            <img alt="" title="open file location" src="/public/icons/folder-dark.svg" class="files-file-cancel" on:click=reveal_file />
-            <img src=icon alt="" class="files-file-icon" />
+            <button title="Open file location" class="files-file-cancel" on:click=reveal_file>
+                <FolderIcon color=IconColor::Dark />
+            </button>
+            {icon}
             <span title="click to open the file" on:click=open_file>{file.name.clone()}</span>
             <MoreMenu items=actions icon=MenuIcon::LightOnHover />
             <Show when=move || show_purge_modal.get()>

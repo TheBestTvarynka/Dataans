@@ -3,6 +3,8 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::common::icons::{CloudBackupIcon, IconColor, SignOutIcon};
+
 #[component]
 pub fn SyncSettings(context: UserContext) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
@@ -24,7 +26,7 @@ pub fn SyncSettings(context: UserContext) -> impl IntoView {
             <div class="horizontal">
                 <input type="text" class="input" value=url style="flex-grow: 1;" disabled=true />
                 <button title="Sign out" class="tool" on:click=move |_| sign_out.run(())>
-                    <img alt="cloud-icon" src="/public/icons/sign-out.svg" />
+                    <SignOutIcon color=IconColor::Danger />
                 </button>
             </div>
             {match mode {
@@ -66,7 +68,7 @@ pub fn SetUpSync() -> impl IntoView {
         <div class="horizontal">
             <input type="text" class="input" value="https://backup.dataans.com/" style="flex-grow: 1;" node_ref=web_server_url_ref />
             <button on:click=move |_| show_auth_window.run(()) title="Set up back up & sync" class="tool">
-                <img alt="cloud-icon" src="/public/icons/cloud-backup-light.svg" />
+                <CloudBackupIcon />
             </button>
         </div>
     }
