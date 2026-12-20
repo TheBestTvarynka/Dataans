@@ -16,7 +16,9 @@ pub const SEARCH_NOTE_INPUT_ID: &str = "search-note-input";
 #[component]
 pub fn Tools(
     spaces_minimized: Signal<bool>,
-    set_spaces_minimized: SignalSetter<bool>,
+    toggle_spaces_bar: Callback<()>,
+    /// The spaces bar can not be minimized in the notes search mode.
+    is_searching: Signal<bool>,
     set_find_node_mode: SignalSetter<FindNoteMode>,
     set_query: SignalSetter<String>,
     config: Config,
@@ -34,16 +36,16 @@ pub fn Tools(
     };
 
     let key_bindings = &config.key_bindings;
-    let toggle_spaces_bar = key_bindings.toggle_spaces_bar.clone();
+    let toggle_spaces_bar_key = key_bindings.toggle_spaces_bar.clone();
     let create_space = key_bindings.create_space.clone();
     let find_note = key_bindings.find_note.clone();
     let open_app_info = key_bindings.open_app_info.clone();
     let toaster = leptoaster::expect_toaster();
 
     let _ = use_event_listener(use_document(), keydown, move |ev| {
-        if toggle_spaces_bar.matches(&ev) {
+        if toggle_spaces_bar_key.matches(&ev) {
             ev.prevent_default();
-            set_spaces_minimized.set(!spaces_minimized.get());
+            toggle_spaces_bar.run(());
         }
 
         if create_space.matches(&ev) {
@@ -92,13 +94,15 @@ pub fn Tools(
                 on:keydown=key_down
                 // prop:value=space_name
             />
-            <button class="tool" title="Toggle panel" on:click=move |_| set_spaces_minimized.set(!spaces_minimized.get())>
-                {move || if spaces_minimized.get() {
-                    view! { <SideRightIcon /> }.into_any()
-                } else {
-                    view! { <SideLeftIcon /> }.into_any()
-                }}
-            </button>
+            <Show when=move || !is_searching.get()>
+                <button class="tool" title="Toggle panel" on:click=move |_| toggle_spaces_bar.run(())>
+                    {move || if spaces_minimized.get() {
+                        view! { <SideRightIcon /> }.into_any()
+                    } else {
+                        view! { <SideLeftIcon /> }.into_any()
+                    }}
+                </button>
+            </Show>
         </div>
     }
 }

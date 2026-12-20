@@ -5,7 +5,7 @@ pub mod tools;
 
 use common::Config;
 use common::note::Id as NoteId;
-use common::profile::{Sync, SyncMode, UserContext};
+use common::profile::{SpacesBarState, Sync, SyncMode, UserContext};
 use common::space::OwnedSpace;
 use leptos::ev::keydown;
 use leptos::prelude::*;
@@ -22,7 +22,7 @@ use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
 use crate::backend::spaces::{list_spaces, on_select_space};
 use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
-use crate::backend::ui_state::set_spaces_bar_minimized as save_spaces_bar_minimized;
+use crate::backend::ui_state::set_spaces_bar_state as save_spaces_bar_state;
 use crate::common::icons::{RefreshIcon, SettingsIcon};
 use crate::dom::focus_element;
 
@@ -43,7 +43,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
     let (find_note_mode, set_find_node_mode) = create_slice(
         global_state,
         |state| state.find_note_mode.clone(),
-        |state, find_note_mode| state.set_find_note_mode(find_note_mode),
+        |state, find_note_mode| state.find_note_mode = find_note_mode,
     );
     let set_selected_space = move |space: OwnedSpace| {
         let space_id = space.id;
@@ -80,15 +80,17 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
             focus_element(note_id.to_string());
         });
     };
-    let spaces_minimized = Signal::derive(move || global_state.with(|state| state.spaces_bar_minimized()));
-    let set_spaces_minimized = SignalSetter::map(move |minimized: bool| {
+    let spaces_minimized =
+        Signal::derive(move || global_state.with(|state| state.spaces_bar_state() == SpacesBarState::Minimized));
+    let toggle_spaces_bar = Callback::new(move |()| {
+        let spaces_bar = global_state.with_untracked(|state| state.spaces_bar.toggled());
         let save = global_state
-            .try_update(|state| state.set_spaces_bar_minimized(minimized))
+            .try_update(|state| state.set_spaces_bar_state(spaces_bar))
             .unwrap_or(false);
         if save {
             spawn_local(async move {
                 // The app works fine without the saved spaces list state, so the error is only logged.
-                if let Err(error) = save_spaces_bar_minimized(minimized).await {
+                if let Err(error) = save_spaces_bar_state(spaces_bar).await {
                     error!(?error, "Failed to save the spaces bar state");
                 }
             });
@@ -113,7 +115,8 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
             {move || view! {
                 <Tools
                     spaces_minimized
-                    set_spaces_minimized
+                    toggle_spaces_bar
+                    is_searching=Signal::derive(move || find_note_mode.get() != FindNoteMode::None)
                     set_find_node_mode
                     set_query=set_query.into()
                     config=global_config.get()
@@ -134,7 +137,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                         });
 
                         view! {
-                            <FoundNotesList config query search_in_space=space spaces_minimized focus_note />
+                            <FoundNotesList config query search_in_space=space focus_note />
                         }
                     }.into_any(),
                 }

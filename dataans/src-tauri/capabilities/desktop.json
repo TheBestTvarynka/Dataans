@@ -40,7 +40,7 @@
     "dataans:allow-profile",
     "dataans:allow-set-sync-options",
     "dataans:allow-ui-state",
-    "dataans:allow-set-spaces-bar-minimized",
+    "dataans:allow-set-spaces-bar-state",
     "global-shortcut:default",
     "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",

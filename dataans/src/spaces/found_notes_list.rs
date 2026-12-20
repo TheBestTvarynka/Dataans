@@ -17,7 +17,6 @@ pub fn FoundNotesList(
     #[allow(unused_variables)] config: Config,
     #[prop(into)] query: Signal<String>,
     search_in_space: Option<OwnedSpace>,
-    spaces_minimized: Signal<bool>,
     #[prop(into)] focus_note: Callback<(NoteId, OwnedSpace), ()>,
 ) -> impl IntoView {
     let (selected_note, set_selected_note) = signal(None);
@@ -103,21 +102,12 @@ pub fn FoundNotesList(
             {move || if let Some(space) = search_in_space.clone() {
                 let base_path = global_config.get().app.base_path.clone();
 
-                if spaces_minimized.get() {
-                    view! {
-                        <div class="note-search-options">
-                            <span class="note-search-label">"in:"</span>
-                            <Space space base_path set_selected_space=|_: OwnedSpace| {} selected=true minimized=spaces_minimized />
-                        </div>
-                    }.into_any()
-                } else {
-                    view! {
-                        <div class="note-search-options">
-                            <span class="note-search-label">"Search notes in:"</span>
-                            <Space space base_path set_selected_space=|_: OwnedSpace| {} selected=true minimized=spaces_minimized />
-                        </div>
-                    }.into_any()
-                }
+                view! {
+                    <div class="note-search-options">
+                        <span class="note-search-label">"Search notes in:"</span>
+                        <Space space base_path set_selected_space=|_: OwnedSpace| {} selected=true minimized=Signal::from(false) />
+                    </div>
+                }.into_any()
             } else {
                 ().into_any()
             }}
@@ -125,14 +115,8 @@ pub fn FoundNotesList(
                 fallback=move || view! { <span>"Loading notes..."</span> }
             >
                 {move || found_notes.get()
-                    .map(|notes| if spaces_minimized.get() {
-                        view! {
-                            <span class="note-search-label">{format!("{}", notes.len())}</span>
-                        }
-                    } else {
-                        view! {
-                            <span class="note-search-label">{format!("Found {} notes:", notes.len())}</span>
-                        }
+                    .map(|notes| view! {
+                        <span class="note-search-label">{format!("Found {} notes:", notes.len())}</span>
                     })}
                 {move || found_notes.get()
                     .map(|notes| notes.into_iter().map(|note| {
@@ -143,7 +127,6 @@ pub fn FoundNotesList(
                         view! {
                             <NotePreview
                                 note
-                                minimized=spaces_minimized
                                 selected=is_selected
                                 base_path
                                 set_selected_note=move |id| {

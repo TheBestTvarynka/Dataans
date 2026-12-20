@@ -40,7 +40,7 @@ fn main() {
             "sign_in",
             "sign_out",
             "ui_state",
-            "set_spaces_bar_minimized",
+            "set_spaces_bar_state",
         ]),
     ))
     .expect("Tauri app build should not fail")

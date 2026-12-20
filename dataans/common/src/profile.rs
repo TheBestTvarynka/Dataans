@@ -59,24 +59,36 @@ pub struct UserContext {
     pub sync_config: Sync,
 }
 
+/// Spaces bar state.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SpacesBarState {
+    /// The spaces bar shows space avatars and names.
+    Expanded,
+    /// The spaces bar shows only space avatars.
+    #[default]
+    Minimized,
+}
+
+impl SpacesBarState {
+    /// Returns the opposite state.
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Expanded => Self::Minimized,
+            Self::Minimized => Self::Expanded,
+        }
+    }
+}
+
 /// UI state.
 ///
 /// The app remembers the UI state between restarts.
 /// It is stored in the user profile directory and does not depend on the sign-in.
 /// Missing fields get their default values, so older UI state files are still loaded.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct UiState {
-    /// The spaces bar shows only space avatars (without names).
+    /// The spaces list state.
     ///
-    /// This is the spaces list state: the bar is always expanded in the notes search mode.
-    pub spaces_bar_minimized: bool,
-}
-
-impl Default for UiState {
-    fn default() -> Self {
-        Self {
-            spaces_bar_minimized: true,
-        }
-    }
+    /// The spaces bar is always expanded in the notes search mode.
+    pub spaces_bar: SpacesBarState,
 }

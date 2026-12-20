@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use common::group::{Group, Password};
 use common::note::{File, OwnedNote};
-use common::profile::{Sync, SyncMode, UiState, UserProfile};
+use common::profile::{SpacesBarState, Sync, SyncMode, UiState, UserProfile};
 use common::space::OwnedSpace;
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
 use dataans_crypto::MasterKey;
@@ -318,17 +318,23 @@ fn spaces_bar_state_is_remembered() {
     let app = TestApp::new();
 
     // The spaces bar is minimized by default.
-    assert!(app.call::<UiState>("ui_state", json!({})).spaces_bar_minimized);
+    assert_eq!(
+        app.call::<UiState>("ui_state", json!({})).spaces_bar,
+        SpacesBarState::Minimized
+    );
 
-    app.call::<()>("set_spaces_bar_minimized", json!({ "minimized": false }));
-    assert!(!app.call::<UiState>("ui_state", json!({})).spaces_bar_minimized);
+    app.call::<()>("set_spaces_bar_state", json!({ "spacesBar": "Expanded" }));
+    assert_eq!(
+        app.call::<UiState>("ui_state", json!({})).spaces_bar,
+        SpacesBarState::Expanded
+    );
 
     // The app restart.
     let state = block_on(DataansState::init(
         app.app_data.path().join("db"),
         Arc::from(app.app_data.path()),
     ));
-    assert!(!state.ui_state_service.ui_state().spaces_bar_minimized);
+    assert_eq!(state.ui_state_service.ui_state().spaces_bar, SpacesBarState::Expanded);
 }
 
 #[test]

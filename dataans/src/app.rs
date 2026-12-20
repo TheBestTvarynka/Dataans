@@ -1,6 +1,6 @@
 use common::group::Group;
 use common::note::Note;
-use common::profile::UserContext;
+use common::profile::{SpacesBarState, UserContext};
 use common::space::{Id as SpaceId, OwnedSpace, sort_spaces};
 use common::{Config, CreationDate, Theme};
 use leptoaster::*;
@@ -38,16 +38,11 @@ pub struct GlobalState {
     pub spaces: Vec<OwnedSpace>,
     pub notes: Vec<Note<'static>>,
     pub selected_space: Option<OwnedSpace>,
-    /// The spaces list state: the spaces bar shows only space avatars.
+    /// The spaces list state.
     ///
     /// It is saved in the user profile, so the app remembers it after the restart and the notes search.
-    /// Use [GlobalState::spaces_bar_minimized] to get the current spaces bar state.
-    pub minimize_spaces: bool,
-    /// The spaces bar state in the notes search mode.
-    ///
-    /// The spaces bar is expanded every time the notes search starts. This state is not saved.
-    minimize_found_notes: bool,
-    /// Change the mode only through [GlobalState::set_find_note_mode].
+    /// Use [GlobalState::spaces_bar_state] to get the current spaces bar state.
+    pub spaces_bar: SpacesBarState,
     pub find_note_mode: FindNoteMode,
     /// The user is creating a new space.
     ///
@@ -61,8 +56,7 @@ impl Default for GlobalState {
             spaces: Default::default(),
             notes: Default::default(),
             selected_space: Default::default(),
-            minimize_spaces: true,
-            minimize_found_notes: false,
+            spaces_bar: SpacesBarState::Minimized,
             find_note_mode: Default::default(),
             creating_space: false,
         }
@@ -71,36 +65,26 @@ impl Default for GlobalState {
 
 impl GlobalState {
     /// Returns the current spaces bar state.
-    pub fn spaces_bar_minimized(&self) -> bool {
+    ///
+    /// The spaces bar is always expanded in the notes search mode.
+    pub fn spaces_bar_state(&self) -> SpacesBarState {
         match self.find_note_mode {
-            FindNoteMode::None => self.minimize_spaces,
-            FindNoteMode::FindNote { .. } => self.minimize_found_notes,
+            FindNoteMode::None => self.spaces_bar,
+            FindNoteMode::FindNote { .. } => SpacesBarState::Expanded,
         }
     }
 
-    /// Minimizes or expands the spaces bar.
+    /// Sets the spaces list state.
     ///
-    /// Returns `true` if the spaces list state has changed and must be saved.
-    pub fn set_spaces_bar_minimized(&mut self, minimized: bool) -> bool {
-        let state = match self.find_note_mode {
-            FindNoteMode::None => &mut self.minimize_spaces,
-            FindNoteMode::FindNote { .. } => &mut self.minimize_found_notes,
-        };
-        let changed = *state != minimized;
-        *state = minimized;
-
-        changed && self.find_note_mode == FindNoteMode::None
-    }
-
-    /// Enters or leaves the notes search mode.
-    ///
-    /// The spaces bar is always expanded when the notes search starts.
-    /// The spaces list state is restored when the notes search ends.
-    pub fn set_find_note_mode(&mut self, find_note_mode: FindNoteMode) {
-        if find_note_mode != FindNoteMode::None {
-            self.minimize_found_notes = false;
+    /// The spaces bar can not be minimized in the notes search mode, so the state is not changed there.
+    /// Returns `true` if the state has changed and must be saved.
+    pub fn set_spaces_bar_state(&mut self, spaces_bar: SpacesBarState) -> bool {
+        if self.find_note_mode != FindNoteMode::None || self.spaces_bar == spaces_bar {
+            return false;
         }
-        self.find_note_mode = find_note_mode;
+        self.spaces_bar = spaces_bar;
+
+        true
     }
 
     /// Replaces all spaces.
@@ -232,7 +216,7 @@ pub fn App() -> impl IntoView {
     let t = toaster.clone();
     spawn_local(async move {
         let ui_state = try_exec!(ui_state().await, "Failed to load the UI state", t);
-        app_data.update(|state| state.minimize_spaces = ui_state.spaces_bar_minimized);
+        app_data.update(|state| state.spaces_bar = ui_state.spaces_bar);
     });
 
     let theme = expect_context::<RwSignal<Theme>>();

@@ -39,7 +39,7 @@ pub fn Notes() -> impl IntoView {
     let (_, set_find_node_mode) = create_slice(
         global_state,
         |_state| (),
-        |state, find_note_mode| state.set_find_note_mode(find_note_mode),
+        |state, find_note_mode| state.find_note_mode = find_note_mode,
     );
 
     let (notes, set_notes) = create_slice(

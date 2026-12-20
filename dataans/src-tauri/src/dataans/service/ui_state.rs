@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use common::profile::UiState;
+use common::profile::{SpacesBarState, UiState};
 
 use crate::dataans::DataansError;
 
@@ -48,11 +48,11 @@ impl UiStateService {
         *self.ui_state.lock().unwrap()
     }
 
-    pub fn set_spaces_bar_minimized(&self, minimized: bool) -> Result<(), DataansError> {
+    pub fn set_spaces_bar_state(&self, spaces_bar: SpacesBarState) -> Result<(), DataansError> {
         let mut ui_state = self.ui_state.lock().unwrap();
 
         let mut new_ui_state = *ui_state;
-        new_ui_state.spaces_bar_minimized = minimized;
+        new_ui_state.spaces_bar = spaces_bar;
         // The file is written under the lock, so concurrent updates are written in the same order they are applied.
         fs::write(&self.ui_state_path, serde_json::to_vec(&new_ui_state)?)?;
         *ui_state = new_ui_state;

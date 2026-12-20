@@ -161,7 +161,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::sync::full_sync,
         command::sync::sync_group,
         command::ui_state::ui_state,
-        command::ui_state::set_spaces_bar_minimized,
+        command::ui_state::set_spaces_bar_state,
     ])
 }
 
