@@ -1,6 +1,6 @@
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
-use common::group::{CreateGroup, Group, Id as GroupId};
+use common::group::{Color, CreateGroup, Group, Id as GroupId};
 use futures::StreamExt;
 use serde::Serialize;
 
@@ -9,7 +9,7 @@ use crate::backend::{EmptyArgs, invoke_command};
 
 /// An event name for group list changes.
 ///
-/// The app info window emits it after the group creation or deletion,
+/// The app info window emits it after the group creation, deletion, or color change,
 /// so the main window can reload groups and spaces.
 const GROUPS_UPDATED_EVENT: &str = "groups-updated";
 
@@ -46,6 +46,22 @@ pub async fn join_group(group_data: CreateGroup) -> CommandResult<Group> {
 #[serde(rename_all = "camelCase")]
 struct GroupIdArgs {
     group_id: GroupId,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetGroupColorArgs {
+    group_id: GroupId,
+    color: Color,
+}
+
+/// Sets the group color.
+pub async fn set_group_color(group_id: GroupId, color: Color) -> CommandResultEmpty {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|set_group_color"),
+        &SetGroupColorArgs { group_id, color },
+    )
+    .await
 }
 
 /// The device leaves the group: the group and all its data are removed locally.

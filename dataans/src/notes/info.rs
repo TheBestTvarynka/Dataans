@@ -17,7 +17,7 @@ use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::icons::{AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon};
-use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm};
+use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm, group_name_style};
 use crate::dom::MatchKeyBinding;
 
 /// Header of the notes panel.
@@ -474,6 +474,8 @@ fn SpaceTitle(
 
 /// Name of the space group with the group sync button.
 ///
+/// The group name has the group color background.
+///
 /// The sync button is shown only when the user is signed in to the sync server.
 #[component]
 fn SpaceGroup(group_id: GroupId) -> impl IntoView {
@@ -497,19 +499,18 @@ fn SpaceGroup(group_id: GroupId) -> impl IntoView {
         });
     };
 
+    let group = move || groups.with(|groups| groups.iter().find(|group| group.id == group_id).cloned());
     let group_name = move || {
-        groups.with(|groups| {
-            groups
-                .iter()
-                .find(|group| group.id == group_id)
-                .map(|group| group.name.to_string())
-                .unwrap_or_else(|| "Unknown group".to_owned())
-        })
+        group()
+            .map(|group| group.name.to_string())
+            .unwrap_or_else(|| "Unknown group".to_owned())
     };
+    // The unknown group (e.g., groups are not loaded yet) is rendered with the default color.
+    let style = move || group_name_style(&group().map(|group| group.color).unwrap_or_default());
 
     view! {
         <div class="space-group">
-            <span class="space-group-name">{group_name}</span>
+            <span class="space-group-name" style=style>{group_name}</span>
             <Show when=move || user_context.with(Option::is_some)>
                 <button
                     class="tool space-group-sync"

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::error::CommandError;
-use common::group::{CreateGroup, Group, Id as GroupId, Name, Password};
+use common::group::{Color, CreateGroup, Group, Id as GroupId, Password};
 use dataans_crypto::secrecy::ExposeSecret;
 use dataans_crypto::{GroupKeys, MasterKey};
 use thiserror::Error;
@@ -39,6 +39,9 @@ pub enum GroupServiceError {
 
     #[error("invalid group name or password")]
     InvalidCredentials,
+
+    #[error("invalid group color: {0}")]
+    InvalidColor(Color),
 
     #[error("the device is already in the group")]
     AlreadyJoined,
@@ -102,7 +105,7 @@ impl<D: Db> GroupService<D> {
         // The database does not guarantee any rows order.
         groups.sort_by_key(|group| (group.created_at, group.id));
 
-        Ok(groups.into_iter().map(map_group).collect())
+        Ok(groups.into_iter().map(Group::from).collect())
     }
 
     /// Creates a new group.
@@ -116,7 +119,9 @@ impl<D: Db> GroupService<D> {
 
     /// Adds the group with the already derived master key.
     pub(crate) async fn add_group(&self, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
-        self.insert_group(Uuid::new_v4(), name, master_key).await
+        let now = OffsetDateTime::now_utc();
+
+        self.insert_group(Uuid::new_v4(), name, master_key, now, now).await
     }
 
     /// Adds the device to the existing group registered on the sync server.
@@ -150,7 +155,17 @@ impl<D: Db> GroupService<D> {
             return Err(GroupServiceError::AlreadyJoined);
         }
 
-        let group = self.insert_group(id, name, master_key).await?;
+        // The group color may be changed on other devices before this device joins the group.
+        // The group has never been updated on this device, so any remote color change must win.
+        let group = self
+            .insert_group(
+                id,
+                name,
+                master_key,
+                OffsetDateTime::now_utc(),
+                OffsetDateTime::UNIX_EPOCH,
+            )
+            .await?;
 
         info!(group_id = ?group.id, "Joined the sync device group");
 
@@ -180,12 +195,24 @@ impl<D: Db> GroupService<D> {
         Ok((name, master_key))
     }
 
-    async fn insert_group(&self, id: Uuid, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
+    /// Inserts the group with the default color.
+    ///
+    /// `updated_at` is the group color last-write-wins timestamp.
+    async fn insert_group(
+        &self,
+        id: Uuid,
+        name: String,
+        master_key: MasterKey,
+        created_at: OffsetDateTime,
+        updated_at: OffsetDateTime,
+    ) -> GroupServiceResult<Group> {
         let group = GroupModel {
             id,
             name,
             master_key,
-            created_at: OffsetDateTime::now_utc(),
+            color: Color::default().into(),
+            created_at,
+            updated_at,
         };
 
         self.db.create_group(&group).await?;
@@ -193,7 +220,20 @@ impl<D: Db> GroupService<D> {
 
         debug!(group_id = ?group.id, "Added the sync device group");
 
-        Ok(map_group(group))
+        Ok(group.into())
+    }
+
+    /// Sets the group color.
+    ///
+    /// The color must be a CSS hex color in the `#rrggbb` format.
+    pub async fn set_group_color(&self, group_id: GroupId, color: Color) -> GroupServiceResult<()> {
+        if !color.is_valid() {
+            return Err(GroupServiceError::InvalidColor(color));
+        }
+
+        self.db.set_group_color(group_id, &color).await?;
+
+        Ok(())
     }
 
     /// Leaves the group: removes the group and all its data (spaces, notes, operations, files) locally.
@@ -267,19 +307,4 @@ async fn derive_master_key(name: String, password: Password) -> GroupServiceResu
     tauri::async_runtime::spawn_blocking(move || MasterKey::derive(&name, password.secret()))
         .await
         .map_err(|error| GroupServiceError::KeyDerivation(error.to_string()))
-}
-
-fn map_group(group: GroupModel) -> Group {
-    let GroupModel {
-        id,
-        name,
-        master_key: _,
-        created_at,
-    } = group;
-
-    Group {
-        id: id.into(),
-        name: Name::from(name),
-        created_at: created_at.into(),
-    }
 }

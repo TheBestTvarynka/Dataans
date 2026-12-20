@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::CreationDate;
+use crate::group::Group;
 use crate::note::{File, FileId, FileStatus, Id as NoteId, OwnedNote};
 use crate::profile::UserContext;
 use crate::space::{Id as SpaceId, OwnedSpace};
@@ -32,6 +33,8 @@ pub enum UserContextEvent {
 /// This event happens every time the local database is updated (e.g. during the sync process).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DataEvent {
+    /// The group has been updated (e.g., its color has been changed).
+    GroupUpdated(Group),
     /// A new space has been added.
     SpaceAdded(OwnedSpace),
     /// The space has been updated.

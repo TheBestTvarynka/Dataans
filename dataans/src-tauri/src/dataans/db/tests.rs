@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::sync::Arc;
 
-use common::group::Id as GroupId;
+use common::group::{Color, DEFAULT_GROUP_COLOR, Id as GroupId};
 use common::note::Id as NoteId;
 use common::space::Id as SpaceId;
 use dataans_crypto::secrecy::ExposeSecret;
@@ -47,12 +47,7 @@ impl TestDb {
     ///
     /// The master key derivation from the password is slow, so tests use random keys.
     async fn add_group(&self, name: &str) -> GroupId {
-        let group = Group {
-            id: Uuid::new_v4(),
-            name: name.to_owned(),
-            master_key: random_master_key(),
-            created_at: OffsetDateTime::now_utc(),
-        };
+        let group = new_group(name);
 
         self.db.create_group(&group).await.unwrap();
         self.keyring.add(group.id.into(), &group.name, &group.master_key);
@@ -180,6 +175,20 @@ fn checksum(byte: u8) -> PlaintextChecksum {
     PlaintextChecksum::try_from([byte; 32].as_slice()).unwrap()
 }
 
+/// Returns a new group with the default color and a random master key.
+fn new_group(name: &str) -> Group {
+    let now = OffsetDateTime::now_utc();
+
+    Group {
+        id: Uuid::new_v4(),
+        name: name.to_owned(),
+        master_key: random_master_key(),
+        color: DEFAULT_GROUP_COLOR.to_owned(),
+        created_at: now,
+        updated_at: now,
+    }
+}
+
 fn random_master_key() -> MasterKey {
     let key = [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat();
 
@@ -202,12 +211,7 @@ fn operation_names(operations: &[StoredOperation]) -> Vec<&str> {
 async fn group_create_query_remove(pool: SqlitePool) {
     let db = TestDb::new(pool);
 
-    let group = Group {
-        id: Uuid::new_v4(),
-        name: "work".to_owned(),
-        master_key: random_master_key(),
-        created_at: OffsetDateTime::now_utc(),
-    };
+    let group = new_group("work");
     db.db.create_group(&group).await.unwrap();
 
     let stored = db.db.group_by_id(group.id.into()).await.unwrap();
@@ -250,12 +254,7 @@ async fn group_name_is_unique(pool: SqlitePool) {
     let db = TestDb::new(pool);
     db.add_group("work").await;
 
-    let group = Group {
-        id: Uuid::new_v4(),
-        name: "work".to_owned(),
-        master_key: random_master_key(),
-        created_at: OffsetDateTime::now_utc(),
-    };
+    let group = new_group("work");
 
     assert!(matches!(
         db.db.create_group(&group).await,
@@ -612,6 +611,97 @@ async fn remote_operation_of_another_group_fails(pool: SqlitePool) {
 
     assert!(matches!(result, Err(DbError::GroupMismatch { .. })));
     assert_eq!(db.db.spaces().await.unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn group_is_created_with_default_color(pool: SqlitePool) {
+    let db = TestDb::new(pool);
+    let group_id = db.add_group("work").await;
+
+    let group = db.db.group_by_id(group_id).await.unwrap();
+
+    assert_eq!(group.color, DEFAULT_GROUP_COLOR);
+}
+
+#[sqlx::test]
+async fn group_color_is_operation(pool: SqlitePool) {
+    let db = TestDb::new(pool);
+    let group_id = db.add_group("work").await;
+    let color = Color::from("#123abc".to_owned());
+
+    db.db.set_group_color(group_id, &color).await.unwrap();
+
+    let group = db.db.group_by_id(group_id).await.unwrap();
+    assert_eq!(group.color, "#123abc");
+    let operation = db.last_operation(group_id).await;
+    assert_eq!(operation_names(std::slice::from_ref(&operation)), ["SetGroupColor"]);
+    assert_eq!(operation.created_at, group.updated_at);
+    // The group is not purgeable, so the operation involves no entities.
+    assert!(db.entities(operation.id).await.is_empty());
+}
+
+#[sqlx::test]
+async fn set_color_of_unknown_group_fails(pool: SqlitePool) {
+    let db = TestDb::new(pool);
+    let group_id = GroupId::from(Uuid::new_v4());
+
+    let result = db.db.set_group_color(group_id, &Color::default()).await;
+
+    assert!(matches!(result, Err(DbError::SqlxError(sqlx::Error::RowNotFound))));
+}
+
+#[sqlx::test]
+async fn remote_group_color_last_write_wins(pool: SqlitePool) {
+    let db = TestDb::new(pool);
+    let group_id = db.add_group("work").await;
+    let now = OffsetDateTime::now_utc() + Duration::seconds(1);
+    let set_color = |color: &str| Operation::SetGroupColor {
+        group_id,
+        color: Cow::Owned(Color::from(color.to_owned())),
+    };
+
+    let applied = db.apply(group_id, set_color("#111111"), now).await;
+    let [common::event::DataEvent::GroupUpdated(group)] = &applied.events[..] else {
+        panic!("unexpected events: {:?}", applied.events);
+    };
+    assert_eq!(group.id, group_id);
+    assert_eq!(group.color.as_ref(), "#111111");
+
+    // The older color change loses.
+    let applied = db
+        .apply(group_id, set_color("#222222"), now - Duration::milliseconds(500))
+        .await;
+    assert!(applied.events.is_empty());
+    assert_eq!(db.db.group_by_id(group_id).await.unwrap().color, "#111111");
+
+    let operations = db.operations(group_id).await;
+    assert_eq!(operation_names(&operations), ["SetGroupColor", "SetGroupColor"]);
+    for operation in &operations {
+        assert!(db.entities(operation.id).await.is_empty());
+    }
+}
+
+#[sqlx::test]
+async fn remote_group_color_of_another_group_fails(pool: SqlitePool) {
+    let db = TestDb::new(pool);
+    let work = db.add_group("work").await;
+    let personal = db.add_group("personal").await;
+    let operation = Operation::SetGroupColor {
+        group_id: work,
+        color: Cow::Owned(Color::from("#111111".to_owned())),
+    };
+
+    let result = db
+        .logger
+        .apply_operation(
+            personal,
+            &db.remote(personal, operation, OffsetDateTime::now_utc()),
+            Path::new(FILES_DIR),
+        )
+        .await;
+
+    assert!(matches!(result, Err(DbError::GroupMismatch { .. })));
+    assert_eq!(db.db.group_by_id(work).await.unwrap().color, DEFAULT_GROUP_COLOR);
 }
 
 #[sqlx::test]

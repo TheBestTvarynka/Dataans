@@ -182,7 +182,7 @@ pub fn App() -> impl IntoView {
 
     let t = toaster.clone();
     spawn_local(async move {
-        try_exec!(on_data(app_data).await, "Failed to listen on data events", t);
+        try_exec!(on_data(app_data, groups).await, "Failed to listen on data events", t);
     });
 
     let theme = expect_context::<RwSignal<Theme>>();

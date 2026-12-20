@@ -113,6 +113,18 @@ impl TestApp {
         self.call("update_note", json!({ "noteData": { "id": note.id, "text": text } }))
     }
 
+    fn set_group_color(&self, group: &Group, color: &str) {
+        self.call::<()>("set_group_color", json!({ "groupId": group.id, "color": color }));
+    }
+
+    fn group_color(&self, group: &Group) -> String {
+        self.call::<Vec<Group>>("list_groups", json!({}))
+            .into_iter()
+            .find(|listed| listed.id == group.id)
+            .map(|listed| listed.color.to_string())
+            .expect("the device has the group")
+    }
+
     /// Records all data events emitted by the backend from now on.
     fn record_events(&self) -> Arc<Mutex<Vec<DataEvent>>> {
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -251,6 +263,41 @@ fn offline_changes_are_merged() {
     assert_eq!(a.data().len(), 2);
     assert_eq!(a.read_file(&b_file), b"b");
     assert_eq!(b.read_file(&a_file), b"a");
+}
+
+#[test]
+fn group_color_is_synchronized() {
+    let server = TestServer::spawn();
+    let a = TestApp::new();
+    a.sign_in(&server);
+    let group = a.add_group("shared");
+    a.set_group_color(&group, "#111111");
+    a.sync();
+
+    // The color is changed before the device joins the group.
+    let b = TestApp::new();
+    b.sign_in(&server);
+    b.join_group(&a, &group);
+    let events = b.record_events();
+    b.sync();
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(b.group_color(&group), "#111111");
+    // The frontend updates the group by the event.
+    assert!(events.lock().unwrap().iter().any(|event| matches!(
+        event,
+        DataEvent::GroupUpdated(updated) if updated.id == group.id && updated.color.as_ref() == "#111111"
+    )));
+
+    // Both devices change the color without synchronization: the latest change wins.
+    b.set_group_color(&group, "#222222");
+    a.set_group_color(&group, "#333333");
+    b.sync();
+    a.sync();
+    b.sync();
+
+    assert_converged(&server, &group, &[&a, &b]);
+    assert_eq!(a.group_color(&group), "#333333");
+    assert_eq!(b.group_color(&group), "#333333");
 }
 
 #[test]

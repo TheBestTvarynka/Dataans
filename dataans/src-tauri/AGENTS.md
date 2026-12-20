@@ -28,6 +28,8 @@ Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before cha
 * The group is the root entity: its creation and removal are not operations.
   The group password is never stored; the group master key is stored instead.
   All group keys are loaded into the in-memory `Keyring` on start.
+* The group color is the only group property that changes: the group is created with the default color, and the `SetGroupColor` operation changes it later (last write wins by the group `updated_at`).
+  The operation involves no entities (the group is not purgeable).
 * Every local database change goes through `OperationLogger::begin` and is recorded as an atomic operation.
   One transaction records exactly one operation: one `Db` method changes one thing (e.g., the note text, or one note file).
   Combine several changes in the service layer, never in the database layer.

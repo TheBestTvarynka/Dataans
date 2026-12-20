@@ -1,5 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
-use common::group::{CreateGroup, Group, Id as GroupId};
+use common::group::{Color, CreateGroup, Group, Id as GroupId};
 use tauri::State;
 
 use crate::dataans::DataansState;
@@ -17,6 +17,15 @@ pub async fn list_groups(state: State<'_, DataansState>) -> CommandResult<Vec<Gr
 #[tauri::command]
 pub async fn create_group(state: State<'_, DataansState>, group_data: CreateGroup) -> CommandResult<Group> {
     Ok(state.group_service.create_group(group_data).await?)
+}
+
+/// Sets the sync device group color.
+///
+/// The color must be a CSS hex color in the `#rrggbb` format.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn set_group_color(state: State<'_, DataansState>, group_id: GroupId, color: Color) -> CommandResultEmpty {
+    Ok(state.group_service.set_group_color(group_id, color).await?)
 }
 
 /// The device leaves the sync device group: the group and all its data are removed locally.

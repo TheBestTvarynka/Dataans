@@ -6,7 +6,7 @@ mod tests;
 use std::collections::HashMap;
 use std::path::Path;
 
-use common::group::Id as GroupId;
+use common::group::{Color, Id as GroupId};
 use common::note::{FileId, Id as NoteId};
 use common::space::Id as SpaceId;
 use dataans_crypto::PlaintextChecksum;
@@ -44,6 +44,8 @@ pub trait Db: Send + Sync {
     ///
     /// The group is the root entity, so its creation is not recorded as an operation.
     async fn create_group(&self, group: &Group) -> Result<(), DbError>;
+    /// Sets the group color.
+    async fn set_group_color(&self, group_id: GroupId, color: &Color) -> Result<(), DbError>;
     /// Removes the group and all its data (spaces, notes, files, operations) from the local database.
     ///
     /// The group removal is not recorded as an operation: the device simply leaves the group.

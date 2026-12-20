@@ -10,13 +10,12 @@
     align-items: center;
 }
 
+/* The background and text colors are set from the group color. */
 .info .space-group-name {
     /* Fill the whole header height and keep the text vertically centered. */
     align-self: stretch;
     display: inline-flex;
     align-items: center;
-    background-color: var(--space-selected-background-color);
-    color: var(--space-text-color);
     padding: 0 0.4em 0 0.4em;
 }
 
