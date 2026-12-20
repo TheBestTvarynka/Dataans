@@ -15,7 +15,6 @@ use crate::backend::auth::profile;
 use crate::backend::groups::{list_groups, on_groups_updated};
 use crate::backend::spaces::list_spaces;
 use crate::backend::sync::{on_data, on_user_context};
-use crate::backend::ui_state::ui_state;
 use crate::backend::{load_config, load_theme};
 use crate::notes::Notes;
 use crate::spaces::Spaces;
@@ -211,12 +210,6 @@ pub fn App() -> impl IntoView {
     let t = toaster.clone();
     spawn_local(async move {
         try_exec!(on_data(app_data, groups).await, "Failed to listen on data events", t);
-    });
-
-    let t = toaster.clone();
-    spawn_local(async move {
-        let ui_state = try_exec!(ui_state().await, "Failed to load the UI state", t);
-        app_data.update(|state| state.spaces_bar = ui_state.spaces_bar);
     });
 
     let theme = expect_context::<RwSignal<Theme>>();

@@ -22,7 +22,7 @@ use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
 use crate::backend::spaces::{list_spaces, on_select_space};
 use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
-use crate::backend::ui_state::set_spaces_bar_state as save_spaces_bar_state;
+use crate::backend::ui_state::{set_spaces_bar_state as save_spaces_bar_state, ui_state};
 use crate::common::icons::{RefreshIcon, SettingsIcon};
 use crate::dom::focus_element;
 
@@ -32,6 +32,14 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
 
     spawn_local(async move {
         set_spaces.set(list_spaces().await.expect("loaded spaces"));
+    });
+
+    // The UI state is loaded here and not in the `App` component because only the main window has the spaces bar.
+    // Other windows (e.g., App-Info) are not allowed to call the `ui_state` command.
+    let t = leptoaster::expect_toaster();
+    spawn_local(async move {
+        let ui_state = try_exec!(ui_state().await, "Failed to load the UI state", t);
+        global_state.update(|state| state.spaces_bar = ui_state.spaces_bar);
     });
 
     let (selected_space, set_selected_space_s) = create_slice(
