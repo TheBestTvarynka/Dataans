@@ -5,6 +5,7 @@ pub mod groups;
 pub mod notes;
 pub mod spaces;
 pub mod sync;
+pub mod ui_state;
 pub mod window;
 
 use std::path::{Path, PathBuf};

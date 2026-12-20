@@ -1,0 +1,62 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use common::profile::{SpacesBarState, UiState};
+
+use crate::dataans::DataansError;
+
+const UI_STATE_FILE_NAME: &str = "ui_state.json";
+
+/// Keeps the UI state in the user profile directory.
+///
+/// The UI state lives in its own file because the profile file exists only while the user is signed in.
+pub struct UiStateService {
+    ui_state_path: PathBuf,
+    ui_state: Mutex<UiState>,
+}
+
+impl UiStateService {
+    /// Loads the UI state from the user profile directory.
+    ///
+    /// A missing or broken UI state file is not an error: the default UI state is used instead.
+    pub fn new(profile_path: &Path) -> Self {
+        let ui_state_path = profile_path.join(UI_STATE_FILE_NAME);
+
+        let ui_state = match fs::read(&ui_state_path) {
+            Ok(data) => serde_json::from_slice(&data).unwrap_or_else(|error| {
+                warn!(%error, ?ui_state_path, "Failed to parse the UI state file");
+
+                UiState::default()
+            }),
+            Err(error) => {
+                if ui_state_path.exists() {
+                    warn!(%error, ?ui_state_path, "Failed to read the UI state file");
+                }
+
+                UiState::default()
+            }
+        };
+
+        Self {
+            ui_state_path,
+            ui_state: Mutex::new(ui_state),
+        }
+    }
+
+    pub fn ui_state(&self) -> UiState {
+        *self.ui_state.lock().unwrap()
+    }
+
+    pub fn set_spaces_bar_state(&self, spaces_bar: SpacesBarState) -> Result<(), DataansError> {
+        let mut ui_state = self.ui_state.lock().unwrap();
+
+        let mut new_ui_state = *ui_state;
+        new_ui_state.spaces_bar = spaces_bar;
+        // The file is written under the lock, so concurrent updates are written in the same order they are applied.
+        fs::write(&self.ui_state_path, serde_json::to_vec(&new_ui_state)?)?;
+        *ui_state = new_ui_state;
+
+        Ok(())
+    }
+}
