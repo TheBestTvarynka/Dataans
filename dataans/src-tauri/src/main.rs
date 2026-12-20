@@ -145,8 +145,27 @@ fn allow_local_sync_server<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> 
     )
 }
 
+/// Allows the `tauri-pilot` CLI to inspect and drive the app windows.
+///
+/// The `tauri-plugin-pilot` plugin is registered only in debug builds, so this capability is added only in debug builds too.
+#[cfg(debug_assertions)]
+fn allow_pilot<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
+    use tauri::ipc::CapabilityBuilder;
+
+    app_handle.add_capability(
+        CapabilityBuilder::new("pilot-capability")
+            .window("main")
+            .window(window::APP_INFO_WINDOW_TITLE)
+            .permission("pilot:default"),
+    )
+}
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(tauri_plugin_pilot::init());
+
+    builder
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
@@ -161,6 +180,8 @@ fn main() {
             info!(?app_data_dir, "App data directory");
 
             allow_local_sync_server(app.handle())?;
+            #[cfg(debug_assertions)]
+            allow_pilot(app.handle())?;
 
             // Set up system tray
             let toggle_visibility =

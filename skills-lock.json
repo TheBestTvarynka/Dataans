@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "tauri-pilot": {
+      "commit": "84c5c8021aa9cd88320fbea9e7c16f78b7e1c50b",
+      "computedHash": "8c1563fc8e750c32c935d9eea01c2ca20c6cea7dd8a08860d668348a3b1e556a",
+      "skillPath": "SKILL.md",
+      "source": "mpiton/tauri-pilot",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

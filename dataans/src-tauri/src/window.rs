@@ -8,7 +8,7 @@ use url::Url;
 
 use crate::dataans::error::DataansError;
 
-const APP_INFO_WINDOW_TITLE: &str = "App-Info";
+pub const APP_INFO_WINDOW_TITLE: &str = "App-Info";
 pub const CF_WINDOW_TITLE: &str = "CF-Auth";
 
 /// Opens the App-Info window.
