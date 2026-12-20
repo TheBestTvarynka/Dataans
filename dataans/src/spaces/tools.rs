@@ -54,9 +54,6 @@ pub fn Tools(
         if find_note.matches(&ev) {
             ev.prevent_default();
 
-            if spaces_minimized.get() {
-                set_spaces_minimized.set(false);
-            }
             set_find_node_mode.set(FindNoteMode::FindNote { space: None });
             focus_element(SEARCH_NOTE_INPUT_ID);
         }

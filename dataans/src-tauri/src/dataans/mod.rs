@@ -28,6 +28,7 @@ use crate::dataans::service::group::GroupService;
 use crate::dataans::service::note::NoteService;
 use crate::dataans::service::space::SpaceService;
 use crate::dataans::service::sync::SyncService;
+use crate::dataans::service::ui_state::UiStateService;
 use crate::dataans::service::web::WebService;
 
 pub struct State<D> {
@@ -39,6 +40,7 @@ pub struct State<D> {
     file_service: Arc<FileService<D>>,
     sync_service: Arc<SyncService<D>>,
     web_service: Arc<WebService>,
+    ui_state_service: Arc<UiStateService>,
 }
 
 pub type DataansState = State<SqliteDb>;
@@ -96,11 +98,13 @@ impl DataansState {
             keyring,
             Arc::clone(&files_path),
         ));
+        let profile_path = base_path.join(PROFILE_DIR);
         let web_service = Arc::new(
-            WebService::new(&base_path.join(PROFILE_DIR))
+            WebService::new(&profile_path)
                 .await
                 .expect("can not initiate web service"),
         );
+        let ui_state_service = Arc::new(UiStateService::new(&profile_path));
 
         Self {
             base_path,
@@ -111,6 +115,7 @@ impl DataansState {
             file_service,
             sync_service,
             web_service,
+            ui_state_service,
         }
     }
 }
@@ -155,6 +160,8 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::sync::set_sync_options,
         command::sync::full_sync,
         command::sync::sync_group,
+        command::ui_state::ui_state,
+        command::ui_state::set_spaces_bar_minimized,
     ])
 }
 

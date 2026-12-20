@@ -15,6 +15,7 @@ use crate::backend::auth::profile;
 use crate::backend::groups::{list_groups, on_groups_updated};
 use crate::backend::spaces::list_spaces;
 use crate::backend::sync::{on_data, on_user_context};
+use crate::backend::ui_state::ui_state;
 use crate::backend::{load_config, load_theme};
 use crate::notes::Notes;
 use crate::spaces::Spaces;
@@ -37,7 +38,16 @@ pub struct GlobalState {
     pub spaces: Vec<OwnedSpace>,
     pub notes: Vec<Note<'static>>,
     pub selected_space: Option<OwnedSpace>,
+    /// The spaces list state: the spaces bar shows only space avatars.
+    ///
+    /// It is saved in the user profile, so the app remembers it after the restart and the notes search.
+    /// Use [GlobalState::spaces_bar_minimized] to get the current spaces bar state.
     pub minimize_spaces: bool,
+    /// The spaces bar state in the notes search mode.
+    ///
+    /// The spaces bar is expanded every time the notes search starts. This state is not saved.
+    minimize_found_notes: bool,
+    /// Change the mode only through [GlobalState::set_find_note_mode].
     pub find_note_mode: FindNoteMode,
     /// The user is creating a new space.
     ///
@@ -52,6 +62,7 @@ impl Default for GlobalState {
             notes: Default::default(),
             selected_space: Default::default(),
             minimize_spaces: true,
+            minimize_found_notes: false,
             find_note_mode: Default::default(),
             creating_space: false,
         }
@@ -59,6 +70,39 @@ impl Default for GlobalState {
 }
 
 impl GlobalState {
+    /// Returns the current spaces bar state.
+    pub fn spaces_bar_minimized(&self) -> bool {
+        match self.find_note_mode {
+            FindNoteMode::None => self.minimize_spaces,
+            FindNoteMode::FindNote { .. } => self.minimize_found_notes,
+        }
+    }
+
+    /// Minimizes or expands the spaces bar.
+    ///
+    /// Returns `true` if the spaces list state has changed and must be saved.
+    pub fn set_spaces_bar_minimized(&mut self, minimized: bool) -> bool {
+        let state = match self.find_note_mode {
+            FindNoteMode::None => &mut self.minimize_spaces,
+            FindNoteMode::FindNote { .. } => &mut self.minimize_found_notes,
+        };
+        let changed = *state != minimized;
+        *state = minimized;
+
+        changed && self.find_note_mode == FindNoteMode::None
+    }
+
+    /// Enters or leaves the notes search mode.
+    ///
+    /// The spaces bar is always expanded when the notes search starts.
+    /// The spaces list state is restored when the notes search ends.
+    pub fn set_find_note_mode(&mut self, find_note_mode: FindNoteMode) {
+        if find_note_mode != FindNoteMode::None {
+            self.minimize_found_notes = false;
+        }
+        self.find_note_mode = find_note_mode;
+    }
+
     /// Replaces all spaces.
     pub fn set_spaces(&mut self, mut spaces: Vec<OwnedSpace>) {
         sort_spaces(&mut spaces);
@@ -183,6 +227,12 @@ pub fn App() -> impl IntoView {
     let t = toaster.clone();
     spawn_local(async move {
         try_exec!(on_data(app_data).await, "Failed to listen on data events", t);
+    });
+
+    let t = toaster.clone();
+    spawn_local(async move {
+        let ui_state = try_exec!(ui_state().await, "Failed to load the UI state", t);
+        app_data.update(|state| state.minimize_spaces = ui_state.spaces_bar_minimized);
     });
 
     let theme = expect_context::<RwSignal<Theme>>();

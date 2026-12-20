@@ -39,6 +39,8 @@
     "dataans:allow-sync-group",
     "dataans:allow-profile",
     "dataans:allow-set-sync-options",
+    "dataans:allow-ui-state",
+    "dataans:allow-set-spaces-bar-minimized",
     "global-shortcut:default",
     "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",

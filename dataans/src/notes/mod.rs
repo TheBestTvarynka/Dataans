@@ -39,13 +39,7 @@ pub fn Notes() -> impl IntoView {
     let (_, set_find_node_mode) = create_slice(
         global_state,
         |_state| (),
-        |state, find_note_mode| state.find_note_mode = find_note_mode,
-    );
-
-    let (_, set_spaces_minimized) = create_slice(
-        global_state,
-        |state| state.minimize_spaces,
-        |state, minimized| state.minimize_spaces = minimized,
+        |state, find_note_mode| state.set_find_note_mode(find_note_mode),
     );
 
     let (notes, set_notes) = create_slice(
@@ -123,7 +117,6 @@ pub fn Notes() -> impl IntoView {
                 set_spaces
                 delete_state_space
                 toggle_note_search=move || {
-                    set_spaces_minimized.set(false);
                     set_find_node_mode.set(FindNoteMode::FindNote {
                         space: current_space.get_untracked(),
                     });
