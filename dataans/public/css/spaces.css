@@ -16,3 +16,13 @@
     align-content: flex-start;
     gap: 0;
 }
+
+/* The sync and app info buttons at the bottom of the spaces bar. */
+.spaces-actions {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 0.2em;
+}

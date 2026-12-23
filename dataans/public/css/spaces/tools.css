@@ -40,6 +40,22 @@
     cursor: pointer;
 }
 
+/* The button with a text label next to the icon. It takes the whole row. */
+.tool-labeled {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4em;
+    width: 100%;
+}
+
+/* The font size is set on the label and not on the button because the button (and icon) size depends on it. */
+.tool-label {
+    color: var(--space-text-color);
+    font-size: var(--spaces-font-size);
+    white-space: nowrap;
+}
+
 .tool:disabled {
     cursor: wait;
     opacity: 0.6;
