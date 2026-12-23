@@ -16,6 +16,7 @@ use crate::backend::groups::{list_groups, on_groups_updated};
 use crate::backend::spaces::list_spaces;
 use crate::backend::sync::{on_data, on_user_context};
 use crate::backend::{load_config, load_theme};
+use crate::migration::Migration;
 use crate::notes::Notes;
 use crate::spaces::Spaces;
 
@@ -251,6 +252,7 @@ pub fn App() -> impl IntoView {
                         <Notes />
                     } />
                     <Route path=path!("/app-info") view=AppInfo />
+                    <Route path=path!("/migration") view=Migration />
                 </Routes>
             </main>
         </Router>

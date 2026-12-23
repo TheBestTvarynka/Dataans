@@ -6,16 +6,17 @@ use common::APP_PLUGIN_NAME;
 use sqlx::sqlite::SqlitePoolOptions;
 use tauri::async_runtime::block_on;
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{Manager, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::dataans::db::OperationLogger;
 use crate::dataans::db::sqlite::SqliteDb;
-use crate::{CONFIG_FILE_NAME, CONFIGS_DIR, FILES_DIR, PROFILE_DIR};
+use crate::{BACKUPS_DIR, CONFIG_FILE_NAME, CONFIGS_DIR, FILES_DIR, PROFILE_DIR};
 
 mod command;
 mod db;
 pub mod error;
 mod keyring;
+mod migration;
 mod service;
 mod sync;
 #[cfg(test)]
@@ -23,6 +24,7 @@ mod tests;
 
 use crate::dataans::error::DataansError;
 use crate::dataans::keyring::Keyring;
+use crate::dataans::migration::MigrationService;
 use crate::dataans::service::file::FileService;
 use crate::dataans::service::group::GroupService;
 use crate::dataans::service::note::NoteService;
@@ -41,6 +43,7 @@ pub struct State<D> {
     sync_service: Arc<SyncService<D>>,
     web_service: Arc<WebService>,
     ui_state_service: Arc<UiStateService>,
+    migration_service: Arc<MigrationService>,
 }
 
 pub type DataansState = State<SqliteDb>;
@@ -70,7 +73,7 @@ impl DataansState {
         sqlx::migrate!().run(&pool).await.expect("Failed to run migrations");
 
         let keyring = Arc::new(Keyring::default());
-        let operation_logger = Arc::new(OperationLogger::new(pool, Arc::clone(&keyring)));
+        let operation_logger = Arc::new(OperationLogger::new(pool.clone(), Arc::clone(&keyring)));
         let sqlite = Arc::new(SqliteDb::new(Arc::clone(&operation_logger)));
         let files_path: Arc<Path> = base_path.join(FILES_DIR).into();
 
@@ -94,11 +97,22 @@ impl DataansState {
         let file_service = Arc::new(FileService::new(Arc::clone(&sqlite), Arc::clone(&files_path)));
         let sync_service = Arc::new(SyncService::new(
             Arc::clone(&sqlite),
-            operation_logger,
-            keyring,
+            Arc::clone(&operation_logger),
+            Arc::clone(&keyring),
             Arc::clone(&files_path),
         ));
         let profile_path = base_path.join(PROFILE_DIR);
+        let migration_service = Arc::new(MigrationService::new(
+            pool,
+            operation_logger,
+            keyring,
+            files_path,
+            base_path.join(BACKUPS_DIR),
+        ));
+        // The key must be saved before the next sign-in, because the sign-in overwrites the profile.
+        if let Err(error) = migration_service.save_legacy_key(&profile_path).await {
+            error!(%error, "Failed to save the legacy encryption key");
+        }
         let web_service = Arc::new(
             WebService::new(&profile_path)
                 .await
@@ -116,6 +130,7 @@ impl DataansState {
             sync_service,
             web_service,
             ui_state_service,
+            migration_service,
         }
     }
 }
@@ -161,6 +176,9 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::sync::set_sync_options,
         command::sync::full_sync,
         command::sync::sync_group,
+        command::migration::migration_status,
+        command::migration::set_legacy_space_actions,
+        command::migration::migrate_legacy_data,
         command::ui_state::ui_state,
         command::ui_state::set_spaces_bar_state,
     ])
@@ -237,6 +255,19 @@ pub fn init_dataans_plugin<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .build()
+}
+
+/// Returns `true` if the app has the data created before sync device groups.
+///
+/// The plugin must be initialized.
+pub fn is_migration_needed<R: Runtime>(app_handle: &AppHandle<R>) -> bool {
+    let state = app_handle.state::<DataansState>();
+
+    block_on(state.migration_service.is_needed()).unwrap_or_else(|error| {
+        error!(%error, "Failed to check legacy data");
+
+        false
+    })
 }
 
 /// Creates the directory and all of its parents if it does not exist.

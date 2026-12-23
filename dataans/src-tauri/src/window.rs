@@ -9,6 +9,7 @@ use url::Url;
 use crate::dataans::error::DataansError;
 
 pub const APP_INFO_WINDOW_TITLE: &str = "App-Info";
+pub const MIGRATION_WINDOW_TITLE: &str = "Migration";
 pub const CF_WINDOW_TITLE: &str = "CF-Auth";
 
 /// Opens the App-Info window.
@@ -33,6 +34,22 @@ pub async fn open_app_info_window(app: AppHandle) -> CommandResultEmpty {
             .build()
             .map_err(|err| CommandError::Tauri(err.to_string()))?;
     }
+
+    Ok(())
+}
+
+/// Opens the legacy data migration window.
+///
+/// The app opens it on every start until the migration is finished.
+pub fn open_migration_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    WebviewWindowBuilder::new(app, MIGRATION_WINDOW_TITLE, WebviewUrl::App("migration".into()))
+        .always_on_top(false)
+        .decorations(true)
+        .closable(true)
+        .focused(true)
+        .inner_size(1000.0, 800.0)
+        .title("Data migration")
+        .build()?;
 
     Ok(())
 }

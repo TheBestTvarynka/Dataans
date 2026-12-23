@@ -38,7 +38,9 @@ Read the [`sync_groups.md`](../../doc/sync_groups.md) design document before cha
 * Use typed ids (`GroupId`, `SpaceId`, `NoteId`, `FileId` from the `common` crate) in function signatures instead of plain `Uuid`s.
 * Purging wipes out entity rows and bodies of all their operations, but keeps operation rows and checksums.
   `Purge*` operations are linked only to the purged entity, so they are never purged.
-* The old (pre-groups) tables are kept with the `legacy_` prefix for the data migration.
+* The old (pre-groups) tables are kept with the `legacy_` prefix until the user migrates them (`src/dataans/migration`).
+  The conversion must stay deterministic (same input, same operation ids), because an interrupted migration is resumed by skipping already applied operations.
+  The legacy data model lives only in the migration module: do not adapt the current model to it.
 * Leaving a group removes the group and all its data (including files) locally; the sync server keeps the group data.
   Deleting a group purges it on the sync server first (other devices can not synchronize it anymore), then leaves it.
 * New files are written to `{FILES_DIR}/{group name}/{space id}/` (the space id, not the space name, because the space can be renamed). The path (relative to `FILES_DIR`, `/`-separated) is assigned once on file creation and synchronized as is, so files are never moved: older files stay where they were written (directly in `FILES_DIR` or in `{group name}/{space name}/`).
@@ -65,6 +67,7 @@ The sync algorithm with sync device groups is described in the [`sync_groups.md`
   ```bash
   DATABASE_URL=postgres://postgres:<password>@localhost:5432/postgres SQLX_OFFLINE=true cargo test -p dataans
   ```
+* Legacy data migration tests (`src/dataans/tests/migration.rs`) fill `legacy_*` tables and migrate them.
 * Tests create groups with random master keys: the master key derivation from the password is slow in debug builds.
 * After changing `sqlx::query!` macros, regenerate the offline query data:
   ```bash

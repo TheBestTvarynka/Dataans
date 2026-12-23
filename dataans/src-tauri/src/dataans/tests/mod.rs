@@ -5,6 +5,7 @@
 //!
 //! Synchronization tests (see [sync]) run a real sync server and several app instances (devices).
 
+mod migration;
 mod server;
 mod sync;
 

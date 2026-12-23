@@ -11,6 +11,7 @@ mod app_info;
 mod backend;
 mod common;
 mod dom;
+mod migration;
 mod notes;
 mod spaces;
 mod uuid;

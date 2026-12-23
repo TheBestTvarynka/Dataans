@@ -5,10 +5,9 @@ use common::group::{Color, Group as EventGroup, Name as GroupName};
 use common::note::Id as NoteId;
 use common::space::Id as SpaceId;
 use dataans_crypto::MasterKey;
-#[cfg(test)]
-pub use operation::OperationRecord;
 pub use operation::{
-    AppliedOperation, Operation, OperationLogger, OperationRecordOwned, RemoteOperation, StoredOperation,
+    AppliedOperation, Operation, OperationLogger, OperationOwned, OperationRecord, OperationRecordOwned,
+    RemoteOperation, StoredOperation,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;

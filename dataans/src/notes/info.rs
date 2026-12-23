@@ -17,7 +17,9 @@ use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::icons::{AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon};
-use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm, SpaceName, group_name_style, plain_space_name};
+use crate::common::{
+    Confirm, GroupSelect, MenuItem, MoreMenu, PhraseConfirm, SpaceName, group_name_style, plain_space_name,
+};
 use crate::dom::MatchKeyBinding;
 
 /// Header of the notes panel.
@@ -155,61 +157,6 @@ fn CreateSpaceForm(default_group: Option<GroupId>) -> impl IntoView {
                     "Create"
                 </button>
             </div>
-        </div>
-    }
-}
-
-/// Group dropdown of the space creation form.
-#[component]
-fn GroupSelect(
-    groups: Vec<Group>,
-    selected: ReadSignal<Option<GroupId>>,
-    #[prop(into)] on_select: Callback<(GroupId,), ()>,
-) -> impl IntoView {
-    let (show_options, set_show_options) = signal(false);
-
-    let selected_name = {
-        let groups = groups.clone();
-        move || {
-            selected
-                .get()
-                .and_then(|id| groups.iter().find(|group| group.id == id))
-                .map(|group| group.name.to_string())
-                .unwrap_or_else(|| "Select group".to_owned())
-        }
-    };
-
-    view! {
-        <div class="menu" on:mouseleave=move |_| set_show_options.set(false)>
-            <button
-                class="dropdown-trigger"
-                title="Space group"
-                on:click=move |_| set_show_options.update(|show| *show = !*show)
-            >
-                <span>{selected_name}</span>
-                <span>"▾"</span>
-            </button>
-            <Show when=move || show_options.get()>
-                <div class="menu-items dropdown-items">
-                    {groups
-                        .iter()
-                        .map(|group| {
-                            let id = group.id;
-                            view! {
-                                <button
-                                    class="menu-item"
-                                    on:click=move |_| {
-                                        set_show_options.set(false);
-                                        on_select.run((id,));
-                                    }
-                                >
-                                    {group.name.to_string()}
-                                </button>
-                            }
-                        })
-                        .collect_view()}
-                </div>
-            </Show>
         </div>
     }
 }

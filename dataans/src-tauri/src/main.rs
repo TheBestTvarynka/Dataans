@@ -156,6 +156,7 @@ fn allow_pilot<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
         CapabilityBuilder::new("pilot-capability")
             .window("main")
             .window(window::APP_INFO_WINDOW_TITLE)
+            .window(window::MIGRATION_WINDOW_TITLE)
             .permission("pilot:default"),
     )
 }
@@ -259,6 +260,13 @@ fn main() {
                 } else {
                     error!("{MAIN_WINDOW_NAME} window not found! Cannot set 'hide-taskbar-icon'.");
                 }
+            }
+
+            // The app is usable without the migration, so it is not a fatal error.
+            if dataans::is_migration_needed(app.handle())
+                && let Err(error) = window::open_migration_window(app.handle())
+            {
+                error!(%error, "Failed to open the migration window");
             }
 
             Ok(())

@@ -52,6 +52,7 @@
 mod block;
 mod error;
 mod keys;
+mod legacy;
 
 pub use block::BlockHasher;
 pub use error::{CryptoError, CryptoResult};
@@ -59,4 +60,5 @@ pub use keys::{
     AuthenticationKey, ChecksumKey, EncryptedData, EncryptionKey, GroupKeys, GroupNameHash, HmacSha256, KEY_LEN,
     MasterKey, PlaintextChecksum, Sha256Hash,
 };
+pub use legacy::LegacyEncryptionKey;
 pub use secrecy;
