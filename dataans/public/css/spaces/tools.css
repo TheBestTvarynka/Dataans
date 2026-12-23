@@ -44,6 +44,7 @@
 .tool-labeled {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 0.4em;
     width: 100%;
 }
