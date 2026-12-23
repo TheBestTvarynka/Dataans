@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use common::Config;
 use common::group::{Group, Id as GroupId};
 use common::migration::{
-    LegacySpace, LegacySpaceAction, MigrationProgress, MigrationReport, MigrationStage, MigrationStatus,
+    LegacySpace, MigrationProgress, MigrationReport, MigrationStage, MigrationStatus, SpaceMigrationAction,
 };
 use common::profile::UserContext;
 use common::space::Id as SpaceId;
@@ -52,7 +52,7 @@ enum SyncResult {
 struct SpaceSelection {
     selected: RwSignal<HashSet<SpaceId>>,
     show_create_form: RwSignal<bool>,
-    set_action: Callback<(Vec<SpaceId>, Option<LegacySpaceAction>)>,
+    set_action: Callback<(Vec<SpaceId>, Option<SpaceMigrationAction>)>,
     on_group_created: Callback<(Option<Group>,), ()>,
 }
 
@@ -61,23 +61,25 @@ impl SpaceSelection {
         let selected = RwSignal::new(HashSet::new());
         let show_create_form = RwSignal::new(false);
 
-        let set_action = Callback::new(move |(space_ids, action): (Vec<SpaceId>, Option<LegacySpaceAction>)| {
-            let toaster = toaster.clone();
-            spawn_local(async move {
-                try_exec!(
-                    set_legacy_space_actions(space_ids, action).await,
-                    "Failed to save the choice",
-                    toaster
-                );
-                selected.set(HashSet::new());
-                reload.run(());
-            });
-        });
+        let set_action = Callback::new(
+            move |(space_ids, action): (Vec<SpaceId>, Option<SpaceMigrationAction>)| {
+                let toaster = toaster.clone();
+                spawn_local(async move {
+                    try_exec!(
+                        set_legacy_space_actions(space_ids, action).await,
+                        "Failed to save the choice",
+                        toaster
+                    );
+                    selected.set(HashSet::new());
+                    reload.run(());
+                });
+            },
+        );
         let on_group_created = Callback::new(move |(group,): (Option<Group>,)| {
             show_create_form.set(false);
             if let Some(group) = group {
                 let space_ids = selected.get_untracked().into_iter().collect();
-                set_action.run((space_ids, Some(LegacySpaceAction::MoveToGroup(group.id))));
+                set_action.run((space_ids, Some(SpaceMigrationAction::Move(group.id))));
             }
         });
 
@@ -214,7 +216,7 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
     let spaces_left = pending.len();
     let deleted_spaces = assigned
         .iter()
-        .filter(|space| space.action == Some(LegacySpaceAction::Delete))
+        .filter(|space| space.action == Some(SpaceMigrationAction::Delete))
         .count();
 
     let SpaceSelection {
@@ -229,15 +231,6 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
     let (show_confirm, set_show_confirm) = signal(false);
 
     let nothing_selected = move || selected.with(HashSet::is_empty);
-    // Such spaces are already in groups, so they can only be deleted.
-    let existing_spaces = pending
-        .iter()
-        .filter(|space| space.existing_group.is_some())
-        .map(|space| space.id)
-        .collect::<HashSet<_>>();
-    let can_not_move = move || nothing_selected() || selected.with(|selected| !selected.is_disjoint(&existing_spaces));
-    let can_not_move = Signal::derive(can_not_move);
-
     let all_spaces = pending.iter().map(|space| space.id).collect::<HashSet<_>>();
     let is_all_selected = {
         let all_spaces = all_spaces.clone();
@@ -312,9 +305,9 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
                         }}
                         <button
                             class="button_ok"
-                            disabled=move || can_not_move.get() || target_group.get().is_none()
+                            disabled=move || nothing_selected() || target_group.get().is_none()
                             on:click=move |_| if let Some(id) = target_group.get_untracked() {
-                                apply(LegacySpaceAction::MoveToGroup(id));
+                                apply(SpaceMigrationAction::Move(id));
                             }
                         >
                             "Move to the group"
@@ -322,7 +315,7 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
                     </Show>
                     <button
                         class="button_ok"
-                        disabled=move || can_not_move.get() || show_create_form.get()
+                        disabled=move || nothing_selected() || show_create_form.get()
                         on:click=move |_| show_create_form.set(true)
                     >
                         "Move to a new group"
@@ -330,7 +323,7 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
                     <button
                         class="button_danger"
                         disabled=nothing_selected
-                        on:click=move |_| apply(LegacySpaceAction::Delete)
+                        on:click=move |_| apply(SpaceMigrationAction::Delete)
                     >
                         "Delete permanently"
                     </button>
@@ -403,7 +396,6 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
 #[component]
 fn SpaceInfo(space: LegacySpace) -> impl IntoView {
     let global_config = expect_context::<RwSignal<Config>>();
-    let groups = expect_context::<RwSignal<Vec<Group>>>();
 
     let LegacySpace {
         id: _,
@@ -412,7 +404,6 @@ fn SpaceInfo(space: LegacySpace) -> impl IntoView {
         is_deleted,
         notes,
         files,
-        existing_group,
         action: _,
     } = space;
     // The config is loaded asynchronously: the avatar path is recomputed once the base path is known.
@@ -426,21 +417,16 @@ fn SpaceInfo(space: LegacySpace) -> impl IntoView {
                 <span class="migration-badge" title="You deleted this space, but its history is kept.">"deleted"</span>
             })}
             <span class="app-info-section-description">{format!("{notes} notes, {files} files")}</span>
-            {existing_group.map(|id| view! {
-                <span class="app-info-warning">
-                    {move || format!("Already in '{}': delete this old copy", group_name(&groups.get(), id))}
-                </span>
-            })}
         </div>
     }
 }
 
 #[component]
-fn ActionBadge(action: LegacySpaceAction) -> impl IntoView {
+fn ActionBadge(action: SpaceMigrationAction) -> impl IntoView {
     let groups = expect_context::<RwSignal<Vec<Group>>>();
 
     match action {
-        LegacySpaceAction::MoveToGroup(id) => view! {
+        SpaceMigrationAction::Move(id) => view! {
             {move || {
                 let groups = groups.get();
                 let style = groups
@@ -452,7 +438,7 @@ fn ActionBadge(action: LegacySpaceAction) -> impl IntoView {
             }}
         }
         .into_any(),
-        LegacySpaceAction::Delete => view! { <span class="app-info-warning">"Delete permanently"</span> }.into_any(),
+        SpaceMigrationAction::Delete => view! { <span class="app-info-warning">"Delete permanently"</span> }.into_any(),
     }
 }
 

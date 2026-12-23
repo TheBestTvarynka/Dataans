@@ -8,9 +8,9 @@ pub const MIGRATION_PROGRESS_EVENT: &str = "migration-progress";
 
 /// What the migration does with the legacy space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LegacySpaceAction {
+pub enum SpaceMigrationAction {
     /// Migrate the space into the group.
-    MoveToGroup(GroupId),
+    Move(GroupId),
     /// Delete the space permanently, including its files on the sync server.
     Delete,
 }
@@ -30,12 +30,8 @@ pub struct LegacySpace {
     pub notes: usize,
     /// Amount of files used in the space: note files, pasted images, and avatars.
     pub files: usize,
-    /// The group that already has this space.
-    ///
-    /// It means that the space was migrated on another device, so the legacy copy can only be deleted.
-    pub existing_group: Option<GroupId>,
     /// The action chosen by the user.
-    pub action: Option<LegacySpaceAction>,
+    pub action: Option<SpaceMigrationAction>,
 }
 
 /// The legacy data that must be migrated.
@@ -58,14 +54,18 @@ pub enum MigrationStage {
     Operations,
 }
 
-/// The migration progress.
+/// The progress of the current migration step.
+///
+/// The step processes items of one kind: legacy files ([MigrationStage::Files]) or converted operations
+/// ([MigrationStage::Operations]).
+/// So, both amounts start from zero again when the step changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MigrationProgress {
     /// Current step.
     pub stage: MigrationStage,
-    /// Amount of processed items.
+    /// Amount of already processed files or operations, depending on the `stage`.
     pub done: usize,
-    /// Total amount of items.
+    /// Total amount of files or operations to process, depending on the `stage`.
     pub total: usize,
 }
 

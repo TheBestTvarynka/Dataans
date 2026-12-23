@@ -1,5 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
-use common::migration::{LegacySpaceAction, MIGRATION_PROGRESS_EVENT, MigrationReport, MigrationStatus};
+use common::migration::{MIGRATION_PROGRESS_EVENT, MigrationReport, MigrationStatus, SpaceMigrationAction};
 use common::space::Id as SpaceId;
 use tauri::{AppHandle, Emitter, Runtime, State};
 
@@ -20,7 +20,7 @@ pub async fn migration_status(state: State<'_, DataansState>) -> CommandResult<O
 pub async fn set_legacy_space_actions(
     state: State<'_, DataansState>,
     space_ids: Vec<SpaceId>,
-    action: Option<LegacySpaceAction>,
+    action: Option<SpaceMigrationAction>,
 ) -> CommandResultEmpty {
     Ok(state.migration_service.set_actions(&space_ids, action).await?)
 }

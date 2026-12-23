@@ -34,7 +34,7 @@ use std::sync::Arc;
 use common::error::CommandError;
 use common::group::Id as GroupId;
 use common::migration::{
-    LegacySpace, LegacySpaceAction, MigrationProgress, MigrationReport, MigrationStage, MigrationStatus,
+    LegacySpace, MigrationProgress, MigrationReport, MigrationStage, MigrationStatus, SpaceMigrationAction,
 };
 use common::space::{Avatar, Id as SpaceId};
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
@@ -86,8 +86,8 @@ pub enum MigrationError {
     #[error("sync device group {0} does not exist")]
     UnknownGroup(GroupId),
 
-    /// The space was migrated on another device and synchronized to this one.
-    #[error("space '{0}' already exists in a group: its legacy copy can only be deleted")]
+    /// The user has already migrated the space on another device and synchronized it to this one.
+    #[error("space '{0}' is already migrated on another device: delete its old copy permanently")]
     AlreadyMigrated(String),
 }
 
@@ -178,7 +178,6 @@ impl MigrationService {
 
         let data = self.db.legacy_data().await?;
         let actions = self.db.actions().await?;
-        let existing_spaces = self.db.existing_spaces().await?;
         let notes = self.db.notes_count().await?;
 
         let uses = FileUses::collect(&data, |_| true);
@@ -202,7 +201,6 @@ impl MigrationService {
                 is_deleted: space.is_deleted,
                 notes: notes.get(&space.id).copied().unwrap_or_default(),
                 files: space_files.get(&space.id).copied().unwrap_or_default(),
-                existing_group: existing_spaces.get(&space.id).copied(),
                 action: actions.get(&space.id).copied(),
             })
             .collect::<Vec<_>>();
@@ -219,14 +217,18 @@ impl MigrationService {
     /// Remembers the action for spaces. `None` clears it.
     ///
     /// The action cannot be changed after the migration is started, because the space may be already migrated.
-    pub async fn set_actions(&self, space_ids: &[SpaceId], action: Option<LegacySpaceAction>) -> MigrationResult<()> {
+    pub async fn set_actions(
+        &self,
+        space_ids: &[SpaceId],
+        action: Option<SpaceMigrationAction>,
+    ) -> MigrationResult<()> {
         let _guard = self.lock.try_lock().ok_or(MigrationError::InProgress)?;
 
         if !self.is_needed().await? {
             return Err(MigrationError::NothingToMigrate);
         }
 
-        if let Some(LegacySpaceAction::MoveToGroup(group_id)) = action
+        if let Some(SpaceMigrationAction::Move(group_id)) = action
             && self.keyring.get(group_id).is_none()
         {
             return Err(MigrationError::UnknownGroup(group_id));
@@ -234,20 +236,15 @@ impl MigrationService {
 
         let is_started = self.db.is_started().await?;
         let actions = self.db.actions().await?;
-        let existing_spaces = self.db.existing_spaces().await?;
-        let space_names = self.db.space_names().await?;
+        let legacy_space_ids = self.db.space_ids().await?;
 
         for space_id in space_ids {
-            let name = space_names
-                .get(space_id)
-                .ok_or(MigrationError::UnknownSpace(space_id.inner()))?;
-
+            if !legacy_space_ids.contains(space_id) {
+                return Err(MigrationError::UnknownSpace(space_id.inner()));
+            }
             // The action is lost only when the user leaves the chosen group. Then the user must choose again.
             if is_started && actions.contains_key(space_id) {
                 return Err(MigrationError::AlreadyStarted);
-            }
-            if matches!(action, Some(LegacySpaceAction::MoveToGroup(_))) && existing_spaces.contains_key(space_id) {
-                return Err(MigrationError::AlreadyMigrated(name.clone()));
             }
         }
 
@@ -346,8 +343,8 @@ impl MigrationService {
         let groups = actions
             .into_iter()
             .filter_map(|(space_id, action)| match action {
-                LegacySpaceAction::MoveToGroup(id) => Some((space_id, id)),
-                LegacySpaceAction::Delete => None,
+                SpaceMigrationAction::Move(id) => Some((space_id, id)),
+                SpaceMigrationAction::Delete => None,
             })
             .map(|(space_id, id)| {
                 let name = group_names.get(&id).cloned().ok_or(MigrationError::UnknownGroup(id))?;
@@ -357,9 +354,10 @@ impl MigrationService {
             .collect::<MigrationResult<HashMap<_, _>>>()?;
 
         if !self.db.is_started().await? {
-            // The space could be synchronized from another device after the user had chosen the action.
+            // Only one device must migrate the data.
+            // If the user breaks this rule, the migration must not start: it would fail in the middle on duplicated spaces.
             let existing_spaces = self.db.existing_spaces().await?;
-            if let Some(space_id) = groups.keys().find(|id| existing_spaces.contains_key(*id)) {
+            if let Some(space_id) = groups.keys().find(|id| existing_spaces.contains(*id)) {
                 return Err(MigrationError::AlreadyMigrated(data.spaces[space_id].name.clone()));
             }
 

@@ -4,7 +4,7 @@
 
 #![allow(deprecated)]
 
-use common::migration::{LegacySpaceAction, MigrationReport, MigrationStatus};
+use common::migration::{MigrationReport, MigrationStatus, SpaceMigrationAction};
 use dataans_crypto::legacy::LegacyEncryptionKey;
 use sqlx::SqlitePool;
 use time::{Duration, OffsetDateTime};
@@ -61,7 +61,7 @@ impl LegacyApp {
         self.call("migration_status", json!({}))
     }
 
-    fn set_action(&self, spaces: &[Uuid], action: Option<LegacySpaceAction>) {
+    fn set_action(&self, spaces: &[Uuid], action: Option<SpaceMigrationAction>) {
         self.call::<()>(
             "set_legacy_space_actions",
             json!({ "spaceIds": spaces, "action": action }),
@@ -69,7 +69,7 @@ impl LegacyApp {
     }
 
     fn move_to(&self, spaces: &[Uuid], group: &Group) {
-        self.set_action(spaces, Some(LegacySpaceAction::MoveToGroup(group.id)));
+        self.set_action(spaces, Some(SpaceMigrationAction::Move(group.id)));
     }
 
     fn migrate(&self) -> MigrationReport {
@@ -256,7 +256,7 @@ fn status_lists_legacy_spaces() {
     assert_eq!((first.id.inner(), first.name.as_ref()), (work, "work"));
     assert_eq!((first.notes, first.files, first.is_deleted), (1, 3, false));
     assert_eq!((first.avatar.id(), first.avatar.path()), (avatar, avatar_path.as_str()));
-    assert_eq!(first.action, Some(LegacySpaceAction::MoveToGroup(group.id)));
+    assert_eq!(first.action, Some(SpaceMigrationAction::Move(group.id)));
     assert_eq!((second.id.inner(), second.is_deleted), (deleted, true));
     assert_eq!((second.files, second.action), (1, None));
     assert_eq!(second.avatar.id(), DEFAULT_SPACE_AVATAR_ID);
@@ -275,7 +275,7 @@ fn migration_requires_valid_actions() {
 
     let error = app.call_err(
         "set_legacy_space_actions",
-        json!({ "spaceIds": [space], "action": { "MoveToGroup": Uuid::new_v4() } }),
+        json!({ "spaceIds": [space], "action": { "Move": Uuid::new_v4() } }),
     );
     assert!(error.contains("does not exist"), "{error}");
     let error = app.call_err(
@@ -322,7 +322,7 @@ fn converts_operations_and_files() {
     let personal_group = app.app.add_group("Personal");
     app.move_to(&[work], &work_group);
     app.move_to(&[personal], &personal_group);
-    app.set_action(&[trash], Some(LegacySpaceAction::Delete));
+    app.set_action(&[trash], Some(SpaceMigrationAction::Delete));
 
     let report = app.migrate();
 
@@ -534,7 +534,7 @@ fn migrated_data_is_synchronized() {
 
     let group = app.app.add_group("group");
     app.move_to(&[space], &group);
-    app.set_action(&[trash], Some(LegacySpaceAction::Delete));
+    app.set_action(&[trash], Some(SpaceMigrationAction::Delete));
     let report = app.migrate();
     assert_eq!((report.files, report.missing_files), (4, 1));
     // Nothing is deleted from the server until files are uploaded to the group.
@@ -627,14 +627,12 @@ fn already_migrated_space_can_only_be_deleted() {
     app.app.join_group(&other.app, &group);
     app.app.sync();
 
-    assert_eq!(app.status().unwrap().spaces[0].existing_group, Some(group.id));
-    let error = app.call_err(
-        "set_legacy_space_actions",
-        json!({ "spaceIds": [space], "action": { "MoveToGroup": group.id } }),
-    );
-    assert!(error.contains("already exists in a group"), "{error}");
+    app.move_to(&[space], &group);
+    let error = app.call_err("migrate_legacy_data", json!({}));
+    assert!(error.contains("already migrated on another device"), "{error}");
+    assert!(!app.status().unwrap().is_started);
 
-    app.set_action(&[space], Some(LegacySpaceAction::Delete));
+    app.set_action(&[space], Some(SpaceMigrationAction::Delete));
     app.migrate();
     app.app.sync();
 

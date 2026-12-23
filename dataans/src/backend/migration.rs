@@ -2,7 +2,7 @@ use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
 use common::event::{DATA_EVENT, DataEvent};
 use common::migration::{
-    LegacySpaceAction, MIGRATION_PROGRESS_EVENT, MigrationProgress, MigrationReport, MigrationStatus,
+    MIGRATION_PROGRESS_EVENT, MigrationProgress, MigrationReport, MigrationStatus, SpaceMigrationAction,
 };
 use common::note::FileStatus;
 use common::space::Id as SpaceId;
@@ -21,13 +21,13 @@ pub async fn migration_status() -> CommandResult<Option<MigrationStatus>> {
 #[serde(rename_all = "camelCase")]
 struct SetLegacySpaceActionsArgs {
     space_ids: Vec<SpaceId>,
-    action: Option<LegacySpaceAction>,
+    action: Option<SpaceMigrationAction>,
 }
 
 /// Remembers what to do with legacy spaces. `None` action clears the choice.
 pub async fn set_legacy_space_actions(
     space_ids: Vec<SpaceId>,
-    action: Option<LegacySpaceAction>,
+    action: Option<SpaceMigrationAction>,
 ) -> CommandResultEmpty {
     invoke_command(
         &format!("plugin:{APP_PLUGIN_NAME}|set_legacy_space_actions"),
