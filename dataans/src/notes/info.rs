@@ -17,7 +17,7 @@ use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
 use crate::backend::sync::{sync_group, toast_sync_successful};
 use crate::common::icons::{AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon};
-use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm, group_name_style};
+use crate::common::{Confirm, MenuItem, MoreMenu, PhraseConfirm, SpaceName, group_name_style, plain_space_name};
 use crate::dom::MatchKeyBinding;
 
 /// Header of the notes panel.
@@ -285,11 +285,9 @@ fn Info(
         }
     });
 
-    let delete_message = format!("Confirm '{}' space deletion.", current_space.name.as_ref());
-    let purge_message = format!(
-        "Purge '{}' space? All its notes and files will be erased permanently.",
-        current_space.name.as_ref()
-    );
+    let plain_name = plain_space_name(current_space.name.as_ref());
+    let delete_message = format!("Confirm '{plain_name}' space deletion.");
+    let purge_message = format!("Purge '{plain_name}' space? All its notes and files will be erased permanently.");
 
     view! {
         <div class="info">
@@ -447,7 +445,7 @@ fn SpaceTitle(
         <Show
             when=move || edit_title.get()
             fallback=move || view! {
-                <span class="space-name">{current_name.clone()}</span>
+                <span class="space-name"><SpaceName name=current_name.clone() /></span>
                 <button class="tool" title="Edit space name" on:click=move |_| set_edit_title.set(true)>
                     <EditIcon />
                 </button>

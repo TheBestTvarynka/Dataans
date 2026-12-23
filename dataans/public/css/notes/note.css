@@ -53,8 +53,12 @@
 }
 
 .inline-code {
-    font-family: "JetBrains Mono", monospace;
     cursor: pointer;
+}
+
+.inline-code,
+.space-name-code {
+    font-family: "JetBrains Mono", monospace;
     box-sizing: border-box;
     padding: 0 0.2em 0 0.2em;
     border-radius: 0.2em;
