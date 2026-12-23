@@ -20,7 +20,11 @@
 //!
 //! [1]: ../../../../../doc/sync_groups.md#migration
 
+// The legacy encryption key is deprecated everywhere except this module.
+#![allow(deprecated)]
+
 mod convert;
+mod db;
 mod model;
 
 use std::collections::{HashMap, HashSet};
@@ -34,16 +38,18 @@ use common::migration::{
 };
 use common::space::{Avatar, Id as SpaceId};
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
+use dataans_crypto::legacy::LegacyEncryptionKey;
 use dataans_crypto::secrecy::zeroize::Zeroizing;
-use dataans_crypto::{CryptoError, LegacyEncryptionKey};
 use futures::lock::Mutex;
-use serde::Deserialize;
-use sqlx::{SqliteConnection, SqlitePool};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
+use sqlx::SqlitePool;
 use thiserror::Error;
 use uuid::Uuid;
 use web_client::{Client, StatusCode};
 
 use self::convert::{Conversion, FileUses, TargetGroup, convert};
+use self::db::{MigrationDb, MissingFile};
 use self::model::LegacyData;
 use crate::dataans::DataansError;
 use crate::dataans::db::{DbError, OperationDb, OperationLogger, OperationRecord, RemoteOperation};
@@ -61,9 +67,6 @@ pub enum MigrationError {
 
     #[error("file system error: {0}")]
     Io(#[from] std::io::Error),
-
-    #[error("invalid legacy encryption key: {0}")]
-    LegacyKey(#[from] CryptoError),
 
     #[error("there is no legacy data to migrate")]
     NothingToMigrate,
@@ -88,12 +91,6 @@ pub enum MigrationError {
     AlreadyMigrated(String),
 }
 
-impl From<sqlx::Error> for MigrationError {
-    fn from(error: sqlx::Error) -> Self {
-        Self::Db(error.into())
-    }
-}
-
 impl From<MigrationError> for CommandError {
     fn from(error: MigrationError) -> Self {
         DataansError::Migration(error).into()
@@ -105,11 +102,21 @@ type MigrationResult<T> = Result<T, MigrationError>;
 /// The old profile part needed for the migration.
 #[derive(Deserialize)]
 struct LegacyProfile {
-    secret_key: Option<Vec<u8>>,
+    #[serde(default, deserialize_with = "deserialize_key")]
+    secret_key: Option<LegacyEncryptionKey>,
+}
+
+/// Deserializes the key, so its bytes never leave the secret type.
+fn deserialize_key<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<LegacyEncryptionKey>, D::Error> {
+    Option::<Vec<u8>>::deserialize(deserializer)?
+        .map(Zeroizing::new)
+        .map(|key| LegacyEncryptionKey::from_slice(&key))
+        .transpose()
+        .map_err(D::Error::custom)
 }
 
 pub struct MigrationService {
-    pool: SqlitePool,
+    db: MigrationDb,
     operation_logger: Arc<OperationLogger>,
     keyring: Arc<Keyring>,
     files_path: Arc<Path>,
@@ -127,7 +134,7 @@ impl MigrationService {
         backups_path: PathBuf,
     ) -> Self {
         Self {
-            pool,
+            db: MigrationDb::new(pool),
             operation_logger,
             keyring,
             files_path,
@@ -140,7 +147,7 @@ impl MigrationService {
     ///
     /// New installations have empty legacy tables, and the finished migration drops them.
     pub async fn is_needed(&self) -> MigrationResult<bool> {
-        Ok(is_needed(&mut *self.pool.acquire().await?).await?)
+        Ok(self.db.has_legacy_data().await?)
     }
 
     /// Saves the encryption key used before sync device groups.
@@ -156,11 +163,8 @@ impl MigrationService {
         let profile = Zeroizing::new(tokio::fs::read(&profile_path).await?);
         let LegacyProfile { secret_key } = serde_json::from_slice(&profile).map_err(DbError::from)?;
 
-        if let Some(secret_key) = secret_key.map(Zeroizing::new) {
-            sqlx::query("UPDATE legacy_migration SET secret_key = ?1 WHERE secret_key IS NULL")
-                .bind(secret_key.as_slice())
-                .execute(&self.pool)
-                .await?;
+        if let Some(secret_key) = secret_key {
+            self.db.save_key(&secret_key).await?;
         }
 
         Ok(())
@@ -168,20 +172,14 @@ impl MigrationService {
 
     /// Returns `None` if there is nothing to migrate.
     pub async fn status(&self) -> MigrationResult<Option<MigrationStatus>> {
-        let mut connection = self.pool.acquire().await?;
-        if !is_needed(&mut connection).await? {
+        if !self.is_needed().await? {
             return Ok(None);
         }
 
-        let data = LegacyData::load(&mut connection).await?;
-        let actions = actions(&mut connection).await?;
-        let existing_spaces = existing_spaces(&mut connection).await?;
-        let notes: HashMap<Uuid, i64> =
-            sqlx::query_as("SELECT space_id, COUNT(*) FROM legacy_notes WHERE is_deleted = FALSE GROUP BY space_id")
-                .fetch_all(&mut *connection)
-                .await?
-                .into_iter()
-                .collect();
+        let data = self.db.legacy_data().await?;
+        let actions = self.db.actions().await?;
+        let existing_spaces = self.db.existing_spaces().await?;
+        let notes = self.db.notes_count().await?;
 
         let uses = FileUses::collect(&data, |_| true);
         let space_files = uses.space_files();
@@ -195,16 +193,14 @@ impl MigrationService {
             .spaces
             .values()
             .map(|space| LegacySpace {
-                id: space.id.into(),
+                id: space.id,
                 name: space.name.clone().into(),
                 avatar: match data.files.get(&space.avatar_id) {
-                    Some(file) if !file.is_default_avatar() => Avatar::new(file.id.into(), file.path.clone()),
+                    Some(file) if !file.is_default_avatar() => Avatar::new(file.id, file.path.clone()),
                     _ => Avatar::new(DEFAULT_SPACE_AVATAR_ID.into(), DEFAULT_SPACE_AVATAR_PATH),
                 },
                 is_deleted: space.is_deleted,
-                notes: notes
-                    .get(&space.id)
-                    .map_or(0, |notes| usize::try_from(*notes).unwrap_or_default()),
+                notes: notes.get(&space.id).copied().unwrap_or_default(),
                 files: space_files.get(&space.id).copied().unwrap_or_default(),
                 existing_group: existing_spaces.get(&space.id).copied(),
                 action: actions.get(&space.id).copied(),
@@ -216,7 +212,7 @@ impl MigrationService {
         Ok(Some(MigrationStatus {
             spaces,
             unused_files,
-            is_started: is_started(&mut connection).await?,
+            is_started: self.db.is_started().await?,
         }))
     }
 
@@ -226,14 +222,9 @@ impl MigrationService {
     pub async fn set_actions(&self, space_ids: &[SpaceId], action: Option<LegacySpaceAction>) -> MigrationResult<()> {
         let _guard = self.lock.try_lock().ok_or(MigrationError::InProgress)?;
 
-        let mut transaction = self.pool.begin().await?;
-        if !is_needed(&mut transaction).await? {
+        if !self.is_needed().await? {
             return Err(MigrationError::NothingToMigrate);
         }
-
-        let is_started = is_started(&mut transaction).await?;
-        let actions = actions(&mut transaction).await?;
-        let existing_spaces = existing_spaces(&mut transaction).await?;
 
         if let Some(LegacySpaceAction::MoveToGroup(group_id)) = action
             && self.keyring.get(group_id).is_none()
@@ -241,44 +232,26 @@ impl MigrationService {
             return Err(MigrationError::UnknownGroup(group_id));
         }
 
+        let is_started = self.db.is_started().await?;
+        let actions = self.db.actions().await?;
+        let existing_spaces = self.db.existing_spaces().await?;
+        let space_names = self.db.space_names().await?;
+
         for space_id in space_ids {
-            let space_id = space_id.inner();
-            let (name,): (String,) = sqlx::query_as("SELECT name FROM legacy_spaces WHERE id = ?1")
-                .bind(space_id)
-                .fetch_optional(&mut *transaction)
-                .await?
-                .ok_or(MigrationError::UnknownSpace(space_id))?;
+            let name = space_names
+                .get(space_id)
+                .ok_or(MigrationError::UnknownSpace(space_id.inner()))?;
 
             // The action is lost only when the user leaves the chosen group. Then the user must choose again.
-            if is_started && actions.contains_key(&space_id) {
+            if is_started && actions.contains_key(space_id) {
                 return Err(MigrationError::AlreadyStarted);
             }
-
-            match action {
-                Some(action) => {
-                    let group_id = match action {
-                        LegacySpaceAction::MoveToGroup(_) if existing_spaces.contains_key(&space_id) => {
-                            return Err(MigrationError::AlreadyMigrated(name));
-                        }
-                        LegacySpaceAction::MoveToGroup(group_id) => Some(group_id.inner()),
-                        LegacySpaceAction::Delete => None,
-                    };
-                    sqlx::query("INSERT OR REPLACE INTO legacy_space_actions (space_id, group_id) VALUES (?1, ?2)")
-                        .bind(space_id)
-                        .bind(group_id)
-                        .execute(&mut *transaction)
-                        .await?;
-                }
-                None => {
-                    sqlx::query("DELETE FROM legacy_space_actions WHERE space_id = ?1")
-                        .bind(space_id)
-                        .execute(&mut *transaction)
-                        .await?;
-                }
+            if matches!(action, Some(LegacySpaceAction::MoveToGroup(_))) && existing_spaces.contains_key(space_id) {
+                return Err(MigrationError::AlreadyMigrated(name.clone()));
             }
         }
 
-        transaction.commit().await?;
+        self.db.set_actions(space_ids, action).await?;
 
         Ok(())
     }
@@ -302,7 +275,10 @@ impl MigrationService {
 
             let is_copied = self.copy_file(&file.legacy_path, &file.path).await?;
             if !is_copied && !data.files[&file.legacy_id].is_deleted {
-                missing_files.push((file.legacy_id, file.path.as_str()));
+                missing_files.push(MissingFile {
+                    id: file.legacy_id,
+                    path: file.path.clone(),
+                });
             }
         }
 
@@ -333,7 +309,13 @@ impl MigrationService {
 
         // The database does not reference old files anymore.
         self.remove_legacy_files(&data).await?;
-        self.finish(&data, &missing_files).await?;
+        let server_files = data
+            .files
+            .values()
+            .filter(|file| !file.is_default_avatar())
+            .map(|file| file.id)
+            .collect::<Vec<_>>();
+        self.db.finish(&server_files, &missing_files).await?;
 
         let report = MigrationReport {
             files: files.len(),
@@ -347,25 +329,20 @@ impl MigrationService {
     /// Checks that the migration can be started, backs up the database, and loads the legacy data.
     ///
     /// Returns target groups of all migrated spaces.
-    async fn prepare(&self) -> MigrationResult<(LegacyData, HashMap<Uuid, TargetGroup>)> {
-        let mut connection = self.pool.acquire().await?;
-        if !is_needed(&mut connection).await? {
+    async fn prepare(&self) -> MigrationResult<(LegacyData, HashMap<SpaceId, TargetGroup>)> {
+        if !self.is_needed().await? {
             return Err(MigrationError::NothingToMigrate);
         }
 
-        let data = LegacyData::load(&mut connection).await?;
-        let actions = actions(&mut connection).await?;
+        let data = self.db.legacy_data().await?;
+        let actions = self.db.actions().await?;
 
         let missing_actions = data.spaces.keys().filter(|id| !actions.contains_key(*id)).count();
         if missing_actions != 0 {
             return Err(MigrationError::MissingActions(missing_actions));
         }
 
-        let group_names: HashMap<Uuid, String> = sqlx::query_as("SELECT id, name FROM groups")
-            .fetch_all(&mut *connection)
-            .await?
-            .into_iter()
-            .collect();
+        let group_names = self.db.group_names().await?;
         let groups = actions
             .into_iter()
             .filter_map(|(space_id, action)| match action {
@@ -373,32 +350,27 @@ impl MigrationService {
                 LegacySpaceAction::Delete => None,
             })
             .map(|(space_id, id)| {
-                let name = group_names
-                    .get(&id.inner())
-                    .cloned()
-                    .ok_or(MigrationError::UnknownGroup(id))?;
+                let name = group_names.get(&id).cloned().ok_or(MigrationError::UnknownGroup(id))?;
 
                 Ok((space_id, TargetGroup { id, name }))
             })
             .collect::<MigrationResult<HashMap<_, _>>>()?;
 
-        if !is_started(&mut connection).await? {
+        if !self.db.is_started().await? {
             // The space could be synchronized from another device after the user had chosen the action.
-            let existing_spaces = existing_spaces(&mut connection).await?;
+            let existing_spaces = self.db.existing_spaces().await?;
             if let Some(space_id) = groups.keys().find(|id| existing_spaces.contains_key(*id)) {
                 return Err(MigrationError::AlreadyMigrated(data.spaces[space_id].name.clone()));
             }
 
-            self.back_up(&mut connection).await?;
-            sqlx::query("UPDATE legacy_migration SET is_started = TRUE")
-                .execute(&mut *connection)
-                .await?;
+            self.back_up().await?;
+            self.db.set_started().await?;
         }
 
         Ok((data, groups))
     }
 
-    async fn back_up(&self, connection: &mut SqliteConnection) -> MigrationResult<()> {
+    async fn back_up(&self) -> MigrationResult<()> {
         tokio::fs::create_dir_all(&self.backups_path).await?;
 
         let backup = self.backups_path.join(BACKUP_FILE_NAME);
@@ -407,13 +379,12 @@ impl MigrationService {
             tokio::fs::remove_file(&backup).await?;
         }
 
-        sqlx::query("VACUUM INTO ?1")
-            .bind(
+        self.db
+            .back_up(
                 backup.to_str().ok_or_else(|| {
                     std::io::Error::new(std::io::ErrorKind::InvalidFilename, "backup path is not UTF-8")
                 })?,
             )
-            .execute(connection)
             .await?;
         info!(?backup, "Backed up the database");
 
@@ -485,12 +456,7 @@ impl MigrationService {
     ///
     /// Embedded images stay in their places. The space synchronized from another device can also use them.
     async fn remove_legacy_files(&self, data: &LegacyData) -> MigrationResult<()> {
-        let used_paths: HashSet<String> = sqlx::query_as("SELECT path FROM files")
-            .fetch_all(&self.pool)
-            .await?
-            .into_iter()
-            .map(|(path,)| path)
-            .collect();
+        let used_paths = self.db.file_paths().await?;
 
         remove_files(
             &self.files_path,
@@ -504,66 +470,19 @@ impl MigrationService {
         Ok(())
     }
 
-    /// Drops legacy tables and remembers what is left to do on the sync server.
-    async fn finish(&self, data: &LegacyData, missing_files: &[(Uuid, &str)]) -> MigrationResult<()> {
-        let mut transaction = self.pool.begin().await?;
-
-        for file in data.files.values().filter(|file| !file.is_default_avatar()) {
-            sqlx::query("INSERT OR IGNORE INTO legacy_server_files (id) VALUES (?1)")
-                .bind(file.id)
-                .execute(&mut *transaction)
-                .await?;
-        }
-        for (id, path) in missing_files {
-            sqlx::query("INSERT OR IGNORE INTO legacy_missing_files (id, path) VALUES (?1, ?2)")
-                .bind(id)
-                .bind(path)
-                .execute(&mut *transaction)
-                .await?;
-        }
-
-        // Legacy tables reference each other, so dependent tables are dropped first.
-        sqlx::raw_sql(
-            "DROP TABLE legacy_notes_files;
-            DROP TABLE legacy_notes;
-            DROP TABLE legacy_spaces;
-            DROP TABLE legacy_files;
-            DROP TABLE legacy_operations;
-            DELETE FROM legacy_space_actions;",
-        )
-        .execute(&mut *transaction)
-        .await?;
-        if missing_files.is_empty() {
-            forget_legacy_key(&mut transaction).await?;
-        }
-
-        transaction.commit().await?;
-
-        Ok(())
-    }
-
     /// Downloads migrated files that do not exist on this device.
     ///
     /// The group synchronization uploads them again encrypted with the group key.
     /// A failed file does not stop the synchronization: the download is retried next time.
     pub async fn download_missing_files(&self, client: &Client) -> MigrationResult<()> {
         // Files removed from groups after the migration are not needed anymore.
-        sqlx::query(
-            "DELETE FROM legacy_missing_files WHERE path NOT IN (SELECT path FROM files WHERE is_deleted = FALSE)",
-        )
-        .execute(&self.pool)
-        .await?;
-        let files: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, path FROM legacy_missing_files")
-            .fetch_all(&self.pool)
-            .await?;
+        self.db.forget_removed_missing_files().await?;
+        let files = self.db.missing_files().await?;
         if files.is_empty() {
             return Ok(());
         }
 
-        let (key,): (Option<Vec<u8>>,) = sqlx::query_as("SELECT secret_key FROM legacy_migration")
-            .fetch_one(&self.pool)
-            .await?;
-        let Some(key) = key.map(Zeroizing::new) else {
+        let Some(key) = self.db.key().await? else {
             warn!(
                 files = files.len(),
                 "Legacy files cannot be decrypted without the old encryption key: they are kept on the sync server"
@@ -571,11 +490,10 @@ impl MigrationService {
 
             return Ok(());
         };
-        let key = LegacyEncryptionKey::from_slice(&key)?;
 
-        for (id, path) in files {
-            #[allow(deprecated)]
-            let data = match client.download_legacy_file(id.into()).await {
+        for file in files {
+            let MissingFile { id, path } = &file;
+            let data = match client.download_legacy_file(id.inner().into()).await {
                 Ok(data) => data,
                 Err(error) => {
                     warn!(%error, ?id, "Failed to download the legacy file");
@@ -592,22 +510,15 @@ impl MigrationService {
                 }
             };
 
-            write_atomically(&self.files_path.join(&path), async |temp| {
+            write_atomically(&self.files_path.join(path), async |temp| {
                 tokio::fs::write(temp, &data).await
             })
             .await?;
-            sqlx::query("DELETE FROM legacy_missing_files WHERE id = ?1 AND path = ?2")
-                .bind(id)
-                .bind(path)
-                .execute(&self.pool)
-                .await?;
+            self.db.remove_missing_file(&file).await?;
         }
 
-        let (missing_files,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM legacy_missing_files")
-            .fetch_one(&self.pool)
-            .await?;
-        if missing_files == 0 {
-            forget_legacy_key(&mut *self.pool.acquire().await?).await?;
+        if self.db.missing_files().await?.is_empty() {
+            self.db.forget_key().await?;
         }
 
         Ok(())
@@ -618,17 +529,8 @@ impl MigrationService {
     /// The migrated file is deleted only after it is uploaded to its group.
     /// A failed file does not stop the synchronization: the deletion is retried next time.
     pub async fn delete_server_files(&self, client: &Client) -> MigrationResult<()> {
-        let files: Vec<(Uuid,)> = sqlx::query_as(
-            "SELECT id FROM legacy_server_files
-            WHERE id NOT IN (SELECT id FROM legacy_missing_files)
-                AND id NOT IN (SELECT id FROM files WHERE is_deleted = FALSE AND is_uploaded = FALSE)",
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        for (id,) in files {
-            #[allow(deprecated)]
-            match client.delete_legacy_file(id.into()).await {
+        for id in self.db.server_files_to_delete().await? {
+            match client.delete_legacy_file(id.inner().into()).await {
                 Ok(()) => {}
                 // The file was never uploaded, or another device has already deleted it.
                 Err(error) if has_status(&error, StatusCode::NOT_FOUND) => {}
@@ -639,10 +541,7 @@ impl MigrationService {
                 }
             }
 
-            sqlx::query("DELETE FROM legacy_server_files WHERE id = ?1")
-                .bind(id)
-                .execute(&self.pool)
-                .await?;
+            self.db.remove_server_file(id).await?;
         }
 
         Ok(())
@@ -674,68 +573,4 @@ fn is_relative(path: &str) -> bool {
     Path::new(path)
         .components()
         .all(|component| matches!(component, Component::Normal(_)))
-}
-
-async fn is_needed(connection: &mut SqliteConnection) -> Result<bool, DbError> {
-    let (tables,): (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'legacy_spaces'")
-            .fetch_one(&mut *connection)
-            .await?;
-    if tables == 0 {
-        return Ok(false);
-    }
-
-    let (is_needed,): (bool,) =
-        sqlx::query_as("SELECT EXISTS(SELECT 1 FROM legacy_spaces) OR EXISTS(SELECT 1 FROM legacy_files)")
-            .fetch_one(connection)
-            .await?;
-
-    Ok(is_needed)
-}
-
-async fn is_started(connection: &mut SqliteConnection) -> Result<bool, DbError> {
-    let (is_started,): (bool,) = sqlx::query_as("SELECT is_started FROM legacy_migration")
-        .fetch_one(connection)
-        .await?;
-
-    Ok(is_started)
-}
-
-async fn actions(connection: &mut SqliteConnection) -> Result<HashMap<Uuid, LegacySpaceAction>, DbError> {
-    let actions: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as("SELECT space_id, group_id FROM legacy_space_actions")
-        .fetch_all(connection)
-        .await?;
-
-    Ok(actions
-        .into_iter()
-        .map(|(space_id, group_id)| {
-            let action = match group_id {
-                Some(group_id) => LegacySpaceAction::MoveToGroup(group_id.into()),
-                None => LegacySpaceAction::Delete,
-            };
-
-            (space_id, action)
-        })
-        .collect())
-}
-
-/// Returns groups of legacy spaces that already exist in the new tables.
-async fn existing_spaces(connection: &mut SqliteConnection) -> Result<HashMap<Uuid, GroupId>, DbError> {
-    let spaces: Vec<(Uuid, Uuid)> =
-        sqlx::query_as("SELECT id, group_id FROM spaces WHERE id IN (SELECT id FROM legacy_spaces)")
-            .fetch_all(connection)
-            .await?;
-
-    Ok(spaces
-        .into_iter()
-        .map(|(space_id, group_id)| (space_id, group_id.into()))
-        .collect())
-}
-
-async fn forget_legacy_key(connection: &mut SqliteConnection) -> Result<(), DbError> {
-    sqlx::query("UPDATE legacy_migration SET secret_key = NULL")
-        .execute(connection)
-        .await?;
-
-    Ok(())
 }

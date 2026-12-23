@@ -4,13 +4,13 @@
 
 use std::collections::HashMap;
 
+use common::note::{FileId, Id as NoteId};
+use common::space::Id as SpaceId;
 use serde::Deserialize;
-use sqlx::{FromRow, SqliteConnection};
+use sqlx::FromRow;
 use time::OffsetDateTime;
 use time::serde::rfc3339;
 use uuid::Uuid;
-
-use crate::dataans::db::DbError;
 
 /// The file name of the default space avatar.
 ///
@@ -19,9 +19,11 @@ const DEFAULT_AVATAR_FILE_NAME: &str = "default_space_avatar.png";
 
 #[derive(Debug, Clone, FromRow, Deserialize)]
 pub struct Space {
-    pub id: Uuid,
+    #[sqlx(try_from = "Uuid")]
+    pub id: SpaceId,
     pub name: String,
-    pub avatar_id: Uuid,
+    #[sqlx(try_from = "Uuid")]
+    pub avatar_id: FileId,
     #[serde(with = "rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "rfc3339")]
@@ -31,19 +33,20 @@ pub struct Space {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Note {
-    pub id: Uuid,
+    pub id: NoteId,
     pub text: String,
     #[serde(with = "rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "rfc3339")]
     pub updated_at: OffsetDateTime,
-    pub space_id: Uuid,
+    pub space_id: SpaceId,
     pub is_deleted: bool,
 }
 
 #[derive(Debug, Clone, FromRow, Deserialize)]
 pub struct File {
-    pub id: Uuid,
+    #[sqlx(try_from = "Uuid")]
+    pub id: FileId,
     pub name: String,
     pub path: String,
     #[serde(with = "rfc3339")]
@@ -71,13 +74,13 @@ pub fn file_name(path: &str) -> &str {
 pub enum Operation {
     CreateNote(Note),
     UpdateNote(Note),
-    DeleteNote(Uuid),
+    DeleteNote(NoteId),
     CreateFile(File),
-    DeleteFile(Uuid),
+    DeleteFile(FileId),
     CreateSpace(Space),
     UpdateSpace(Space),
-    DeleteSpace(Uuid),
-    SetNoteFiles(Uuid, Vec<Uuid>),
+    DeleteSpace(SpaceId),
+    SetNoteFiles(NoteId, Vec<FileId>),
 }
 
 #[derive(Debug, Clone)]
@@ -90,43 +93,8 @@ pub struct OperationRecord {
 /// All legacy data needed for the migration.
 #[derive(Debug, Default)]
 pub struct LegacyData {
-    pub spaces: HashMap<Uuid, Space>,
-    pub files: HashMap<Uuid, File>,
+    pub spaces: HashMap<SpaceId, Space>,
+    pub files: HashMap<FileId, File>,
     /// INVARIANT: Operations are sorted by creation time and id.
     pub operations: Vec<OperationRecord>,
-}
-
-impl LegacyData {
-    pub async fn load(connection: &mut SqliteConnection) -> Result<Self, DbError> {
-        let spaces: Vec<Space> =
-            sqlx::query_as("SELECT id, name, avatar_id, created_at, updated_at, is_deleted FROM legacy_spaces")
-                .fetch_all(&mut *connection)
-                .await?;
-        let files: Vec<File> =
-            sqlx::query_as("SELECT id, name, path, created_at, updated_at, is_deleted FROM legacy_files")
-                .fetch_all(&mut *connection)
-                .await?;
-        let operations: Vec<(Uuid, OffsetDateTime, String)> =
-            sqlx::query_as("SELECT id, created_at, operation FROM legacy_operations")
-                .fetch_all(&mut *connection)
-                .await?;
-
-        let mut operations = operations
-            .into_iter()
-            .map(|(id, created_at, operation)| {
-                Ok(OperationRecord {
-                    id,
-                    created_at,
-                    operation: serde_json::from_str(&operation)?,
-                })
-            })
-            .collect::<Result<Vec<_>, DbError>>()?;
-        operations.sort_by_key(|operation| (operation.created_at, operation.id));
-
-        Ok(Self {
-            spaces: spaces.into_iter().map(|space| (space.id, space)).collect(),
-            files: files.into_iter().map(|file| (file.id, file)).collect(),
-            operations,
-        })
-    }
 }

@@ -1,37 +1,29 @@
+//! Cryptography used before sync device groups were introduced.
+//!
+//! Only the legacy data migration uses this module.
+//! It is deprecated and will be deleted in a few major Dataans releases, when all users have migrated their data.
+
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use hmac::{Hmac, Mac};
 use secrecy::{ExposeSecret, SecretBox};
 use sha2::Sha256;
 
-use crate::keys::{HMAC_LEN, KEY_LEN, NONCE_LEN, TAG_LEN};
+use crate::keys::{HMAC_LEN, KEY_LEN, NONCE_LEN, TAG_LEN, secret_key};
 use crate::{CryptoError, CryptoResult};
 
-/// The user's encryption key used before sync device groups were introduced.
-///
-/// It only decrypts existing data: the data migration re-encrypts it with the group [EncryptionKey](crate::EncryptionKey).
-///
-/// ```text
-/// cipher_text = nonce (12 bytes) | AES-256-GCM(key, nonce, data) | tag (16 bytes) | HMAC-SHA256(key, nonce | data) (32 bytes)
-/// ```
-// TODO(#222): remove when all clients have migrated their files to groups.
-pub struct LegacyEncryptionKey(SecretBox<[u8; KEY_LEN]>);
+secret_key!(
+    /// The user's encryption key used before sync device groups were introduced.
+    ///
+    /// It only decrypts existing data: the data migration re-encrypts it with the group [EncryptionKey](crate::EncryptionKey).
+    ///
+    /// ```text
+    /// cipher_text = nonce (12 bytes) | AES-256-GCM(key, nonce, data) | tag (16 bytes) | HMAC-SHA256(key, nonce | data) (32 bytes)
+    /// ```
+    LegacyEncryptionKey
+);
 
 impl LegacyEncryptionKey {
-    /// Creates the key from its bytes.
-    pub fn from_slice(key: &[u8]) -> CryptoResult<Self> {
-        if key.len() != KEY_LEN {
-            return Err(CryptoError::InvalidKeyLength {
-                expected: KEY_LEN,
-                actual: key.len(),
-            });
-        }
-
-        Ok(Self(SecretBox::init_with_mut(|bytes: &mut [u8; KEY_LEN]| {
-            bytes.copy_from_slice(key)
-        })))
-    }
-
     /// Decrypts the data.
     pub fn decrypt(&self, data: &[u8]) -> CryptoResult<Vec<u8>> {
         if data.len() < NONCE_LEN + TAG_LEN + HMAC_LEN {

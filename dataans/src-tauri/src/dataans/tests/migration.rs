@@ -2,8 +2,10 @@
 //!
 //! Every test fills legacy tables as the app did before sync device groups: it records operations and changes tables.
 
+#![allow(deprecated)]
+
 use common::migration::{LegacySpaceAction, MigrationReport, MigrationStatus};
-use dataans_crypto::LegacyEncryptionKey;
+use dataans_crypto::legacy::LegacyEncryptionKey;
 use sqlx::SqlitePool;
 use time::{Duration, OffsetDateTime};
 

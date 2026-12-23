@@ -87,6 +87,8 @@ macro_rules! secret_key {
     };
 }
 
+pub(crate) use secret_key;
+
 secret_key!(
     /// Group master key.
     ///
