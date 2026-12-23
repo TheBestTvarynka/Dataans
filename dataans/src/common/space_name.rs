@@ -2,10 +2,11 @@ use leptos::prelude::*;
 use markdown::mdast::Node;
 use markdown::{Constructs, ParseOptions};
 
+use crate::notes::md_node::InlineCode;
+
 /// Space name with rendered inline Markdown.
 ///
-/// It is a label, usually placed inside a clickable element, so nothing in it is interactive:
-/// links are rendered as their text, images are rendered as their alt text, and inline code can not be copied by clicking.
+/// Images are rendered as their alt text.
 #[component]
 pub fn SpaceName(name: String) -> impl IntoView {
     match parse_space_name(&name) {
@@ -66,7 +67,11 @@ fn render_node(node: &Node) -> AnyView {
         Node::Strong(_) => view! { <b>{children()}</b> }.into_any(),
         Node::Emphasis(_) => view! { <em>{children()}</em> }.into_any(),
         Node::Delete(_) => view! { <s>{children()}</s> }.into_any(),
-        Node::InlineCode(code) => view! { <span class="space-name-code">{code.value.clone()}</span> }.into_any(),
+        Node::InlineCode(code) => view! { <InlineCode code=code.value.clone() /> }.into_any(),
+        Node::Link(link) => view! {
+            <a class="link" href=link.url.clone() target="_blank">{children()}</a>
+        }
+        .into_any(),
         node if node.children().is_some() => children().into_any(),
         node => node_text(node).into_any(),
     }

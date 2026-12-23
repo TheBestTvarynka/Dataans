@@ -48,17 +48,13 @@
     gap: 0.3em;
 }
 
-.note .link {
+.link {
     color: var(--note-link-color);
 }
 
 .inline-code {
-    cursor: pointer;
-}
-
-.inline-code,
-.space-name-code {
     font-family: "JetBrains Mono", monospace;
+    cursor: pointer;
     box-sizing: border-box;
     padding: 0 0.2em 0 0.2em;
     border-radius: 0.2em;
