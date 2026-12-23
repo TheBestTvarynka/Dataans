@@ -11,7 +11,7 @@ use crate::backend::groups::{
 };
 use crate::backend::spaces::{emit_select_space, list_spaces};
 use crate::backend::sync::{sync_group, toast_sync_successful};
-use crate::common::{PhraseConfirm, group_name_style};
+use crate::common::{PhraseConfirm, SpaceName, group_name_style};
 use crate::notes::md_node::InlineCode;
 use crate::notes::short_month;
 
@@ -246,7 +246,7 @@ fn GroupSpace(space: OwnedSpace) -> impl IntoView {
             <td class="app-info-group-space-name" on:click=select>
                 <div class="app-info-group-space-name-content">
                     <img class="app-info-group-space-avatar" alt="space avatar image" src=avatar_src />
-                    <span>{space.name.to_string()}</span>
+                    <span><SpaceName name=space.name.to_string() /></span>
                 </div>
             </td>
         </tr>
