@@ -150,7 +150,7 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                     }.into_any(),
                 }
             }}
-            <div style="flex-grow: 1; align-content: end; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;">
+            <div class="spaces-actions">
                 {move || if let Some(UserContext { sync_config: Sync { mode: SyncMode::Manual, .. } }) = user_context.get() {
                     let sync_toaster = toaster.clone();
                     let start_full_sync = move |_| {
@@ -172,21 +172,31 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                         <button
                             title=move || if is_syncing.get() { "Synchronizing..." } else { "Sync all groups" }
                             class="tool"
+                            class:tool-labeled=move || !spaces_minimized.get()
                             class:syncing=move || is_syncing.get()
                             disabled=move || is_syncing.get()
                             on:click=start_full_sync
                         >
                             <RefreshIcon />
+                            <Show when=move || !spaces_minimized.get()>
+                                <span class="tool-label">"Synchronize"</span>
+                            </Show>
                         </button>
                     }.into_any()
                 } else {
                     view! { <span /> }.into_any()
                 }}
-                <div style="display: inline-flex; width: 100%; justify-content: center; margin-bottom: 0.2em;">
-                    <button class="tool" title="Settings" on:click=show_app_info_window>
-                        <SettingsIcon />
-                    </button>
-                </div>
+                <button
+                    title="Options"
+                    class="tool"
+                    class:tool-labeled=move || !spaces_minimized.get()
+                    on:click=show_app_info_window
+                >
+                    <SettingsIcon />
+                    <Show when=move || !spaces_minimized.get()>
+                        <span class="tool-label">"Options"</span>
+                    </Show>
+                </button>
             </div>
         </div>
     }
