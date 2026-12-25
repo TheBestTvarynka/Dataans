@@ -22,6 +22,7 @@ use std::sync::Arc;
 pub use error::{Error, Result};
 pub use logging::init_tracing;
 use rocket::{Build, Rocket, routes};
+use secrecy::SecretString;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
@@ -101,9 +102,10 @@ impl WebServerState {
 
         sqlx::migrate!().run(&pool).await.expect("Failed to run migrations");
 
-        let group_token_key = env::var(GROUP_TOKEN_KEY).expect("group token signing key env var should be set");
-        let token_service =
-            TokenService::new(group_token_key.as_bytes()).expect("group token signing key should be valid");
+        let group_token_key =
+            SecretString::from(env::var(GROUP_TOKEN_KEY).expect("group token signing key env var should be set"));
+        let token_service = TokenService::from_hex(&group_token_key)
+            .expect("group token signing key should be a hex-encoded key of at least 32 bytes");
 
         Self::with(cf_team_name, cf_aud, pool, prepare_file_loader().await, token_service)
     }

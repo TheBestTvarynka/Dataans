@@ -1,4 +1,5 @@
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
+use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 use web_api_types::{GroupToken, GroupTokenClaims};
@@ -26,6 +27,17 @@ pub struct TokenService {
 }
 
 impl TokenService {
+    /// Creates the service from the hex-encoded signing key.
+    pub fn from_hex(key: &SecretString) -> Result<Self> {
+        // The decoding error is dropped because it contains a character of the key.
+        let key = SecretSlice::from(
+            hex::decode(key.expose_secret()).map_err(|_| Error::InvalidData("group token signing key hex encoding"))?,
+        );
+
+        Self::new(key.expose_secret())
+    }
+
+    /// Creates the service from the raw signing key bytes.
     pub fn new(key: &[u8]) -> Result<Self> {
         if key.len() < MIN_KEY_LEN {
             return Err(Error::InvalidData("group token signing key length"));
@@ -69,8 +81,6 @@ impl TokenService {
 
 #[cfg(test)]
 mod tests {
-    use secrecy::ExposeSecret;
-
     use super::*;
 
     const KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
@@ -115,5 +125,38 @@ mod tests {
     #[test]
     fn short_key_is_rejected() {
         assert!(TokenService::new(b"short").is_err());
+    }
+
+    #[test]
+    fn hex_key_is_decoded() {
+        // The hex-encoded `KEY`.
+        let hex_key = SecretString::from("3031323334353637383961626364656630313233343536373839616263646566");
+        let group_id = Uuid::new_v4();
+
+        let token = TokenService::from_hex(&hex_key).unwrap().issue(group_id).unwrap();
+
+        let service = TokenService::new(KEY).unwrap();
+        assert_eq!(service.verify(token.expose_secret()).unwrap(), group_id);
+    }
+
+    #[test]
+    fn non_hex_key_is_rejected() {
+        let key = SecretString::from("not a hex key, but it is longer than 64 characters: 0123456789abcdef");
+
+        assert!(matches!(
+            TokenService::from_hex(&key),
+            Err(Error::InvalidData("group token signing key hex encoding"))
+        ));
+    }
+
+    #[test]
+    fn short_hex_key_is_rejected() {
+        // 62 characters are enough for the minimal length, but the 31 decoded bytes are not.
+        let key = SecretString::from("30313233343536373839616263646566303132333435363738396162636465");
+
+        assert!(matches!(
+            TokenService::from_hex(&key),
+            Err(Error::InvalidData("group token signing key length"))
+        ));
     }
 }
