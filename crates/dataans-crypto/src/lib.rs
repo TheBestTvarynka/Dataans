@@ -49,9 +49,15 @@
 //!
 //! [1]: ../../../doc/sync_groups.md#encryption-key-derivation
 
+// The test harness uses deprecated tests of the `legacy` module.
+#![cfg_attr(test, allow(deprecated))]
+
 mod block;
 mod error;
 mod keys;
+// TODO(#222): remove when all clients have migrated their data to groups.
+#[deprecated = "only the legacy data migration can use it: use group keys instead"]
+pub mod legacy;
 
 pub use block::BlockHasher;
 pub use error::{CryptoError, CryptoResult};

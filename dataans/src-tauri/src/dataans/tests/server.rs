@@ -140,6 +140,16 @@ impl TestServer {
         .unwrap()
     }
 
+    /// Stores the file as it was stored before sync device groups.
+    pub fn add_legacy_file(&self, file_id: Uuid, data: &[u8]) {
+        std::fs::write(self.files_dir.path().join(file_id.to_string()), data).unwrap();
+    }
+
+    /// Returns `true` if the legacy file is stored on the server.
+    pub fn legacy_file_exists(&self, file_id: Uuid) -> bool {
+        self.files_dir.path().join(file_id.to_string()).exists()
+    }
+
     /// Returns `true` if the group file is stored on the server.
     pub fn file_exists(&self, group_id: Uuid, file_id: Uuid) -> bool {
         self.files_dir

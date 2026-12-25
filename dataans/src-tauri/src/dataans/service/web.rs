@@ -11,7 +11,7 @@ use crate::dataans::DataansError;
 
 // TODO: Introduce `WebServiceError`.
 
-const PROFILE_FILE_NAME: &str = "profile.json";
+pub const PROFILE_FILE_NAME: &str = "profile.json";
 
 pub struct WebService {
     profile_path: PathBuf,

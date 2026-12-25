@@ -1,0 +1,24 @@
+{
+  "identifier": "migration-capability",
+  "platforms": [
+    "macOS",
+    "windows",
+    "linux"
+  ],
+  "windows": [
+    "Migration"
+  ],
+  "permissions": [
+    "dataans:allow-migration-status",
+    "dataans:allow-set-legacy-space-actions",
+    "dataans:allow-migrate-legacy-data",
+    "dataans:allow-profile",
+    "dataans:allow-list-groups",
+    "dataans:allow-create-group",
+    "dataans:allow-list-spaces",
+    "dataans:allow-full-sync",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit"
+  ]
+}

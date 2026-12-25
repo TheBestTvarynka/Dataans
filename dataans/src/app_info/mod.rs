@@ -8,6 +8,7 @@ use common::{App, Appearance, Config};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+pub use self::groups::CreateGroupForm;
 use self::groups::Groups;
 use self::sync_settings::SyncState;
 use crate::backend::{config_file_path, open_config_file, open_config_file_folder, open_theme_file};

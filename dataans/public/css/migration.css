@@ -1,0 +1,80 @@
+.migration-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    width: 100%;
+}
+
+.migration-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding-left: 0.4em;
+}
+
+.migration-spaces {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--note-table-border-color);
+    border-radius: 0.3em;
+}
+
+.migration-space {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.4em;
+}
+
+.migration-space + .migration-space {
+    border-top: 1px solid var(--note-table-border-color);
+}
+
+.migration-space-selectable:hover {
+    cursor: pointer;
+    background-color: var(--space-hover-background-color);
+}
+
+.migration-space-info {
+    display: flex;
+    flex-grow: 1;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.migration-space-deleted > * {
+    opacity: 0.6;
+}
+
+.migration-space-deleted .migration-space-name {
+    text-decoration: line-through;
+}
+
+.migration-badge {
+    padding: 0 0.4em;
+    border: 1px solid var(--danger-color);
+    border-radius: 0.3em;
+    color: var(--danger-color);
+    font-size: 0.8em;
+}
+
+.migration-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+}
+
+.migration-progress {
+    width: 100%;
+    accent-color: var(--button-ok-background-color);
+}
+
+.button_danger:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.migration-space-info .app-info-group-space-avatar {
+    height: 2em;
+    width: 2em;
+}

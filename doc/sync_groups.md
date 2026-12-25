@@ -105,7 +105,7 @@ Read more about encryption here: [Sync server#Encryption](./sync_server.md#encry
 Pay attention: the sync server does not record which devices use which group.
 Every logged-on device can access the group data by group name and password.
 
-### Default Group
+### Existing spaces
 
 Syncing device groups is a major feature.
 I've also been using Dataans for my notes for 1.5 years.
@@ -113,7 +113,9 @@ So, backward compatibility is preferred.
 Let me clarify: backward compatibility cannot be achieved at 100% because of the complexity of this feature and some of my past decisions.
 So, **breaking changes are allowed, but data loss is not allowed**.
 
-The Default Group is created automatically from existing spaces when you upgrade the application to a version that has Sync Device Groups implemented.
+There is no Default Group.
+When you upgrade the application to a version that has Sync Device Groups implemented, you choose a group for every existing space.
+Read more about it below: [Migration](#migration).
 
 Nope, you cannot move spaces between groups.
 It is very hard to keep operations consistent between devices in that case.
@@ -331,18 +333,46 @@ They must be updated to the same desktop application version as the sync server.
 
 Dataans application can't update the local database just by running a migration and some scripts.
 The changes are too breaking.
-So, the first client that runs a new Dataans version will rebuild the local operations history using local state as a target state.
-The previous local operations history will also be preserved, but represented a bit differently: some operations will be split into many other operations.
-The overall outcode and edits history will be the same, but will take more operations in the table.
-The end user is not affected.
+The database migration only renames old tables to `legacy_*`.
+If they have any data, the application opens the migration window on every start until the migration is finished.
 
-After that, this fresh operations history will be uploaded to the sync server, overwriting the sync server's old operations history.
-It is important not to upgrade other Dataans application instances.
-The first application instance upgrade must be successfully finished before the user can start updating other application instances.
+In this window, the user chooses an action for every old space (including deleted ones):
+
+* Move the space into an existing or a new group.
+* Delete the space permanently: locally and from the sync server.
+
+The application remembers the choice, but nothing happens until the user starts the migration.
+Then the application does the following:
+
+1. Backs up the database to `backups/dataans.before-groups.sqlite`.
+2. Rebuilds the local operations history.
+   Some operations are split into many other operations.
+   The overall outcome and edits history are the same, but take more operations in the table.
+   Only data recorded in the operations history is migrated.
+3. Moves files.
+4. Drops old tables.
+
+All of this works offline.
+An interrupted migration can be continued: the choice is kept, and everything that is already done is skipped.
+After that, the usual synchronization uploads the fresh operations history and files to the sync server.
+
+**Only one device must migrate the data.**
+On all other devices, the user deletes all old spaces permanently, then joins groups and synchronizes them.
+It is important not to upgrade other Dataans application instances until the first one is successfully migrated and synchronized.
 That's a user's responsibility.
-On all other clients, local history and data will be deleted and re-downloaded.
-Files do not need to be re-downloaded.
 It is kinda inconvenient, but it's the best I can do to make the transition with less risk of data corruption.
+
+### Operations
+
+Operations keep their ids and creation times (truncated to microseconds, the sync server precision), with a few exceptions:
+
+* `CreateSpace` and `UpdateSpace` are split into the space operation and `SetSpaceAvatar`.
+* `SetNoteFiles` is replaced with `AddNoteFile` and `RemoveNoteFile`.
+  If the user removed the file and attached it again later, the removal is skipped, because a removed file is never reattached.
+* Several operations cannot have the same creation time, because their order would be undefined.
+  So, additional operations are created a few microseconds later.
+* The old space avatar was created before the space.
+  Now every file belongs to a space, so such a file is created right after the space.
 
 ### Files
 
@@ -355,7 +385,17 @@ The only possible way is to take each note, parse it, and extract note image fil
 The application will eventually find hanging files that are not used in any notes or space images.
 Such files will be removed completely.
 
-During the migration, all files will be re-encrypted with a new encryption key.
+One file can belong to only one note.
+If the same file is used in several notes, the first note keeps it, and every other note gets its own copy (the image link in the note text is updated).
+
+Attached files and space avatars are moved to the `{group name}/{space id}` directory.
+Pasted images stay where they are, because note texts contain their paths.
+
+During the migration, all files will be re-encrypted with a new encryption key: the synchronization uploads them to their groups.
+The old file is deleted from the sync server only after the new one is uploaded.
+Files that exist only on the sync server are downloaded and decrypted with the old encryption key first.
+The application saves this key on the first start, because the next sign-in erases it from the profile.
+If the key is already lost, such files are kept on the sync server.
 
 It will take a while but it needs to be done.
 

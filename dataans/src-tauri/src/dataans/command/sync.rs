@@ -64,10 +64,23 @@ impl SyncTarget {
         state: &DataansState,
         client: &Arc<Client>,
     ) -> Result<(), SyncServiceError> {
-        match self {
+        // The migration of legacy files is finished on the sync server. Its errors do not affect the groups synchronization.
+        if let Err(error) = state.migration_service.download_missing_files(client).await {
+            error!(%error, "Failed to download legacy files");
+        }
+
+        let result = match self {
             SyncTarget::All => state.sync_service.sync_all(client, app).await,
             SyncTarget::Group(group_id) => state.sync_service.sync_group(client, group_id, app).await,
+        };
+
+        if !matches!(result, Err(SyncServiceError::SignInRequired))
+            && let Err(error) = state.migration_service.delete_server_files(client).await
+        {
+            error!(%error, "Failed to delete legacy files from the sync server");
         }
+
+        result
     }
 }
 

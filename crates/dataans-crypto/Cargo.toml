@@ -22,3 +22,7 @@ hybrid-array = { version = "0.4", features = ["zeroize"] }
 
 # Utils
 thiserror.workspace = true
+
+[features]
+# Encryption with the legacy key: only tests create legacy data.
+test-utils = []

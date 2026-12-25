@@ -84,7 +84,7 @@ impl<D: Db> FileService<D> {
         let space = self.db.space_by_id(space_id).await?;
         let group = self.db.group_by_id(space.group_id.into()).await?;
 
-        let dir = format!("{}/{}", dir_name(&group.name), space_id.inner());
+        let dir = space_dir(&group.name, space_id);
         fs::create_dir_all(self.files_path.join(&dir))?;
 
         Ok(format!("{dir}/{file_name}"))
@@ -283,6 +283,11 @@ impl<D: Db> FileService<D> {
             status,
         })
     }
+}
+
+/// Returns the directory (relative to the `files_path`) for new space files.
+pub fn space_dir(group_name: &str, space_id: SpaceId) -> String {
+    format!("{}/{}", dir_name(group_name), space_id.inner())
 }
 
 /// Converts the group name into a directory name that is valid on every supported platform.

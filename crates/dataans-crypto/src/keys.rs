@@ -25,13 +25,13 @@ type MacKey = hmac::digest::Key<Hmac<Sha256>>;
 const PBKDF2_ITERATIONS: u32 = 1_200_000;
 
 /// AES-GCM 96-bit (12-byte) nonce length.
-const NONCE_LEN: usize = <Aes256Gcm as AeadCore>::NonceSize::USIZE;
+pub(crate) const NONCE_LEN: usize = <Aes256Gcm as AeadCore>::NonceSize::USIZE;
 
 /// AES-GCM 128-bit (16-byte) authentication tag length.
-const TAG_LEN: usize = <Aes256Gcm as AeadCore>::TagSize::USIZE;
+pub(crate) const TAG_LEN: usize = <Aes256Gcm as AeadCore>::TagSize::USIZE;
 
 /// HMAC-SHA256 output length.
-const HMAC_LEN: usize = <Hmac<Sha256> as OutputSizeUser>::OutputSize::USIZE;
+pub(crate) const HMAC_LEN: usize = <Hmac<Sha256> as OutputSizeUser>::OutputSize::USIZE;
 
 /// SHA-256 hash value.
 pub type Sha256Hash = sha2::digest::Output<Sha256>;
@@ -86,6 +86,8 @@ macro_rules! secret_key {
         }
     };
 }
+
+pub(crate) use secret_key;
 
 secret_key!(
     /// Group master key.

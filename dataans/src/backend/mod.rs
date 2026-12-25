@@ -2,6 +2,7 @@ pub mod auth;
 pub mod autostart;
 pub mod file;
 pub mod groups;
+pub mod migration;
 pub mod notes;
 pub mod spaces;
 pub mod sync;

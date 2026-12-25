@@ -27,7 +27,7 @@ use crate::window::CF_WINDOW_TITLE;
 
 /// Device-independent space state.
 #[derive(Debug, PartialEq, Eq)]
-struct SpaceState {
+pub(super) struct SpaceState {
     space: (Uuid, Uuid, String),
     dates: (common::CreationDate, common::UpdateDate, common::CreationDate),
     avatar_id: Uuid,
@@ -45,7 +45,7 @@ struct NoteState {
 
 impl TestApp {
     /// Returns the state of all spaces sorted by id.
-    fn data(&self) -> Vec<SpaceState> {
+    pub(super) fn data(&self) -> Vec<SpaceState> {
         let mut spaces = self
             .list_spaces()
             .into_iter()

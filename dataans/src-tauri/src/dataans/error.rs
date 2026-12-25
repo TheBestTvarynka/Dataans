@@ -5,6 +5,7 @@ use common::error::CommandError;
 use thiserror::Error;
 
 use crate::dataans::db::DbError;
+use crate::dataans::migration::MigrationError;
 use crate::dataans::service::group::GroupServiceError;
 use crate::dataans::service::note::NoteServiceError;
 use crate::dataans::service::space::SpaceServiceError;
@@ -32,6 +33,9 @@ pub enum DataansError {
 
     #[error(transparent)]
     SyncService(#[from] SyncServiceError),
+
+    #[error(transparent)]
+    Migration(#[from] MigrationError),
 
     #[error("time format error: {0:?}")]
     TimeFormatError(#[from] time::error::Format),

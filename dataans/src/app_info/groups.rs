@@ -22,6 +22,7 @@ pub fn Groups() -> impl IntoView {
     let user_context = expect_context::<RwSignal<Option<UserContext>>>();
     let (show_create_form, set_show_create_form) = signal(false);
     let (show_join_form, set_show_join_form) = signal(false);
+    let on_create_form_close = move |_: Option<Group>| set_show_create_form.set(false);
     let is_form_shown = move || show_create_form.get() || show_join_form.get();
 
     view! {
@@ -48,7 +49,7 @@ pub fn Groups() -> impl IntoView {
                 </button>
             </div>
             <Show when=move || show_create_form.get()>
-                <CreateGroupForm on_close=move || set_show_create_form.set(false) />
+                <CreateGroupForm on_close=on_create_form_close />
             </Show>
             <Show when=move || show_join_form.get()>
                 <JoinGroupForm on_close=move || set_show_join_form.set(false) />
@@ -254,8 +255,10 @@ fn GroupSpace(space: OwnedSpace) -> impl IntoView {
 }
 
 /// In-page group creation form.
+///
+/// `on_close` receives the created group or `None` if the user cancels the creation.
 #[component]
-fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
+pub fn CreateGroupForm(#[prop(into)] on_close: Callback<(Option<Group>,), ()>) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
     let groups = expect_context::<RwSignal<Vec<Group>>>();
 
@@ -297,9 +300,9 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
         spawn_local(async move {
             let result = create_group(group_data).await;
             set_is_creating.set(false);
-            try_exec!(result, "Failed to create the group", toaster);
+            let group = try_exec!(result, "Failed to create the group", toaster);
             reload_groups(groups, toaster).await;
-            on_close.run(());
+            on_close.run((Some(group),));
         });
     };
 
@@ -341,7 +344,7 @@ fn CreateGroupForm(#[prop(into)] on_close: Callback<(), ()>) -> impl IntoView {
             </span>
             {move || validation_error().map(|error| view! { <span class="app-info-section-description">{error}</span> })}
             <div class="app-info-group-actions">
-                <button class="button_cancel" on:click=move |_| on_close.run(())>"Cancel"</button>
+                <button class="button_cancel" on:click=move |_| on_close.run((None,))>"Cancel"</button>
                 <button
                     class="button_ok"
                     on:click=create

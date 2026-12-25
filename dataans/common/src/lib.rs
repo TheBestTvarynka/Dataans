@@ -11,6 +11,8 @@ pub mod export;
 pub mod group;
 /// All possible frontend keybindings definitions.
 pub mod key_bindings;
+/// Contains structures for the migration of the data created before sync device groups.
+pub mod migration;
 /// Contains all note-related structures.
 pub mod note;
 /// User's profile.
