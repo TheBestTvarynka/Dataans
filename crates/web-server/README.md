@@ -51,10 +51,10 @@ The `dev` feature (debug builds only):
   This page generates a dummy (unsigned) JWT, so the Dataans app can sign in without Cloudflare Access.
 
 Group tokens and the `dataans_version` header are still checked in the `dev` build.
-Set the group token signing key (at least 32 bytes) before running the server:
+Set the hex-encoded group token signing key (at least 32 bytes, i.e. 64 hex characters) before running the server:
 
 ```bash
-export DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=$(openssl rand -base64 48)
+export DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=$(openssl rand -hex 32)
 ```
 
 ### Tests
@@ -121,9 +121,9 @@ If you want to deploy the sync server anywhere else, then you need to alter the 
    fly secrets set DATAANS_WEB_SERVER_CF_TEAM_NAME=<team name>
    fly secrets set DATAANS_WEB_CF_AUD=<AUD>
 
-   # Group access tokens signing key (at least 32 bytes).
-   # For example, `openssl rand -base64 48`.
-   fly secrets set DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=<random secret>
+   # Group access tokens signing key: hex-encoded, at least 32 bytes (64 hex characters).
+   # For example, `openssl rand -hex 32`.
+   fly secrets set DATAANS_WEB_SERVER_GROUP_TOKEN_KEY=<hex-encoded key>
 
    # Database
    fly secrets set DATAANS_WEB_SERVER_DATABASE_URL=<postgres connection url>

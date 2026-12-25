@@ -9107,6 +9107,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-s3",
  "futures",
+ "hex",
  "jsonwebtoken",
  "reqwest",
  "rocket",
