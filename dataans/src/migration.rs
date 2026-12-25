@@ -244,10 +244,7 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
         });
     };
 
-    let confirm_message = format!(
-        "Start the migration? {deleted_spaces} spaces and {unused_files} unused files will be deleted permanently \
-        from this device and the sync server."
-    );
+    let confirm_message = confirm_message(deleted_spaces, unused_files);
 
     view! {
         <span>
@@ -369,8 +366,10 @@ fn ChooseActions(status: MigrationStatus, selection: SpaceSelection, migrate: Ca
             <span class="app-info-section-description">
                 {if spaces_left != 0 {
                     "Choose an action for every space to start.".to_owned()
-                } else {
+                } else if unused_files != 0 {
                     format!("Files that are not used in any space: {unused_files}. They will be deleted.")
+                } else {
+                    String::new()
                 }}
             </span>
         </div>
@@ -416,7 +415,7 @@ fn SpaceInfo(space: LegacySpace) -> impl IntoView {
             {is_deleted.then(|| view! {
                 <span class="migration-badge" title="You deleted this space, but its history is kept.">"deleted"</span>
             })}
-            <span class="app-info-section-description">{format!("{notes} notes, {files} files")}</span>
+            <span class="app-info-section-description">{format!("{}, {}", amount(notes, "note"), amount(files, "file"))}</span>
         </div>
     }
 }
@@ -440,6 +439,31 @@ fn ActionBadge(action: SpaceMigrationAction) -> impl IntoView {
         .into_any(),
         SpaceMigrationAction::Delete => view! { <span class="app-info-warning">"Delete permanently"</span> }.into_any(),
     }
+}
+
+/// Returns the migration confirmation message. It mentions only the data that will be deleted.
+fn confirm_message(deleted_spaces: usize, unused_files: usize) -> String {
+    let deleted_data = [(deleted_spaces, "space"), (unused_files, "unused file")]
+        .into_iter()
+        .filter(|(count, _)| *count != 0)
+        .map(|(count, name)| amount(count, name))
+        .collect::<Vec<_>>();
+
+    if deleted_data.is_empty() {
+        "Start the migration?".to_owned()
+    } else {
+        format!(
+            "Start the migration? {} will be deleted permanently from this device and the sync server.",
+            deleted_data.join(" and ")
+        )
+    }
+}
+
+/// Formats the amount of items: `1 file`, `2 files`.
+fn amount(count: usize, name: &str) -> String {
+    let suffix = if count == 1 { "" } else { "s" };
+
+    format!("{count} {name}{suffix}")
 }
 
 fn group_name(groups: &[Group], id: GroupId) -> String {
@@ -513,5 +537,35 @@ fn Finished(report: MigrationReport, sync: SyncResult) -> impl IntoView {
                 )}
             </span>
         })}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::confirm_message;
+
+    #[test]
+    fn confirm_message_mentions_only_deleted_data() {
+        for (deleted_spaces, unused_files, expected) in [
+            (0, 0, "Start the migration?"),
+            (
+                1,
+                0,
+                "Start the migration? 1 space will be deleted permanently from this device and the sync server.",
+            ),
+            (
+                0,
+                2,
+                "Start the migration? 2 unused files will be deleted permanently from this device and the sync server.",
+            ),
+            (
+                2,
+                1,
+                "Start the migration? 2 spaces and 1 unused file will be deleted permanently from this device and \
+                the sync server.",
+            ),
+        ] {
+            assert_eq!(confirm_message(deleted_spaces, unused_files), expected);
+        }
     }
 }
