@@ -19,6 +19,27 @@ pub fn open_file(file: &File) {
     });
 }
 
+/// Button that saves a copy of the file to the place selected by the user.
+#[component]
+pub fn SaveFileAsButton(file: File) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+
+    let save = move |_| {
+        let file = file.clone();
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            try_exec!(save_file_as(file).await, "Failed to save the file", toaster);
+        });
+    };
+
+    view! {
+        <button title="Save as..." class="menu-trigger" on:click=save>
+            <DownloadIcon color=IconColor::Dark class="menu-trigger-icon" />
+            <DownloadIcon class="menu-trigger-icon-hover" />
+        </button>
+    }
+}
+
 /// Three-dot menu with file actions: save as, purge, and delete.
 ///
 /// The component purges the file itself and calls `on_purged` after that.

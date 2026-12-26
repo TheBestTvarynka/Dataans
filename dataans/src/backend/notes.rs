@@ -1,6 +1,6 @@
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
-use common::note::{CreateNote, FileId, Id as NoteId, NoteFullOwned, OwnedNote, UpdateNote};
+use common::note::{CreateNote, FileId, Id as NoteId, NoteFullOwned, NoteOperation, OwnedNote, UpdateNote};
 use common::space::Id as SpaceId;
 use serde::Serialize;
 
@@ -73,6 +73,15 @@ pub async fn delete_note(note_id: NoteId) -> CommandResultEmpty {
 
 pub async fn purge_note(note_id: NoteId) -> CommandResultEmpty {
     invoke_command(&format!("plugin:{APP_PLUGIN_NAME}|purge_note"), &NoteIdArgs { note_id }).await
+}
+
+/// Returns all note operations, from the oldest to the newest.
+pub async fn note_history(note_id: NoteId) -> CommandResult<Vec<NoteOperation>> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|note_history"),
+        &NoteIdArgs { note_id },
+    )
+    .await
 }
 
 #[derive(Serialize)]

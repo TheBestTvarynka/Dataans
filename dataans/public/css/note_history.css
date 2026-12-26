@@ -1,0 +1,70 @@
+.note-history {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6em;
+    width: 100%;
+    height: 100vh;
+    box-sizing: border-box;
+    padding: 0.6em;
+    overflow-x: hidden;
+    overflow-y: auto;
+    background-color: var(--notes-background-color);
+    color: var(--note-text-color);
+}
+
+/* Otherwise, the flex container squeezes its items instead of scrolling them. */
+.note-history > * {
+    flex-shrink: 0;
+}
+
+.note-history-operation {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.4em;
+}
+
+/* The operation info is placed on the thin line that separates operations. */
+.note-history-operation-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    width: 100%;
+    white-space: nowrap;
+}
+
+.note-history-operation-info::before,
+.note-history-operation-info::after {
+    content: "";
+    border-top: 1px solid var(--icon-light-color);
+    opacity: 0.5;
+}
+
+.note-history-operation-info::before {
+    flex: 0 0 2em;
+}
+
+.note-history-operation-info::after {
+    flex: 1 1 0;
+}
+
+.note-history-operation-time {
+    font-size: 0.8em;
+    color: var(--note-time-label-text-color);
+}
+
+/* The copy button is placed to the right of the note. */
+.note-history-version {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.2em;
+    max-width: 100%;
+}
+
+.note-history-version > .note-container {
+    min-width: 0;
+}
+
+.note-history-version > .tool {
+    flex-shrink: 0;
+}

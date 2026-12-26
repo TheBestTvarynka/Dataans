@@ -171,6 +171,43 @@ pub struct Note<'text> {
 /// Owned version of [Note].
 pub type OwnedNote = Note<'static>;
 
+/// An operation from the note history.
+#[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
+pub struct NoteOperation {
+    /// Date and time when the operation was performed.
+    pub created_at: CreationDate,
+    /// What happened to the note.
+    pub kind: NoteOperationKind,
+}
+
+/// Type of the [NoteOperation] and its data.
+#[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
+pub enum NoteOperationKind {
+    /// The note was created.
+    Create(NoteVersion),
+    /// The note text was edited.
+    Update(NoteVersion),
+    /// The note was deleted.
+    Delete,
+    /// The file was attached to the note.
+    AddFile(File),
+    /// The file was removed from the note.
+    RemoveFile(File),
+    /// The note was purged.
+    Purge,
+    /// The operation data was erased, because the note or its file was purged.
+    Purged,
+}
+
+/// The note as it was right after the [NoteOperation].
+#[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
+pub struct NoteVersion {
+    /// Note data in MD format.
+    pub text: MdText<'static>,
+    /// Files that were attached to the note at that moment.
+    pub files: Vec<File>,
+}
+
 /// Represents draft note.
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq, Default)]
 pub struct DraftNote<'text> {

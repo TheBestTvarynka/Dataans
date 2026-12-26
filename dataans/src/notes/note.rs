@@ -8,7 +8,8 @@ use markdown::mdast::{Node, Text};
 use time::{Month, OffsetDateTime};
 
 use crate::backend::notes::{add_note_file, purge_note, remove_note_file};
-use crate::common::icons::{AcceptIcon, CancelIcon, CopyIcon, DeleteIcon, EditIcon, PurgeIcon};
+use crate::backend::window::show_note_history_window;
+use crate::common::icons::{AcceptIcon, CancelIcon, CopyIcon, DeleteIcon, EditIcon, HistoryIcon, PurgeIcon};
 use crate::common::{Attachment, Confirm, Files, MenuItem, MenuPlacement, MoreMenu, PhraseConfirm, TextArea};
 use crate::notes::md_node::render_md_node;
 
@@ -135,7 +136,23 @@ pub fn Note(
         }
     };
 
+    let show_history = move |()| {
+        let toaster = toaster.clone();
+        spawn_local(async move {
+            try_exec!(
+                show_note_history_window(note_id).await,
+                "Failed to open the note history",
+                toaster
+            );
+        });
+    };
+
     let more_actions = vec![
+        MenuItem {
+            icon: ViewFn::from(|| view! { <HistoryIcon /> }),
+            label: "History",
+            on_select: Callback::new(show_history),
+        },
         MenuItem {
             icon: ViewFn::from(|| view! { <DeleteIcon /> }),
             label: "Delete note",

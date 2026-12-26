@@ -1,0 +1,20 @@
+{
+  "identifier": "note-history-capability",
+  "platforms": [
+    "macOS",
+    "windows",
+    "linux"
+  ],
+  "windows": [
+    "Note-History-*"
+  ],
+  "permissions": [
+    "dataans:allow-note-history",
+    "dataans:allow-save-file-as",
+    "dataans:allow-profile",
+    "dataans:allow-list-groups",
+    "dataans:allow-list-spaces",
+    "shell:allow-open",
+    "core:event:allow-listen"
+  ]
+}

@@ -113,6 +113,8 @@ icons! {
     GearIcon => "gear.svg",
     /// The "groups" icon.
     GroupsIcon => "groups.svg",
+    /// The "history" icon.
+    HistoryIcon => "history.svg",
     /// The "HTML file" icon.
     HtmlFileIcon => "html-file.svg",
     /// The "image" icon.

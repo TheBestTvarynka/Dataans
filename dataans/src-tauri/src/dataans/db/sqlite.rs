@@ -992,6 +992,13 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
+    async fn absolute_file_by_id(&self, file_id: FileId) -> Result<File, DbError> {
+        let mut connection = self.pool.read_only_connection().await?;
+
+        SqliteDb::absolute_file_by_id(file_id, &mut connection).await
+    }
+
+    #[instrument(ret, skip(self))]
     async fn file_note(&self, file_id: FileId) -> Result<Option<NoteFile>, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
@@ -1265,5 +1272,10 @@ impl Db for SqliteDb {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::deleted_note_files(note_id, &mut connection).await
+    }
+
+    #[instrument(level = "trace", ret, skip(self))]
+    async fn note_operations(&self, note_id: NoteId) -> Result<Vec<StoredOperation>, DbError> {
+        self.pool.note_operations(note_id).await
     }
 }

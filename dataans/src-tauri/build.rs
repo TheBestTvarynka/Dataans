@@ -24,6 +24,7 @@ fn main() {
             "remove_note_file",
             "delete_note",
             "purge_note",
+            "note_history",
             "search_notes_in_space",
             "search_notes",
             "export_app_data",

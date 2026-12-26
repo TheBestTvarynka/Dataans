@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use common::error::{CommandError, CommandResult, CommandResultEmpty};
+use common::note::Id as NoteId;
 use futures::channel::oneshot;
 use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, FilePath};
@@ -11,6 +12,8 @@ use crate::dataans::error::DataansError;
 pub const APP_INFO_WINDOW_TITLE: &str = "App-Info";
 pub const MIGRATION_WINDOW_TITLE: &str = "Migration";
 pub const CF_WINDOW_TITLE: &str = "CF-Auth";
+/// Prefix of note history window labels. The rest of the label is the note id.
+pub const NOTE_HISTORY_WINDOW_PREFIX: &str = "Note-History-";
 
 /// Opens the App-Info window.
 ///
@@ -31,6 +34,36 @@ pub async fn open_app_info_window(app: AppHandle) -> CommandResultEmpty {
             .focused(true)
             .inner_size(1100.0, 800.0)
             .title("App info")
+            .build()
+            .map_err(|err| CommandError::Tauri(err.to_string()))?;
+    }
+
+    Ok(())
+}
+
+/// Opens the note history window.
+///
+/// Every note has its own history window, so the user can compare histories of several notes.
+#[instrument(level = "trace", ret, skip(app))]
+#[tauri::command]
+pub async fn open_note_history_window(app: AppHandle, note_id: NoteId) -> CommandResultEmpty {
+    let label = format!("{NOTE_HISTORY_WINDOW_PREFIX}{note_id}");
+
+    if let Some(window) = app.get_webview_window(&label) {
+        info!(%note_id, "Note history window already opened");
+
+        window
+            .unminimize()
+            .map_err(|err| CommandError::Tauri(err.to_string()))?;
+        window.set_focus().map_err(|err| CommandError::Tauri(err.to_string()))?;
+    } else {
+        WebviewWindowBuilder::new(&app, label, WebviewUrl::App(format!("note-history/{note_id}").into()))
+            .always_on_top(false)
+            .decorations(true)
+            .closable(true)
+            .focused(true)
+            .inner_size(800.0, 800.0)
+            .title("Note history")
             .build()
             .map_err(|err| CommandError::Tauri(err.to_string()))?;
     }
