@@ -82,7 +82,7 @@ impl SpacesBarState {
 /// Width of the expanded spaces bar in CSS pixels.
 ///
 /// INVARIANT: The value is always between [SpacesBarWidth::MIN] and [SpacesBarWidth::MAX].
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Into, PartialEq, Eq)]
 #[serde(from = "u32", into = "u32")]
 pub struct SpacesBarWidth(u32);
 
@@ -90,7 +90,7 @@ impl SpacesBarWidth {
     /// The minimum width.
     pub const MIN: u32 = 160;
     /// The maximum width.
-    pub const MAX: u32 = 600;
+    pub const MAX: u32 = 1000;
 }
 
 impl Default for SpacesBarWidth {
@@ -103,12 +103,6 @@ impl From<u32> for SpacesBarWidth {
     /// Moves an out-of-range width to the closest allowed value.
     fn from(width: u32) -> Self {
         Self(width.clamp(Self::MIN, Self::MAX))
-    }
-}
-
-impl From<SpacesBarWidth> for u32 {
-    fn from(width: SpacesBarWidth) -> Self {
-        width.0
     }
 }
 
