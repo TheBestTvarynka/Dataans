@@ -1,0 +1,15 @@
+.resize-handle {
+    flex-shrink: 0;
+    width: 4px;
+    background-color: var(--notes-border-color);
+    transition: background-color 0.2s;
+    cursor: col-resize;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+}
+
+.resize-handle:hover,
+.resize-handle-active {
+    background-color: var(--note-focus-border-color);
+}

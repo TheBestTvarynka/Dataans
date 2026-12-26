@@ -5,7 +5,7 @@ pub mod tools;
 
 use common::Config;
 use common::note::Id as NoteId;
-use common::profile::{SpacesBarState, Sync, SyncMode, UserContext};
+use common::profile::{SpacesBarState, SpacesBarWidth, Sync, SyncMode, UserContext};
 use common::space::OwnedSpace;
 use leptos::ev::keydown;
 use leptos::prelude::*;
@@ -22,7 +22,10 @@ use crate::app::GlobalState;
 use crate::backend::notes::list_notes;
 use crate::backend::spaces::{list_spaces, on_select_space};
 use crate::backend::sync::{toast_sync_successful, trigger_full_sync};
-use crate::backend::ui_state::{set_spaces_bar_state as save_spaces_bar_state, ui_state};
+use crate::backend::ui_state::{
+    set_spaces_bar_state as save_spaces_bar_state, set_spaces_bar_width as save_spaces_bar_width, ui_state,
+};
+use crate::common::ResizeHandle;
 use crate::common::icons::{RefreshIcon, SettingsIcon};
 use crate::dom::focus_element;
 
@@ -34,11 +37,14 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
         set_spaces.set(list_spaces().await.expect("loaded spaces"));
     });
 
+    let spaces_bar_width = RwSignal::new(SpacesBarWidth::default());
+
     // The UI state is loaded here and not in the `App` component because only the main window has the spaces bar.
     // Other windows (e.g., App-Info) are not allowed to call the `ui_state` command.
     let t = leptoaster::expect_toaster();
     spawn_local(async move {
         let ui_state = try_exec!(ui_state().await, "Failed to load the UI state", t);
+        spaces_bar_width.set(ui_state.spaces_bar_width);
         global_state.update(|state| state.spaces_bar = ui_state.spaces_bar);
     });
 
@@ -105,6 +111,16 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
         }
     });
 
+    let save_width = move |()| {
+        let width = spaces_bar_width.get_untracked();
+        spawn_local(async move {
+            // The app works fine without the saved spaces bar width, so the error is only logged.
+            if let Err(error) = save_spaces_bar_width(width).await {
+                error!(?error, "Failed to save the spaces bar width");
+            }
+        });
+    };
+
     let (query, set_query) = signal(String::new());
 
     let toaster = leptoaster::expect_toaster();
@@ -119,7 +135,10 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
     let global_config = expect_context::<RwSignal<Config>>();
 
     view! {
-        <div class="spaces-container">
+        <div
+            class="spaces-container"
+            style:width=move || (!spaces_minimized.get()).then(|| format!("{}px", u32::from(spaces_bar_width.get())))
+        >
             {move || view! {
                 <Tools
                     spaces_minimized
@@ -199,6 +218,12 @@ pub fn Spaces(spaces: Signal<Vec<OwnedSpace>>, set_spaces: SignalSetter<Vec<Owne
                 </button>
             </div>
         </div>
+        <Show when=move || !spaces_minimized.get()>
+            <ResizeHandle
+                on_resize=move |width: u32| spaces_bar_width.set(width.into())
+                on_resize_end=save_width
+            />
+        </Show>
     }
 }
 

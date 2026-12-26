@@ -42,6 +42,7 @@
     "dataans:allow-set-sync-options",
     "dataans:allow-ui-state",
     "dataans:allow-set-spaces-bar-state",
+    "dataans:allow-set-spaces-bar-width",
     "global-shortcut:default",
     "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",
