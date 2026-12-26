@@ -7,8 +7,7 @@ use leptos::task::spawn_local;
 pub use self::file_kind::*;
 use crate::backend::file::{open, purge_file, reveal, save_file_as};
 use crate::common::icons::{
-    CancelIcon, DownloadIcon, FileBrokenIcon, FileDownloadIcon, FileIcon, FileUploadIcon, FolderIcon, IconColor,
-    PurgeIcon,
+    CancelIcon, DownloadIcon, FileBrokenIcon, FileDownloadIcon, FileUploadIcon, FolderIcon, IconColor, PurgeIcon,
 };
 use crate::common::{MenuIcon, MenuItem, MenuPlacement, MoreMenu, PhraseConfirm};
 
@@ -109,7 +108,11 @@ pub fn File(file: File, #[prop(optional)] children: Option<Children>) -> impl In
     };
 
     let icon = match file.status {
-        FileStatus::ExistAndUploaded => view! { <FileIcon color=IconColor::Dark class="files-file-icon" /> }.into_any(),
+        FileStatus::ExistAndUploaded => {
+            let kind = FileKind::from_name(&file.name);
+
+            view! { <FileKindIcon kind color=IconColor::Dark class="files-file-icon" /> }.into_any()
+        }
         FileStatus::ExistAndNotUploaded => {
             view! { <FileUploadIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
         }

@@ -70,6 +70,8 @@
     display: flex;
     align-items: center;
     width: 100%;
+    box-sizing: border-box;
+    padding-right: 0.4em;
     border-radius: 0.2em;
 }
 

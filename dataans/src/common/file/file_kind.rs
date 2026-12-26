@@ -4,7 +4,7 @@ use leptos::prelude::*;
 
 use crate::common::icons::{
     DocumentIcon, FileCertificateIcon, FileCodeIcon, FileExcelIcon, FileIcon, FilePdfIcon, FileWordIcon,
-    FileZipperIcon, HtmlFileIcon, ImageIcon,
+    FileZipperIcon, HtmlFileIcon, IconColor, ImageIcon,
 };
 
 /// File kind determined by the file extension.
@@ -59,18 +59,22 @@ impl FileKind {
 
 /// Icon of the file kind.
 #[component]
-pub fn FileKindIcon(kind: FileKind) -> impl IntoView {
+pub fn FileKindIcon(
+    kind: FileKind,
+    #[prop(optional)] color: IconColor,
+    #[prop(optional, into)] class: String,
+) -> impl IntoView {
     match kind {
-        FileKind::Pdf => view! { <FilePdfIcon /> }.into_any(),
-        FileKind::Word => view! { <FileWordIcon /> }.into_any(),
-        FileKind::Image => view! { <ImageIcon /> }.into_any(),
-        FileKind::Sheet => view! { <FileExcelIcon /> }.into_any(),
-        FileKind::Text => view! { <DocumentIcon /> }.into_any(),
-        FileKind::Code => view! { <FileCodeIcon /> }.into_any(),
-        FileKind::Html => view! { <HtmlFileIcon /> }.into_any(),
-        FileKind::Archive => view! { <FileZipperIcon /> }.into_any(),
-        FileKind::Certificate => view! { <FileCertificateIcon /> }.into_any(),
-        FileKind::Other => view! { <FileIcon /> }.into_any(),
+        FileKind::Pdf => view! { <FilePdfIcon color class /> }.into_any(),
+        FileKind::Word => view! { <FileWordIcon color class /> }.into_any(),
+        FileKind::Image => view! { <ImageIcon color class /> }.into_any(),
+        FileKind::Sheet => view! { <FileExcelIcon color class /> }.into_any(),
+        FileKind::Text => view! { <DocumentIcon color class /> }.into_any(),
+        FileKind::Code => view! { <FileCodeIcon color class /> }.into_any(),
+        FileKind::Html => view! { <HtmlFileIcon color class /> }.into_any(),
+        FileKind::Archive => view! { <FileZipperIcon color class /> }.into_any(),
+        FileKind::Certificate => view! { <FileCertificateIcon color class /> }.into_any(),
+        FileKind::Other => view! { <FileIcon color class /> }.into_any(),
     }
 }
 
