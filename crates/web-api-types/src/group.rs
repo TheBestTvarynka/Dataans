@@ -1,3 +1,5 @@
+use std::fmt;
+
 use derive_more::{AsRef, From, Into};
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -10,6 +12,12 @@ pub const GROUP_TOKEN_HEADER: &str = "dataans_group_token";
 
 #[derive(Debug, Serialize, Deserialize, AsRef, From, Copy, Clone, Into, PartialEq, Eq, Hash)]
 pub struct GroupId(uuid::Uuid);
+
+impl fmt::Display for GroupId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// Hash of the group name.
 ///

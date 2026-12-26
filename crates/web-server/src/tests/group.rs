@@ -235,7 +235,7 @@ async fn delete_group_with_invalid_token_fails(pool: PgPool) {
     // Token signed with another key.
     let token = TokenService::new(b"another-group-token-signing-key-0123456789")
         .unwrap()
-        .issue(group.id)
+        .issue(group.id.into())
         .unwrap()
         .expose_secret()
         .to_owned();

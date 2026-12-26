@@ -565,7 +565,7 @@ fn join_group_with_invalid_credentials_fails() {
     let error = block_on(
         state
             .group_service
-            .join_group_with_key(&client, group.name.to_string(), wrong_key),
+            .join_group_with_key(&client, group.name.clone(), wrong_key),
     )
     .unwrap_err();
     assert_eq!(error.to_string(), "invalid group name or password");
@@ -573,7 +573,7 @@ fn join_group_with_invalid_credentials_fails() {
     // The group is not registered on the sync server.
     let error = block_on(state.group_service.join_group_with_key(
         &client,
-        "unknown".to_owned(),
+        "unknown".to_owned().into(),
         MasterKey::from_slice(&[7; 32]).unwrap(),
     ))
     .unwrap_err();
@@ -585,7 +585,7 @@ fn join_group_with_invalid_credentials_fails() {
     let error = block_on(
         state
             .group_service
-            .join_group_with_key(&client, group.name.to_string(), master_key),
+            .join_group_with_key(&client, group.name.clone(), master_key),
     )
     .unwrap_err();
     assert_eq!(error.to_string(), "the device is already in the group");

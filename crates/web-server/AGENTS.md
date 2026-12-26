@@ -11,6 +11,8 @@ The web-server follows a layered architecture approach.
   All of them are located in the `src/routes/` directory.
 * The service layer, the middle one, contains main web-server logic implementation.
   All services are located in the `src/services/` directory.
+  Use types from the `web-api-types` crate (`GroupId`, `FileId`, `GroupToken`, etc.) in service signatures instead of plain values.
+  Services convert them to plain values only when calling the DB layer.
 * The DB layer, the lowest one, contains the database access layer implementation.
   It is responsible for writing to the database and reading from it.
   The database layer implementation is located in the `src/db/` directory.

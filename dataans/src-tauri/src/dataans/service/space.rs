@@ -4,7 +4,7 @@ use std::sync::Arc;
 use common::error::CommandError;
 use common::note::FileId;
 use common::space::{Avatar, CreateSpaceOwned, DeleteSpace, Id as SpaceId, OwnedSpace, UpdateSpace, sort_spaces};
-use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
+use common::{CreationDate, DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
 use futures::future::try_join_all;
 use futures::try_join;
 use thiserror::Error;
@@ -159,7 +159,7 @@ impl<D: Db> SpaceService<D> {
 
     pub async fn map_model_space_to_space(
         space: SpaceModel,
-        newest_note: OffsetDateTime,
+        newest_note: CreationDate,
         db: &D,
     ) -> SpaceServiceResult<OwnedSpace> {
         let SpaceModel {
@@ -197,7 +197,7 @@ impl<D: Db> SpaceService<D> {
             avatar,
             created_at: created_at.into(),
             updated_at: updated_at.into(),
-            newest_note: newest_note.into(),
+            newest_note,
         })
     }
 
@@ -213,7 +213,7 @@ impl<D: Db> SpaceService<D> {
                 .get(&SpaceId::from(space.id))
                 .copied()
                 .unwrap_or(space.created_at);
-            Self::map_model_space_to_space(space, newest_note, &*self.db)
+            Self::map_model_space_to_space(space, newest_note.into(), &*self.db)
         }))
         .await?;
         sort_spaces(&mut spaces);
@@ -224,7 +224,7 @@ impl<D: Db> SpaceService<D> {
     pub async fn space_by_id(&self, space_id: SpaceId) -> SpaceServiceResult<OwnedSpace> {
         let (space, newest_note) = try_join!(self.db.space_by_id(space_id), self.db.space_newest_note(space_id))?;
 
-        Self::map_model_space_to_space(space, newest_note, &*self.db).await
+        Self::map_model_space_to_space(space, newest_note.into(), &*self.db).await
     }
 }
 

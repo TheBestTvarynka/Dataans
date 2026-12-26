@@ -35,5 +35,5 @@ pub async fn delete_group(
     group: GroupContext,
     server: &State<WebServerState>,
 ) -> Result<()> {
-    Ok(server.group_service.delete(group.group_id.into()).await?)
+    Ok(server.group_service.delete(group.group_id).await?)
 }

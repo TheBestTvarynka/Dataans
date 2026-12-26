@@ -17,12 +17,7 @@ pub async fn blocks(
 ) -> Result<Json<Blocks>> {
     let items_per_block = NonZeroUsize::new(items_per_block).ok_or(Error::InvalidData("items per block"))?;
 
-    Ok(Json(
-        server
-            .data_service
-            .blocks(group.group_id.into(), items_per_block)
-            .await?,
-    ))
+    Ok(Json(server.data_service.blocks(group.group_id, items_per_block).await?))
 }
 
 #[get("/operation?<operations_to_skip>")]
@@ -36,7 +31,7 @@ pub async fn operations(
     Ok(Json(
         server
             .data_service
-            .operations(group.group_id.into(), operations_to_skip)
+            .operations(group.group_id, operations_to_skip)
             .await?,
     ))
 }
@@ -54,7 +49,7 @@ pub async fn add_operations(
 ) -> Result<()> {
     Ok(server
         .data_service
-        .add_operations(group.group_id.into(), data.into_inner())
+        .add_operations(group.group_id, data.into_inner())
         .await?)
 }
 
@@ -69,6 +64,6 @@ pub async fn purge_operations(
 ) -> Result<()> {
     Ok(server
         .data_service
-        .purge_operations(group.group_id.into(), data.into_inner().operation_ids)
+        .purge_operations(group.group_id, data.into_inner().operation_ids)
         .await?)
 }

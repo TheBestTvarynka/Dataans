@@ -18,11 +18,9 @@ pub async fn upload(
     id: FileId,
     data: Data<'_>,
 ) -> Result<()> {
-    let group_id = group.group_id.into();
-
     server
         .file_saver
-        .save_file(group_id, id.into(), data.open(2.gigabytes()))
+        .save_file(group.group_id, id, data.open(2.gigabytes()))
         .await?;
 
     Ok(())
@@ -36,9 +34,7 @@ pub async fn exists(
     server: &State<WebServerState>,
     id: FileId,
 ) -> Result<Json<bool>> {
-    let group_id = group.group_id.into();
-
-    Ok(Json(server.file_saver.exists(group_id, id.into()).await?))
+    Ok(Json(server.file_saver.exists(group.group_id, id).await?))
 }
 
 #[get("/file/<id>")]
@@ -49,9 +45,7 @@ pub async fn download(
     server: &State<WebServerState>,
     id: FileId,
 ) -> Result<Resp<'_>> {
-    let group_id = group.group_id.into();
-
-    let (size, data) = server.file_saver.open_file(group_id, id.into()).await?;
+    let (size, data) = server.file_saver.open_file(group.group_id, id).await?;
 
     Ok(file_response(size, data))
 }
@@ -64,9 +58,7 @@ pub async fn delete(
     server: &State<WebServerState>,
     id: FileId,
 ) -> Result<()> {
-    let group_id = group.group_id.into();
-
-    Ok(server.file_saver.delete_file(group_id, id.into()).await?)
+    Ok(server.file_saver.delete_file(group.group_id, id).await?)
 }
 
 /// Downloads the file stored before sync device groups were introduced.
@@ -81,7 +73,7 @@ pub async fn download_legacy(
     server: &State<WebServerState>,
     id: FileId,
 ) -> Result<Resp<'_>> {
-    let (size, data) = server.file_saver.open_legacy_file(id.into()).await?;
+    let (size, data) = server.file_saver.open_legacy_file(id).await?;
 
     Ok(file_response(size, data))
 }
@@ -98,7 +90,7 @@ pub async fn delete_legacy(
     server: &State<WebServerState>,
     id: FileId,
 ) -> Result<()> {
-    Ok(server.file_saver.delete_legacy_file(id.into()).await?)
+    Ok(server.file_saver.delete_legacy_file(id).await?)
 }
 
 pub struct Resp<'r>(Response<'r>);
