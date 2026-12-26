@@ -5,7 +5,6 @@ description = "Common code between Tauri backend and frontend"
 readme = "README.md"
 edition.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 authors.workspace = true
 

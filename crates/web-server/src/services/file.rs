@@ -134,7 +134,7 @@ mod fs {
 #[cfg(any(feature = "fs", test))]
 pub use fs::Fs;
 
-#[cfg(all(feature = "tigris", not(feature = "fs"), not(test)))]
+#[cfg(feature = "tigris")]
 mod tigris {
     use std::fmt;
 
@@ -353,5 +353,5 @@ mod tigris {
     }
 }
 
-#[cfg(all(feature = "tigris", not(feature = "fs"), not(test)))]
+#[cfg(feature = "tigris")]
 pub use tigris::Tigris;
