@@ -3,6 +3,7 @@
 mod deleted_notes;
 mod files;
 mod links;
+mod search;
 
 use common::error::CommandResult;
 use common::profile::{SpaceStatsState, SpaceStatsWidth};
@@ -12,6 +13,7 @@ use leptos::task::spawn_local;
 use self::deleted_notes::DeletedNotes;
 use self::files::{Files, Images};
 use self::links::Links;
+use self::search::SearchInput;
 use crate::app::GlobalState;
 use crate::backend::ui_state::{set_space_stats_width, ui_state};
 use crate::common::icons::{DeleteIcon, FileIcon, ImageIcon, LinkIcon};
@@ -43,6 +45,16 @@ impl Tab {
             Self::Images => "Images",
             Self::Links => "Links",
             Self::DeletedNotes => "Deleted notes",
+        }
+    }
+
+    /// Returns the search input placeholder, or [None] if the tab content can not be searched.
+    fn search_placeholder(self) -> Option<&'static str> {
+        match self {
+            Self::Files => Some("Search file..."),
+            Self::Images => None,
+            Self::Links => Some("Search link..."),
+            Self::DeletedNotes => Some("Search deleted note..."),
         }
     }
 
@@ -81,8 +93,10 @@ pub fn SpaceStats() -> impl IntoView {
         });
     };
 
-    // The selected tab is kept when the user hides the panel or selects another space.
+    // The selected tab and the search query are kept when the user hides the panel or selects another space.
     let (selected_tab, set_selected_tab) = signal(Tab::default());
+    let search_query = RwSignal::new(String::new());
+    let search_placeholder = move || selected_tab.get().search_placeholder();
 
     let space_id = Memo::new(move |_| {
         global_state.with(|state| match state.space_stats {
@@ -116,12 +130,18 @@ pub fn SpaceStats() -> impl IntoView {
                         })
                         .collect_view()}
                 </div>
+                <Show when=move || search_placeholder().is_some()>
+                    <SearchInput
+                        query=search_query
+                        placeholder=Signal::derive(move || search_placeholder().unwrap_or_default())
+                    />
+                </Show>
                 <div class="space-stats-content">
                     {move || space_id.get().map(|space_id| match selected_tab.get() {
-                        Tab::Files => view! { <Files space_id /> }.into_any(),
+                        Tab::Files => view! { <Files space_id search_query /> }.into_any(),
                         Tab::Images => view! { <Images space_id /> }.into_any(),
-                        Tab::Links => view! { <Links /> }.into_any(),
-                        Tab::DeletedNotes => view! { <DeletedNotes space_id /> }.into_any(),
+                        Tab::Links => view! { <Links search_query /> }.into_any(),
+                        Tab::DeletedNotes => view! { <DeletedNotes space_id search_query /> }.into_any(),
                     })}
                 </div>
             </div>

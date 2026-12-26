@@ -7,6 +7,7 @@ use crate::common::icons::EyeIcon;
 use crate::common::node_text;
 use crate::dom::focus_element;
 use crate::notes::parse_note_text;
+use crate::space_stats::search::search_results;
 
 /// Link from the note text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,8 +21,9 @@ struct Link {
 ///
 /// Links are sorted by the note creation time from the newest to the oldest.
 /// Links from the same note keep their order in the note text.
+/// Links are searched by their texts and URLs.
 #[component]
-pub fn Links() -> impl IntoView {
+pub fn Links(search_query: RwSignal<String>) -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
 
     // Memoize notes, so unrelated global state updates do not parse all notes again.
@@ -51,9 +53,11 @@ pub fn Links() -> impl IntoView {
             return view! { <span class="space-stats-empty">"No links"</span> }.into_any();
         }
 
-        links
-            .into_iter()
-            .map(|(note_id, Link { url, text })| {
+        search_results(
+            links,
+            search_query,
+            |(_, Link { url, text })| vec![text.clone(), url.clone()],
+            |(note_id, Link { url, text })| {
                 // The text of an autolink is the same as its URL.
                 let url_line = (text != url).then(|| view! { <span class="space-stats-link-url">{url.clone()}</span> });
 
@@ -68,9 +72,9 @@ pub fn Links() -> impl IntoView {
                         </a>
                     </div>
                 }
-            })
-            .collect_view()
-            .into_any()
+            },
+        )
+        .into_any()
     }
 }
 

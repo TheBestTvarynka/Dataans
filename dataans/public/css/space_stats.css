@@ -42,6 +42,17 @@
     background-color: var(--space-selected-background-color);
 }
 
+.space-stats-search {
+    display: flex;
+    flex-shrink: 0;
+    padding: 0.3em 0.3em 0 0.3em;
+}
+
+.space-stats-search > .input {
+    flex: 1;
+    min-width: 0;
+}
+
 .space-stats-content {
     display: flex;
     flex-direction: column;
@@ -56,8 +67,18 @@
 }
 
 /* Otherwise, the flex container squeezes its items instead of scrolling them. */
-.space-stats-content > * {
+.space-stats-content > *,
+.space-stats-item > * {
     flex-shrink: 0;
+}
+
+/* The item wrapper only hides the item during the search and does not affect the layout. */
+.space-stats-item {
+    display: contents;
+}
+
+.space-stats-item-hidden {
+    display: none;
 }
 
 .space-stats-empty {
