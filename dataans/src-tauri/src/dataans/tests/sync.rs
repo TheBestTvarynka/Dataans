@@ -748,3 +748,50 @@ fn note_events_have_actual_file_statuses() {
     );
     assert_eq!(files_from_events(&events.lock().unwrap()), expected);
 }
+
+#[test]
+fn space_stats_are_synchronized() {
+    let server = TestServer::spawn();
+    let (a, b, group) = two_devices(&server);
+    let space = a.create_space(&group, "space");
+    let file_1 = a.upload_file_with(&space, "1.txt", b"1");
+    let file_2 = a.upload_file_with(&space, "2.txt", b"2");
+    let note = a.create_note(&space, "note", &[&file_1]);
+    let deleted_note = a.create_note(&space, "deleted note", &[&file_2]);
+    a.sync();
+    b.sync();
+    assert_eq!(b.space_file_ids(&space), a.space_file_ids(&space));
+    assert_eq!(b.list_space_files(&space).len(), 2);
+
+    // The deleted note keeps its files on both devices.
+    a.call::<()>("delete_note", json!({ "noteId": deleted_note.id }));
+    a.sync();
+    b.sync();
+    for device in [&a, &b] {
+        assert_eq!(device.space_file_ids(&space), [(file_1.id, note.id)]);
+
+        let deleted = device.list_deleted_notes(&space);
+        assert_eq!(
+            deleted.iter().map(|note| note.id).collect::<Vec<_>>(),
+            [deleted_note.id]
+        );
+        assert_eq!(deleted[0].files[0].id, file_2.id);
+        assert_eq!(device.read_file(&file_2), b"2");
+    }
+
+    // The frontend updates the list of deleted notes by the event.
+    let events = b.record_events();
+    a.call::<()>("purge_note", json!({ "noteId": deleted_note.id }));
+    a.sync();
+    b.sync();
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| matches!(event, DataEvent::NoteDeleted { note_id, .. } if *note_id == deleted_note.id))
+    );
+    assert!(b.list_deleted_notes(&space).is_empty());
+    assert!(!b.file_exists(&file_2));
+    assert_converged(&server, &group, &[&a, &b]);
+}

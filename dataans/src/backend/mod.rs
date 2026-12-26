@@ -41,6 +41,12 @@ pub fn convert_file_src(image_path: impl AsRef<str>, base_path: impl AsRef<str>)
 extern "C" {
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], catch)]
     async fn invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
+
+    /// Accepts the absolute file path and returns its Tauri asset url.
+    ///
+    /// Use [convert_file_src] for paths relative to the app files directory.
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], js_name = "convertFileSrc")]
+    pub fn convert_absolute_file_src(path: &str) -> String;
 }
 
 pub async fn invoke_command<T: serde::de::DeserializeOwned>(command: &str, args: &impl Serialize) -> CommandResult<T> {

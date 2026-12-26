@@ -153,6 +153,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::space::delete_space,
         command::space::purge_space,
         command::note::list_notes,
+        command::note::list_deleted_notes,
         command::note::create_note,
         command::note::update_note,
         command::note::add_note_file,
@@ -162,6 +163,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::note::search_notes_in_space,
         command::note::search_notes,
         command::file::pick_files,
+        command::file::list_space_files,
         command::file::delete_file,
         command::file::purge_file,
         command::file::gen_random_avatar,
@@ -182,6 +184,8 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::ui_state::ui_state,
         command::ui_state::set_spaces_bar_state,
         command::ui_state::set_spaces_bar_width,
+        command::ui_state::set_space_stats_state,
+        command::ui_state::set_space_stats_width,
     ])
 }
 

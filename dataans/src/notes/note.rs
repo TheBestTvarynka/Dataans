@@ -9,7 +9,7 @@ use time::{Month, OffsetDateTime};
 
 use crate::backend::notes::{add_note_file, purge_note, remove_note_file};
 use crate::common::icons::{AcceptIcon, CancelIcon, CopyIcon, DeleteIcon, EditIcon, PurgeIcon};
-use crate::common::{Attachment, Confirm, Files, MenuItem, MoreMenu, PhraseConfirm, TextArea};
+use crate::common::{Attachment, Confirm, Files, MenuItem, MenuPlacement, MoreMenu, PhraseConfirm, TextArea};
 use crate::notes::md_node::render_md_node;
 
 #[component]
@@ -32,12 +32,7 @@ pub fn Note(
     // the edit mode is finished. Otherwise, the note is re-rendered and the edit mode is lost.
     let (note_with_pasted_images, set_note_with_pasted_images) = signal(Option::<OwnedNote>::None);
 
-    let md = markdown::to_mdast(note.text.as_ref(), &ParseOptions::gfm()).unwrap_or_else(|_| {
-        Node::Text(Text {
-            value: "Can not parse MD message".into(),
-            position: None,
-        })
-    });
+    let md = parse_note_text(note.text.as_ref());
 
     let note_id = note.id;
     let remove_note_from_state = delete_note;
@@ -174,21 +169,7 @@ pub fn Note(
                     }.into_any()}}
                 </div>
                 <div class="note-tools">
-                    <button
-                        class="tool"
-                        title="Copy note"
-                        on:click=move |_| {
-                            let clipboard = window().navigator().clipboard();
-                            let _ = clipboard.write_text(note.text.as_ref());
-                            toaster.toast(
-                                leptoaster::ToastBuilder::new("Copied!")
-                                    .with_level(leptoaster::ToastLevel::Success)
-                                    .with_position(leptoaster::ToastPosition::BottomRight),
-                            );
-                        }
-                    >
-                        <CopyIcon />
-                    </button>
+                    <CopyNoteButton text=note.text.to_string() />
                     <button
                         class="tool"
                         title="Edit note"
@@ -197,7 +178,7 @@ pub fn Note(
                         <EditIcon />
                     </button>
                     <Attachment space_id on_upload=attach_files />
-                    <MoreMenu items=more_actions open_down=true />
+                    <MoreMenu items=more_actions placement=MenuPlacement::Below />
                 </div>
             </div>
             {move || {
@@ -266,7 +247,39 @@ pub fn Note(
     }
 }
 
-fn format_date(date: &OffsetDateTime) -> String {
+/// Parses the note Markdown text.
+pub fn parse_note_text(text: &str) -> Node {
+    markdown::to_mdast(text, &ParseOptions::gfm()).unwrap_or_else(|_| {
+        Node::Text(Text {
+            value: "Can not parse MD message".into(),
+            position: None,
+        })
+    })
+}
+
+/// Button that copies the note text to the clipboard.
+#[component]
+pub fn CopyNoteButton(text: String) -> impl IntoView {
+    let toaster = leptoaster::expect_toaster();
+
+    let copy = move |_| {
+        let clipboard = window().navigator().clipboard();
+        let _ = clipboard.write_text(&text);
+        toaster.toast(
+            leptoaster::ToastBuilder::new("Copied!")
+                .with_level(leptoaster::ToastLevel::Success)
+                .with_position(leptoaster::ToastPosition::BottomRight),
+        );
+    };
+
+    view! {
+        <button class="tool" title="Copy note" on:click=copy>
+            <CopyIcon />
+        </button>
+    }
+}
+
+pub fn format_date(date: &OffsetDateTime) -> String {
     format!(
         "{:02}:{:02}:{:02} {:02}/{}/{:04}",
         date.hour(),

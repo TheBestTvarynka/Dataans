@@ -2,7 +2,7 @@ use std::path::Path;
 
 use common::APP_PLUGIN_NAME;
 use common::error::{CommandResult, CommandResultEmpty};
-use common::note::{File, FileId};
+use common::note::{File, FileId, SpaceFile};
 use common::space::Id as SpaceId;
 use serde::Serialize;
 
@@ -26,6 +26,15 @@ pub async fn purge_file(id: FileId) -> CommandResultEmpty {
 #[serde(rename_all = "camelCase")]
 struct SpaceIdArgs {
     space_id: SpaceId,
+}
+
+/// Returns files attached to space notes, from the newest to the oldest.
+pub async fn list_space_files(space_id: SpaceId) -> CommandResult<Vec<SpaceFile>> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|list_space_files"),
+        &SpaceIdArgs { space_id },
+    )
+    .await
 }
 
 /// Asks the user to select files and copies them to the space.

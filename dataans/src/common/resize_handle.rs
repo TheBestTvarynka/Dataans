@@ -12,11 +12,24 @@ struct Drag {
     start_width: i32,
 }
 
-/// Draggable vertical line that resizes the element right before it.
+/// Position of the resized element relative to the [ResizeHandle].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ResizedElement {
+    /// The element right before the handle (on the left side of it).
+    #[default]
+    Previous,
+    /// The element right after the handle (on the right side of it).
+    Next,
+}
+
+/// Draggable vertical line that resizes the adjacent element.
 ///
 /// The handle does not change the element: the parent applies the width passed to `on_resize`.
 #[component]
 pub fn ResizeHandle(
+    /// The element to resize.
+    #[prop(optional)]
+    resized_element: ResizedElement,
     /// Called on every pointer move with the new width of the element in CSS pixels.
     #[prop(into)]
     on_resize: Callback<u32>,
@@ -36,10 +49,11 @@ pub fn ResizeHandle(
         else {
             return;
         };
-        let Some(element) = handle
-            .previous_element_sibling()
-            .and_then(|element| element.dyn_into::<HtmlElement>().ok())
-        else {
+        let element = match resized_element {
+            ResizedElement::Previous => handle.previous_element_sibling(),
+            ResizedElement::Next => handle.next_element_sibling(),
+        };
+        let Some(element) = element.and_then(|element| element.dyn_into::<HtmlElement>().ok()) else {
             return;
         };
 
@@ -56,7 +70,11 @@ pub fn ResizeHandle(
 
     let resize = move |ev: PointerEvent| {
         if let Some(Drag { start_x, start_width }) = drag.get_untracked() {
-            let width = start_width + ev.client_x() - start_x;
+            let offset = ev.client_x() - start_x;
+            let width = match resized_element {
+                ResizedElement::Previous => start_width + offset,
+                ResizedElement::Next => start_width - offset,
+            };
             on_resize.run(u32::try_from(width).unwrap_or(0));
         }
     };
@@ -70,6 +88,7 @@ pub fn ResizeHandle(
     view! {
         <div
             class="resize-handle"
+            class:resize-handle-next=resized_element == ResizedElement::Next
             class:resize-handle-active=move || drag.get().is_some()
             // Otherwise, WebKit selects the text around the handle, and the next resizing drags the selected text.
             on:mousedown=|ev| ev.prevent_default()

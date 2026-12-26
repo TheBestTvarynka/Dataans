@@ -13,6 +13,7 @@ mod common;
 mod dom;
 mod migration;
 mod notes;
+mod space_stats;
 mod spaces;
 mod uuid;
 

@@ -77,7 +77,8 @@ fn render_node(node: &Node) -> AnyView {
     }
 }
 
-fn node_text(node: &Node) -> String {
+/// Returns the Markdown node text without the Markdown syntax.
+pub fn node_text(node: &Node) -> String {
     match node {
         Node::Image(image) => image.alt.clone(),
         node => match node.children() {

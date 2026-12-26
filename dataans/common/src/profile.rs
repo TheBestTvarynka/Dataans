@@ -106,6 +106,55 @@ impl From<u32> for SpacesBarWidth {
     }
 }
 
+/// Space stats panel state.
+///
+/// The panel shows files, images, links, and deleted notes of the selected space.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum SpaceStatsState {
+    /// The panel is shown on the right side of the window.
+    Shown,
+    /// The panel is hidden.
+    #[default]
+    Hidden,
+}
+
+impl SpaceStatsState {
+    /// Returns the opposite state.
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Shown => Self::Hidden,
+            Self::Hidden => Self::Shown,
+        }
+    }
+}
+
+/// Width of the space stats panel in CSS pixels.
+///
+/// INVARIANT: The value is always between [SpaceStatsWidth::MIN] and [SpaceStatsWidth::MAX].
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Into, PartialEq, Eq)]
+#[serde(from = "u32", into = "u32")]
+pub struct SpaceStatsWidth(u32);
+
+impl SpaceStatsWidth {
+    /// The minimum width.
+    pub const MIN: u32 = 240;
+    /// The maximum width.
+    pub const MAX: u32 = 1000;
+}
+
+impl Default for SpaceStatsWidth {
+    fn default() -> Self {
+        Self(360)
+    }
+}
+
+impl From<u32> for SpaceStatsWidth {
+    /// Moves an out-of-range width to the closest allowed value.
+    fn from(width: u32) -> Self {
+        Self(width.clamp(Self::MIN, Self::MAX))
+    }
+}
+
 /// UI state.
 ///
 /// The app remembers the UI state between restarts.
@@ -120,4 +169,8 @@ pub struct UiState {
     pub spaces_bar: SpacesBarState,
     /// The width of the expanded spaces bar.
     pub spaces_bar_width: SpacesBarWidth,
+    /// The space stats panel state.
+    pub space_stats: SpaceStatsState,
+    /// The width of the space stats panel.
+    pub space_stats_width: SpaceStatsWidth,
 }
