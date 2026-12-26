@@ -1,7 +1,6 @@
 mod attachment;
 mod confirmation;
 mod file;
-mod file_kind;
 mod group;
 pub mod icons;
 mod menu;
@@ -13,7 +12,6 @@ mod textarea;
 pub use attachment::*;
 pub use confirmation::*;
 pub use file::*;
-pub use file_kind::*;
 pub use group::*;
 pub use menu::*;
 pub use phrase_confirmation::*;

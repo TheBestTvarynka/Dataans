@@ -18,7 +18,7 @@ use self::info::Header;
 use self::note::Note;
 pub use self::note::{parse_note_text, short_month};
 use crate::FindNoteMode;
-use crate::app::GlobalState;
+use crate::app::{DeletedNotesChanged, GlobalState};
 use crate::backend::notes::list_notes;
 use crate::dom::focus_element;
 use crate::spaces::tools::SEARCH_NOTE_INPUT_ID;
@@ -27,6 +27,7 @@ use crate::spaces::tools::SEARCH_NOTE_INPUT_ID;
 pub fn Notes() -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
     let config = expect_context::<RwSignal<Config>>();
+    let deleted_notes_changed = expect_context::<DeletedNotesChanged>();
 
     // Memoize the selected space, so unrelated global state updates do not re-render the header and the editor.
     // Otherwise, the re-rendered editor steals the focus from the space creation form.
@@ -53,9 +54,9 @@ pub fn Notes() -> impl IntoView {
     let (_, delete_note) = create_slice(
         global_state,
         |_state| (),
-        |state, note_id| {
+        move |state, note_id| {
             state.notes.retain(|note| note.id != note_id);
-            state.deleted_notes_changed();
+            deleted_notes_changed.0.notify();
             if let Some(space_id) = state.selected_space.as_ref().map(|space| space.id) {
                 // `state.notes` holds all notes of the selected space sorted by creation date,
                 // so the last one is the newest remaining note.

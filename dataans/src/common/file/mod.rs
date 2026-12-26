@@ -1,7 +1,10 @@
+mod file_kind;
+
 use common::note::{File, FileStatus};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+pub use self::file_kind::*;
 use crate::backend::file::{open, purge_file, reveal, save_file_as};
 use crate::common::icons::{
     CancelIcon, DownloadIcon, FileBrokenIcon, FileDownloadIcon, FileIcon, FileUploadIcon, FolderIcon, IconColor,

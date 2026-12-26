@@ -44,7 +44,8 @@ extern "C" {
 
     /// Accepts the absolute file path and returns its Tauri asset url.
     ///
-    /// Use [convert_file_src] for paths relative to the app files directory.
+    /// [convert_file_src] works only for paths relative to the app files directory, and it does not encode
+    /// special characters: `#`, `%`, etc.
     #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], js_name = "convertFileSrc")]
     pub fn convert_absolute_file_src(path: &str) -> String;
 }

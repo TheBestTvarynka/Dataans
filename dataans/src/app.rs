@@ -48,10 +48,6 @@ pub struct GlobalState {
     ///
     /// It is saved in the user profile, so the app remembers it after the restart.
     pub space_stats: SpaceStatsState,
-    /// Increases every time a note is deleted or purged.
-    ///
-    /// Deleted notes are not a part of the state: the space stats panel reloads them when this number changes.
-    pub deleted_notes_version: u64,
     pub find_note_mode: FindNoteMode,
     /// The user is creating a new space.
     ///
@@ -67,7 +63,6 @@ impl Default for GlobalState {
             selected_space: Default::default(),
             spaces_bar: SpacesBarState::Minimized,
             space_stats: Default::default(),
-            deleted_notes_version: 0,
             find_note_mode: Default::default(),
             creating_space: false,
         }
@@ -145,11 +140,6 @@ impl GlobalState {
         self.spaces.retain(|s| s.id != space_id);
     }
 
-    /// Records that a note has been deleted or a deleted note has been purged.
-    pub fn deleted_notes_changed(&mut self) {
-        self.deleted_notes_version += 1;
-    }
-
     /// Replaces the existing selected space note with the same id.
     pub fn update_note(&mut self, new_note: OwnedNote) {
         if let Some(note) = self.notes.iter_mut().find(|note| note.id == new_note.id) {
@@ -191,6 +181,12 @@ impl GlobalState {
     }
 }
 
+/// Notifies that a note has been deleted or a deleted note has been purged.
+///
+/// Deleted notes are not a part of the [GlobalState]: they are loaded only when the user opens them.
+#[derive(Debug, Clone, Copy)]
+pub struct DeletedNotesChanged(pub Trigger);
+
 #[component]
 pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(GlobalState::default()));
@@ -198,6 +194,7 @@ pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(Option::<UserContext>::None));
     provide_context(RwSignal::new(Vec::<Group>::new()));
     provide_context(RwSignal::new(Theme::default()));
+    provide_context(DeletedNotesChanged(Trigger::new()));
     provide_toaster();
 
     let toaster = leptoaster::expect_toaster();
@@ -238,9 +235,14 @@ pub fn App() -> impl IntoView {
         );
     });
 
+    let deleted_notes_changed = expect_context::<DeletedNotesChanged>();
     let t = toaster.clone();
     spawn_local(async move {
-        try_exec!(on_data(app_data, groups).await, "Failed to listen on data events", t);
+        try_exec!(
+            on_data(app_data, groups, deleted_notes_changed).await,
+            "Failed to listen on data events",
+            t
+        );
     });
 
     let theme = expect_context::<RwSignal<Theme>>();

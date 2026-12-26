@@ -4,6 +4,7 @@ mod deleted_notes;
 mod files;
 mod links;
 
+use common::error::CommandResult;
 use common::profile::{SpaceStatsState, SpaceStatsWidth};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -15,6 +16,13 @@ use crate::app::GlobalState;
 use crate::backend::ui_state::{set_space_stats_width, ui_state};
 use crate::common::icons::{DeleteIcon, FileIcon, ImageIcon, LinkIcon};
 use crate::common::{ResizeHandle, ResizedElement};
+
+/// Returns the command result, or shows the error to the user.
+fn ok_or_toast<T>(result: CommandResult<T>, message: &str, toaster: &leptoaster::ToasterContext) -> Option<T> {
+    result
+        .map_err(|err| try_exec!(Err::<(), _>(err), message, toaster))
+        .ok()
+}
 
 /// Tab of the space stats panel.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

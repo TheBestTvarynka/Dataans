@@ -10,6 +10,7 @@ use crate::backend::notes::remove_note_file;
 use crate::common::icons::{EyeIcon, FileBrokenIcon};
 use crate::common::{FileKind, FileKindIcon, FileMenu, MenuItem, MenuPlacement, open_file};
 use crate::dom::focus_element;
+use crate::space_stats::ok_or_toast;
 
 /// Loads space files sorted from the newest to the oldest.
 ///
@@ -29,25 +30,14 @@ fn space_files(space_id: SpaceId) -> Memo<Option<Vec<SpaceFile>>> {
         })
     });
 
-    let files = RwSignal::new(None);
-    let requests = StoredValue::new(0_u64);
-    Effect::new(move |_| {
+    let files = LocalResource::new(move || {
         // `note_files.track()` is not enough: memos are lazy, so the memo that is never read is never notified.
         note_files.with(|_| ());
-
-        requests.update_value(|requests| *requests += 1);
-        let request = requests.get_value();
         let toaster = toaster.clone();
-        spawn_local(async move {
-            let space_files = list_space_files(space_id).await;
-            // The tab may be already closed, or newer files may be already requested.
-            if requests.try_get_value() == Some(request) {
-                files.set(Some(try_exec!(space_files, "Failed to load space files", toaster)));
-            }
-        });
+        async move { ok_or_toast(list_space_files(space_id).await, "Failed to load space files", &toaster) }
     });
 
-    Memo::new(move |_| files.get())
+    Memo::new(move |_| files.get().flatten())
 }
 
 /// All files attached to space notes.

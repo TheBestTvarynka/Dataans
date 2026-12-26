@@ -6,6 +6,7 @@ use derive_more::derive::{AsRef, From, Into};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use self::Id as NoteId;
 use crate::space::{Id as SpaceId, Space};
 use crate::{CreationDate, UpdateDate};
 
@@ -147,7 +148,7 @@ pub struct SpaceFile {
     /// The file.
     pub file: File,
     /// The note the file is attached to.
-    pub note_id: Id,
+    pub note_id: NoteId,
 }
 
 /// Represent one note.
