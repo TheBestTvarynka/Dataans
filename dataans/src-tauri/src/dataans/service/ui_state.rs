@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use common::profile::{SpacesBarState, UiState};
+use common::profile::{SpacesBarState, SpacesBarWidth, UiState};
 
 use crate::dataans::DataansError;
 
@@ -49,10 +49,19 @@ impl UiStateService {
     }
 
     pub fn set_spaces_bar_state(&self, spaces_bar: SpacesBarState) -> Result<(), DataansError> {
+        self.update(|ui_state| ui_state.spaces_bar = spaces_bar)
+    }
+
+    pub fn set_spaces_bar_width(&self, spaces_bar_width: SpacesBarWidth) -> Result<(), DataansError> {
+        self.update(|ui_state| ui_state.spaces_bar_width = spaces_bar_width)
+    }
+
+    /// Changes the UI state and saves it to the file.
+    fn update(&self, change: impl FnOnce(&mut UiState)) -> Result<(), DataansError> {
         let mut ui_state = self.ui_state.lock().unwrap();
 
         let mut new_ui_state = *ui_state;
-        new_ui_state.spaces_bar = spaces_bar;
+        change(&mut new_ui_state);
         // The file is written under the lock, so concurrent updates are written in the same order they are applied.
         fs::write(&self.ui_state_path, serde_json::to_vec(&new_ui_state)?)?;
         *ui_state = new_ui_state;

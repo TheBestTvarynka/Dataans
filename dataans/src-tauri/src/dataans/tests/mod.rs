@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use common::group::{DEFAULT_GROUP_COLOR, Group, Password};
 use common::note::{File, OwnedNote};
-use common::profile::{SpacesBarState, Sync, SyncMode, UiState, UserProfile};
+use common::profile::{SpacesBarState, SpacesBarWidth, Sync, SyncMode, UiState, UserProfile};
 use common::space::OwnedSpace;
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
 use dataans_crypto::MasterKey;
@@ -369,6 +369,68 @@ fn spaces_bar_state_is_remembered() {
         Arc::from(app.app_data.path()),
     ));
     assert_eq!(state.ui_state_service.ui_state().spaces_bar, SpacesBarState::Expanded);
+}
+
+#[test]
+fn spaces_bar_width_is_remembered() {
+    let app = TestApp::new();
+    let width = || app.call::<UiState>("ui_state", json!({})).spaces_bar_width;
+
+    assert_eq!(width(), SpacesBarWidth::default());
+
+    app.call::<()>("set_spaces_bar_state", json!({ "spacesBar": "Expanded" }));
+    app.call::<()>("set_spaces_bar_width", json!({ "spacesBarWidth": 400 }));
+    assert_eq!(width(), SpacesBarWidth::from(400));
+
+    // The app restart.
+    let state = block_on(DataansState::init(
+        app.app_data.path().join("db"),
+        Arc::from(app.app_data.path()),
+    ));
+    assert_eq!(
+        state.ui_state_service.ui_state(),
+        UiState {
+            spaces_bar: SpacesBarState::Expanded,
+            spaces_bar_width: SpacesBarWidth::from(400),
+        }
+    );
+}
+
+#[test]
+fn spaces_bar_width_is_limited() {
+    let app = TestApp::new();
+
+    for (width, expected) in [
+        (0, SpacesBarWidth::MIN),
+        (SpacesBarWidth::MIN, SpacesBarWidth::MIN),
+        (SpacesBarWidth::MAX, SpacesBarWidth::MAX),
+        (u32::MAX, SpacesBarWidth::MAX),
+    ] {
+        app.call::<()>("set_spaces_bar_width", json!({ "spacesBarWidth": width }));
+
+        let ui_state: Value = app.call("ui_state", json!({}));
+        assert_eq!(ui_state["spaces_bar_width"], expected, "{width}");
+    }
+}
+
+#[test]
+fn ui_state_file_without_spaces_bar_width_is_loaded() {
+    let app_data = TempDir::new().unwrap();
+    let db_dir = app_data.path().join("db");
+    let profile_dir = app_data.path().join(crate::PROFILE_DIR);
+    std::fs::create_dir_all(&db_dir).unwrap();
+    std::fs::create_dir_all(&profile_dir).unwrap();
+    std::fs::write(profile_dir.join("ui_state.json"), br#"{"spaces_bar":"Expanded"}"#).unwrap();
+
+    let state = block_on(DataansState::init(db_dir, Arc::from(app_data.path())));
+
+    assert_eq!(
+        state.ui_state_service.ui_state(),
+        UiState {
+            spaces_bar: SpacesBarState::Expanded,
+            spaces_bar_width: SpacesBarWidth::default(),
+        }
+    );
 }
 
 #[test]

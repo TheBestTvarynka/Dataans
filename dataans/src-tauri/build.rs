@@ -45,6 +45,7 @@ fn main() {
             "migrate_legacy_data",
             "ui_state",
             "set_spaces_bar_state",
+            "set_spaces_bar_width",
         ]),
     ))
     .expect("Tauri app build should not fail")

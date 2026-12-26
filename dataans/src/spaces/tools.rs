@@ -86,9 +86,9 @@ pub fn Tools(
                 placeholder="Search note..."
                 class="input"
                 style=move || if spaces_minimized.get() {
-                    "display: none; flex-grow: 1"
+                    "display: none"
                 } else {
-                    "flex-grow: 1"
+                    "flex: 1; min-width: 0"
                 }
                 on:input=move |ev| set_query.set(event_target_value(&ev))
                 on:keydown=key_down

@@ -181,6 +181,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::migration::migrate_legacy_data,
         command::ui_state::ui_state,
         command::ui_state::set_spaces_bar_state,
+        command::ui_state::set_spaces_bar_width,
     ])
 }
 

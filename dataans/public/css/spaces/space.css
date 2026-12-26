@@ -37,12 +37,14 @@
 }
 
 .space .space-title {
-    text-overflow: ellipsis;
+    min-width: 0;
+    overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
 .space .space-avatar {
+    flex-shrink: 0;
     border-radius: 0.4em;
     height: 2em;
     width: auto;
