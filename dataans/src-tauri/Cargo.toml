@@ -48,7 +48,8 @@ tauri = { version = "2.13", features = [
 tauri-plugin-fs = "2.8"
 tauri-plugin-shell = "2.6"
 tauri-plugin-autostart = "2.7"
-tauri-plugin-dialog = "2.9"
+tauri-plugin-dialog = { version = "2.9", default-features = false }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 # Drives the app from the outside (`tauri-pilot` CLI). Registered only in debug builds.
 tauri-plugin-pilot = "0.8"
 tokio = { workspace = true, features = ["fs"] }
