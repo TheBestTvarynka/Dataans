@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use common::error::CommandError;
-use common::group::{Color, CreateGroup, Group, Id as GroupId, Password};
+use common::group::{Color, CreateGroup, Group, Id as GroupId, Name as GroupName, Password};
 use dataans_crypto::secrecy::ExposeSecret;
 use dataans_crypto::{GroupKeys, MasterKey};
 use thiserror::Error;
@@ -118,7 +118,7 @@ impl<D: Db> GroupService<D> {
     }
 
     /// Adds the group with the already derived master key.
-    pub(crate) async fn add_group(&self, name: String, master_key: MasterKey) -> GroupServiceResult<Group> {
+    pub(crate) async fn add_group(&self, name: GroupName, master_key: MasterKey) -> GroupServiceResult<Group> {
         let now = OffsetDateTime::now_utc();
 
         self.insert_group(Uuid::new_v4(), name, master_key, now, now).await
@@ -137,10 +137,10 @@ impl<D: Db> GroupService<D> {
     pub(crate) async fn join_group_with_key(
         &self,
         client: &Arc<Client>,
-        name: String,
+        name: GroupName,
         master_key: MasterKey,
     ) -> GroupServiceResult<Group> {
-        let keys = Arc::new(GroupKeys::from_master_key(&name, &master_key));
+        let keys = Arc::new(GroupKeys::from_master_key(name.as_ref(), &master_key));
 
         let group_client = client.join_group(keys).await.map_err(|error| {
             if has_status(&error, StatusCode::UNAUTHORIZED) {
@@ -173,7 +173,7 @@ impl<D: Db> GroupService<D> {
     }
 
     /// Validates the group data and derives the group master key from the password.
-    async fn derive_group_key(&self, group: CreateGroup) -> GroupServiceResult<(String, MasterKey)> {
+    async fn derive_group_key(&self, group: CreateGroup) -> GroupServiceResult<(GroupName, MasterKey)> {
         let CreateGroup { name, password } = group;
 
         let name = String::from(name).trim().to_owned();
@@ -192,7 +192,7 @@ impl<D: Db> GroupService<D> {
 
         let master_key = derive_master_key(name.clone(), password).await?;
 
-        Ok((name, master_key))
+        Ok((name.into(), master_key))
     }
 
     /// Inserts the group with the default color.
@@ -201,14 +201,14 @@ impl<D: Db> GroupService<D> {
     async fn insert_group(
         &self,
         id: Uuid,
-        name: String,
+        name: GroupName,
         master_key: MasterKey,
         created_at: OffsetDateTime,
         updated_at: OffsetDateTime,
     ) -> GroupServiceResult<Group> {
         let group = GroupModel {
             id,
-            name,
+            name: name.into(),
             master_key,
             color: Color::default().into(),
             created_at,

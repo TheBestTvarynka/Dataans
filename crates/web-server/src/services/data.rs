@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use web_api_types::{BlockChecksum, Blocks, Operation, OperationId};
+use web_api_types::{BlockChecksum, Blocks, GroupId, Operation, OperationId};
 
 use crate::Result;
 use crate::db::{Operation as OperationModel, OperationsDb};
@@ -19,8 +19,8 @@ impl<D> Data<D> {
 }
 
 impl<D: OperationsDb> Data<D> {
-    pub async fn blocks(&self, group_id: Uuid, items_per_block: NonZeroUsize) -> Result<Blocks> {
-        let checksums = self.db.checksums(group_id).await?;
+    pub async fn blocks(&self, group_id: GroupId, items_per_block: NonZeroUsize) -> Result<Blocks> {
+        let checksums = self.db.checksums(group_id.into()).await?;
 
         let blocks = checksums
             .chunks(items_per_block.get())
@@ -38,8 +38,8 @@ impl<D: OperationsDb> Data<D> {
         Ok(Blocks::from(blocks))
     }
 
-    pub async fn operations(&self, group_id: Uuid, operations_to_skip: usize) -> Result<Vec<Operation>> {
-        let operations = self.db.operations(group_id, operations_to_skip).await?;
+    pub async fn operations(&self, group_id: GroupId, operations_to_skip: usize) -> Result<Vec<Operation>> {
+        let operations = self.db.operations(group_id.into(), operations_to_skip).await?;
 
         Ok(operations
             .into_iter()
@@ -53,7 +53,7 @@ impl<D: OperationsDb> Data<D> {
             .collect())
     }
 
-    pub async fn add_operations(&self, group_id: Uuid, operations: Vec<Operation>) -> Result<()> {
+    pub async fn add_operations(&self, group_id: GroupId, operations: Vec<Operation>) -> Result<()> {
         let operations_models: Vec<OperationModel> = operations
             .into_iter()
             .map(|operation| OperationModel {
@@ -65,7 +65,7 @@ impl<D: OperationsDb> Data<D> {
             })
             .collect();
 
-        self.db.add_operations(group_id, &operations_models).await?;
+        self.db.add_operations(group_id.into(), &operations_models).await?;
 
         Ok(())
     }
@@ -75,10 +75,10 @@ impl<D: OperationsDb> Data<D> {
     /// Read more: [Sync Device Groups][1], section "Purging".
     ///
     /// [1]: ../../../../doc/sync_groups.md#purging
-    pub async fn purge_operations(&self, group_id: Uuid, operation_ids: Vec<OperationId>) -> Result<()> {
+    pub async fn purge_operations(&self, group_id: GroupId, operation_ids: Vec<OperationId>) -> Result<()> {
         let operation_ids = operation_ids.into_iter().map(Uuid::from).collect::<Vec<_>>();
 
-        self.db.purge_operations(group_id, &operation_ids).await?;
+        self.db.purge_operations(group_id.into(), &operation_ids).await?;
 
         Ok(())
     }

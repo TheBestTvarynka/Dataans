@@ -523,7 +523,7 @@ impl Converter<'_> {
         if !name.contains(&new_id.to_string()) {
             name = format!("{new_id}_{name}");
         }
-        let dir = space_dir(self.groups[&file_use.space_id].name.as_ref(), file_use.space_id);
+        let dir = space_dir(&self.groups[&file_use.space_id].name, file_use.space_id);
 
         format!("{dir}/{name}")
     }

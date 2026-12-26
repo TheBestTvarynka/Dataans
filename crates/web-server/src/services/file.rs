@@ -1,7 +1,7 @@
 use std::marker::Unpin;
 
 use rocket::tokio::io::AsyncRead;
-use uuid::Uuid;
+use web_api_types::{FileId, GroupId};
 
 use crate::Result;
 
@@ -10,19 +10,19 @@ use crate::Result;
 /// Every file belongs to a group.
 /// Group files are stored in a directory (or under a key prefix) named after the group id.
 pub trait FileSaver: Send + Sync {
-    async fn save_file(&self, group_id: Uuid, id: Uuid, reader: impl AsyncRead + Unpin) -> Result<()>;
-    async fn open_file(&self, group_id: Uuid, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)>;
-    async fn exists(&self, group_id: Uuid, id: Uuid) -> Result<bool>;
-    async fn delete_file(&self, group_id: Uuid, id: Uuid) -> Result<()>;
+    async fn save_file(&self, group_id: GroupId, id: FileId, reader: impl AsyncRead + Unpin) -> Result<()>;
+    async fn open_file(&self, group_id: GroupId, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)>;
+    async fn exists(&self, group_id: GroupId, id: FileId) -> Result<bool>;
+    async fn delete_file(&self, group_id: GroupId, id: FileId) -> Result<()>;
     /// Deletes all group files.
-    async fn delete_group_files(&self, group_id: Uuid) -> Result<()>;
+    async fn delete_group_files(&self, group_id: GroupId) -> Result<()>;
 
     /// Opens the file stored before sync device groups were introduced.
     // TODO(#222): remove when all clients have migrated their files to groups.
-    async fn open_legacy_file(&self, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)>;
+    async fn open_legacy_file(&self, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)>;
     /// Deletes the file stored before sync device groups were introduced.
     // TODO(#222): remove when all clients have migrated their files to groups.
-    async fn delete_legacy_file(&self, id: Uuid) -> Result<()>;
+    async fn delete_legacy_file(&self, id: FileId) -> Result<()>;
 }
 
 #[cfg(any(feature = "fs", test))]
@@ -32,7 +32,7 @@ mod fs {
 
     use rocket::tokio::fs::{File, create_dir_all, remove_dir_all, remove_file};
     use rocket::tokio::io::{AsyncRead, copy};
-    use uuid::Uuid;
+    use web_api_types::{FileId, GroupId};
 
     use crate::services::FileSaver;
     use crate::{Error, Result};
@@ -49,15 +49,15 @@ mod fs {
     }
 
     impl Fs {
-        fn group_dir(&self, group_id: Uuid) -> PathBuf {
+        fn group_dir(&self, group_id: GroupId) -> PathBuf {
             self.dest.join(group_id.to_string())
         }
 
-        fn file_path(&self, group_id: Uuid, id: Uuid) -> PathBuf {
+        fn file_path(&self, group_id: GroupId, id: FileId) -> PathBuf {
             self.group_dir(group_id).join(id.to_string())
         }
 
-        fn legacy_file_path(&self, id: Uuid) -> PathBuf {
+        fn legacy_file_path(&self, id: FileId) -> PathBuf {
             self.dest.join(id.to_string())
         }
 
@@ -84,7 +84,7 @@ mod fs {
 
     impl FileSaver for Fs {
         #[instrument(ret, skip(reader))]
-        async fn save_file(&self, group_id: Uuid, id: Uuid, mut reader: impl AsyncRead + Unpin) -> Result<()> {
+        async fn save_file(&self, group_id: GroupId, id: FileId, mut reader: impl AsyncRead + Unpin) -> Result<()> {
             create_dir_all(self.group_dir(group_id)).await?;
 
             let mut file = File::create(self.file_path(group_id, id)).await?;
@@ -95,22 +95,22 @@ mod fs {
         }
 
         #[instrument(err)]
-        async fn exists(&self, group_id: Uuid, id: Uuid) -> Result<bool> {
+        async fn exists(&self, group_id: GroupId, id: FileId) -> Result<bool> {
             Ok(self.file_path(group_id, id).exists())
         }
 
         #[instrument(err)]
-        async fn open_file(&self, group_id: Uuid, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)> {
+        async fn open_file(&self, group_id: GroupId, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)> {
             Self::open(&self.file_path(group_id, id)).await
         }
 
         #[instrument(err)]
-        async fn delete_file(&self, group_id: Uuid, id: Uuid) -> Result<()> {
+        async fn delete_file(&self, group_id: GroupId, id: FileId) -> Result<()> {
             remove_file(self.file_path(group_id, id)).await.map_err(not_found)
         }
 
         #[instrument(err)]
-        async fn delete_group_files(&self, group_id: Uuid) -> Result<()> {
+        async fn delete_group_files(&self, group_id: GroupId) -> Result<()> {
             match remove_dir_all(self.group_dir(group_id)).await {
                 Ok(()) => Ok(()),
                 // The group does not have any files.
@@ -120,12 +120,12 @@ mod fs {
         }
 
         #[instrument(err)]
-        async fn open_legacy_file(&self, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)> {
+        async fn open_legacy_file(&self, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)> {
             Self::open(&self.legacy_file_path(id)).await
         }
 
         #[instrument(err)]
-        async fn delete_legacy_file(&self, id: Uuid) -> Result<()> {
+        async fn delete_legacy_file(&self, id: FileId) -> Result<()> {
             remove_file(self.legacy_file_path(id)).await.map_err(not_found)
         }
     }
@@ -142,7 +142,7 @@ mod tigris {
     use aws_sdk_s3::Client;
     use aws_sdk_s3::types::{Delete, ObjectIdentifier};
     use rocket::tokio::io::{AsyncRead, AsyncReadExt};
-    use uuid::Uuid;
+    use web_api_types::{FileId, GroupId};
 
     use crate::services::FileSaver;
     use crate::{Error, Result};
@@ -170,15 +170,15 @@ mod tigris {
         }
     }
 
-    fn file_key(group_id: Uuid, id: Uuid) -> String {
+    fn file_key(group_id: GroupId, id: FileId) -> String {
         format!("{group_id}/{id}")
     }
 
-    fn group_prefix(group_id: Uuid) -> String {
+    fn group_prefix(group_id: GroupId) -> String {
         format!("{group_id}/")
     }
 
-    fn legacy_file_key(id: Uuid) -> String {
+    fn legacy_file_key(id: FileId) -> String {
         id.to_string()
     }
 
@@ -265,27 +265,27 @@ mod tigris {
 
     impl FileSaver for Tigris {
         #[instrument(ret, skip(reader))]
-        async fn save_file(&self, group_id: Uuid, id: Uuid, reader: impl AsyncRead + Unpin) -> Result<()> {
+        async fn save_file(&self, group_id: GroupId, id: FileId, reader: impl AsyncRead + Unpin) -> Result<()> {
             self.put(file_key(group_id, id), reader).await
         }
 
         #[instrument(err)]
-        async fn exists(&self, group_id: Uuid, id: Uuid) -> Result<bool> {
+        async fn exists(&self, group_id: GroupId, id: FileId) -> Result<bool> {
             self.head(file_key(group_id, id)).await
         }
 
         #[instrument(err)]
-        async fn open_file(&self, group_id: Uuid, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)> {
+        async fn open_file(&self, group_id: GroupId, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)> {
             self.get(file_key(group_id, id)).await
         }
 
         #[instrument(err)]
-        async fn delete_file(&self, group_id: Uuid, id: Uuid) -> Result<()> {
+        async fn delete_file(&self, group_id: GroupId, id: FileId) -> Result<()> {
             self.delete(file_key(group_id, id)).await
         }
 
         #[instrument(err)]
-        async fn delete_group_files(&self, group_id: Uuid) -> Result<()> {
+        async fn delete_group_files(&self, group_id: GroupId) -> Result<()> {
             let mut pages = self
                 .client
                 .list_objects_v2()
@@ -342,12 +342,12 @@ mod tigris {
         }
 
         #[instrument(err)]
-        async fn open_legacy_file(&self, id: Uuid) -> Result<(Option<usize>, impl AsyncRead + Send)> {
+        async fn open_legacy_file(&self, id: FileId) -> Result<(Option<usize>, impl AsyncRead + Send)> {
             self.get(legacy_file_key(id)).await
         }
 
         #[instrument(err)]
-        async fn delete_legacy_file(&self, id: Uuid) -> Result<()> {
+        async fn delete_legacy_file(&self, id: FileId) -> Result<()> {
             self.delete(legacy_file_key(id)).await
         }
     }

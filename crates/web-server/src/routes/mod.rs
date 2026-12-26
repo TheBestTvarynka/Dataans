@@ -14,7 +14,7 @@ use rocket::request::{FromRequest, Outcome, Request};
 use rocket::response::{self, Responder, Response};
 use serde::Deserialize;
 use uuid::Uuid;
-use web_api_types::{GROUP_TOKEN_HEADER, GroupId, VERSION_HEADER};
+use web_api_types::{GROUP_TOKEN_HEADER, GroupId, GroupToken, VERSION_HEADER};
 
 use crate::{Error, WebServerState};
 
@@ -119,10 +119,8 @@ impl<'r> FromRequest<'r> for GroupContext {
             Err(err) => return Outcome::Error((Status::InternalServerError, err)),
         };
 
-        match state.group_service.authorize(token).await {
-            Ok(group_id) => Outcome::Success(GroupContext {
-                group_id: group_id.into(),
-            }),
+        match state.group_service.authorize(&GroupToken::from(token.to_owned())).await {
+            Ok(group_id) => Outcome::Success(GroupContext { group_id }),
             Err(err @ Error::Unauthorized(_)) => Outcome::Error((Status::Unauthorized, err)),
             Err(err @ Error::Gone(_)) => Outcome::Error((Status::Gone, err)),
             Err(err) => {

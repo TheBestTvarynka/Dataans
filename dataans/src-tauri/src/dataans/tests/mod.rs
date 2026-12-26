@@ -138,7 +138,7 @@ impl TestApp {
         block_on(
             self.state()
                 .group_service
-                .add_group(name.to_owned(), MasterKey::from_slice(&key).unwrap()),
+                .add_group(name.to_owned().into(), MasterKey::from_slice(&key).unwrap()),
         )
         .unwrap()
     }
@@ -173,7 +173,7 @@ impl TestApp {
         block_on(
             state
                 .group_service
-                .join_group_with_key(&client, group.name.to_string(), master_key),
+                .join_group_with_key(&client, group.name.clone(), master_key),
         )
         .unwrap()
     }
@@ -331,7 +331,7 @@ fn groups_are_loaded_on_start() {
         block_on(
             state
                 .group_service
-                .add_group("work".to_owned(), MasterKey::from_slice(&key).unwrap()),
+                .add_group("work".to_owned().into(), MasterKey::from_slice(&key).unwrap()),
         )
         .unwrap()
         .id

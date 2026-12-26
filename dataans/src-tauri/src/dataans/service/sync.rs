@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use common::error::CommandError;
-use common::group::Id as GroupId;
+use common::group::{Id as GroupId, Name as GroupName};
 use futures::future::join_all;
 use tauri::{AppHandle, Runtime};
 use thiserror::Error;
@@ -26,7 +26,7 @@ pub enum SyncServiceError {
 
     /// Some groups failed to synchronize. Other groups are synchronized successfully.
     #[error("failed to synchronize {}", failed_groups(.0))]
-    Groups(Vec<(String, SyncError)>),
+    Groups(Vec<(GroupName, SyncError)>),
 }
 
 impl From<SyncServiceError> for CommandError {
@@ -36,7 +36,7 @@ impl From<SyncServiceError> for CommandError {
 }
 
 /// Formats failed groups with their error chains.
-fn failed_groups(groups: &[(String, SyncError)]) -> String {
+fn failed_groups(groups: &[(GroupName, SyncError)]) -> String {
     groups
         .iter()
         .map(|(name, error)| {
@@ -93,7 +93,10 @@ impl<D: Db> SyncService<D> {
 
         self.sync_groups(
             client,
-            groups.into_iter().map(|group| (group.id.into(), group.name)).collect(),
+            groups
+                .into_iter()
+                .map(|group| (group.id.into(), group.name.into()))
+                .collect(),
             app,
         )
         .await
@@ -108,13 +111,13 @@ impl<D: Db> SyncService<D> {
     ) -> Result<(), SyncServiceError> {
         let group = self.db.group_by_id(group_id).await?;
 
-        self.sync_groups(client, vec![(group_id, group.name)], app).await
+        self.sync_groups(client, vec![(group_id, group.name.into())], app).await
     }
 
     async fn sync_groups<R: Runtime>(
         &self,
         client: &Arc<Client>,
-        groups: Vec<(GroupId, String)>,
+        groups: Vec<(GroupId, GroupName)>,
         app: &AppHandle<R>,
     ) -> Result<(), SyncServiceError> {
         let results = join_all(groups.into_iter().map(|(group_id, name)| async move {
