@@ -196,7 +196,7 @@ pub fn Note(
                     >
                         <EditIcon />
                     </button>
-                    <Attachment id=note_id.to_string() space_id on_upload=attach_files />
+                    <Attachment space_id on_upload=attach_files />
                     <MoreMenu items=more_actions open_down=true />
                 </div>
             </div>

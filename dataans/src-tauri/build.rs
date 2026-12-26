@@ -27,7 +27,7 @@ fn main() {
             "search_notes",
             "export_app_data",
             "import_app_data",
-            "upload_file",
+            "pick_files",
             "delete_file",
             "purge_file",
             "save_file_as",

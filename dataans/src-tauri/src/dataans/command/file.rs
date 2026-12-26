@@ -2,21 +2,54 @@ use common::error::{CommandError, CommandResult, CommandResultEmpty};
 use common::note::{File, FileId};
 use common::space::Id as SpaceId;
 use futures::channel::oneshot;
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Runtime, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::dataans::DataansState;
 
-#[instrument(ret, skip(state, data))]
+/// Asks the user to select files and copies the selected files to the space.
+///
+/// Files are copied by the backend, so their content is never loaded into the memory or sent to the frontend.
+/// Returns an empty list if the user cancels the file selection.
+#[instrument(ret, skip(window, state))]
 #[tauri::command]
-pub async fn upload_file(
+pub async fn pick_files<R: Runtime>(
+    window: WebviewWindow<R>,
     state: State<'_, DataansState>,
     space_id: SpaceId,
-    id: FileId,
-    name: String,
-    data: Vec<u8>,
-) -> CommandResult<File> {
-    Ok(state.file_service.upload_file(space_id, id, name, &data).await?)
+) -> CommandResult<Vec<File>> {
+    let (tx, rx) = oneshot::channel();
+
+    window
+        .dialog()
+        .file()
+        // Keeps the dialog above the main window even if the main window is always on top.
+        .set_parent(&window)
+        .pick_files(move |paths| {
+            let _ = tx.send(paths);
+        });
+
+    let paths = rx.await.map_err(|error| {
+        error!(%error, "Failed to select files");
+
+        CommandError::Dataans(format!("failed to receive file paths: {error}"))
+    })?;
+    let Some(paths) = paths else {
+        debug!("User cancelled file selection dialog");
+
+        return Ok(Vec::new());
+    };
+
+    let mut files = Vec::with_capacity(paths.len());
+    for path in paths {
+        let FilePath::Path(path) = path else {
+            return Err(CommandError::Dataans("URLs are not supported".to_string()));
+        };
+
+        files.push(state.file_service.add_file(space_id, &path).await?);
+    }
+
+    Ok(files)
 }
 
 #[instrument(ret, skip(state))]

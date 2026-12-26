@@ -29,7 +29,7 @@
     "dataans:allow-search-notes",
     "dataans:allow-export-app-data",
     "dataans:allow-import-app-data",
-    "dataans:allow-upload-file",
+    "dataans:allow-pick-files",
     "dataans:allow-delete-file",
     "dataans:allow-purge-file",
     "dataans:allow-save-file-as",

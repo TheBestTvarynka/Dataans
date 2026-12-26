@@ -10,28 +10,6 @@ use crate::backend::invoke_command;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct FileData<'name, 'data> {
-    space_id: SpaceId,
-    id: FileId,
-    name: &'name str,
-    data: &'data [u8],
-}
-
-pub async fn upload_file(space_id: SpaceId, id: FileId, name: &str, data: &[u8]) -> CommandResult<File> {
-    invoke_command(
-        &format!("plugin:{APP_PLUGIN_NAME}|upload_file"),
-        &FileData {
-            space_id,
-            id,
-            name,
-            data,
-        },
-    )
-    .await
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct FileIdArgs {
     id: FileId,
 }
@@ -48,6 +26,17 @@ pub async fn purge_file(id: FileId) -> CommandResultEmpty {
 #[serde(rename_all = "camelCase")]
 struct SpaceIdArgs {
     space_id: SpaceId,
+}
+
+/// Asks the user to select files and copies them to the space.
+///
+/// Returns an empty list if the user cancels the file selection.
+pub async fn pick_files(space_id: SpaceId) -> CommandResult<Vec<File>> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|pick_files"),
+        &SpaceIdArgs { space_id },
+    )
+    .await
 }
 
 pub async fn pick_avatar(space_id: SpaceId) -> CommandResult<Option<File>> {

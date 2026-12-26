@@ -1,70 +1,56 @@
-use common::note::{File, FileId};
+use common::note::File;
 use common::space::Id as SpaceId;
-use futures::future::try_join_all;
-use js_sys::{ArrayBuffer, Uint8Array};
 use leptos::callback::{Callable, Callback};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos::{IntoView, component, view};
-use uuid::Uuid;
-use wasm_bindgen::JsCast;
-use web_sys::{Blob, HtmlInputElement};
 
+use crate::backend::file::{delete_file, pick_files};
 use crate::common::icons::AttachmentIcon;
 
 /// File attachment button.
 ///
-/// Uploads the selected files to the space and passes them to `on_upload`.
+/// The application backend asks the user to select files and copies them to the space.
+/// Then the files are passed to `on_upload`.
+/// The button is disabled until all files are copied.
 #[component]
-pub fn Attachment(id: String, space_id: SpaceId, #[prop(into)] on_upload: Callback<(Vec<File>,), ()>) -> impl IntoView {
+pub fn Attachment(space_id: SpaceId, #[prop(into)] on_upload: Callback<(Vec<File>,), ()>) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
+    let (is_uploading, set_is_uploading) = signal(false);
 
-    let handle_files_upload = move |ev: leptos::ev::Event| {
-        let input: HtmlInputElement = ev.target().unwrap().unchecked_into();
+    let attach_files = move |_| {
+        let toaster = toaster.clone();
+        set_is_uploading.set(true);
 
-        if let Some(files) = input.files() {
-            let files = try_join_all((0..files.length()).map(|index| {
-                let file = files.get(index).unwrap();
-                let blob = file.slice().expect("File reading should not fail");
-                let name = file.name();
-                let id = FileId::from(Uuid::new_v4());
+        spawn_local(async move {
+            let files = pick_files(space_id).await;
+            // The component may be already unmounted: the UI is not blocked while files are being copied.
+            let _ = set_is_uploading.try_set(false);
 
-                async move { upload_file(space_id, blob, name, id).await }
-            }));
+            let files = try_exec!(files, "Failed to upload files", toaster);
+            if files.is_empty() {
+                return;
+            }
 
-            // Allows uploading the same file again.
-            input.set_value("");
+            if on_upload.try_run((files.clone(),)).is_none() {
+                // Nobody can attach the copied files, so they should not take disk space or be synchronized.
+                for file in files {
+                    try_exec!(delete_file(file.id).await, "File removing failed", toaster);
+                }
 
-            let toaster = toaster.clone();
-            spawn_local(async move {
-                let files = try_exec!(files.await, "Failed to upload files", toaster);
-                on_upload.run((files,));
-            });
-        };
+                try_exec!(Err("the note is not open anymore"), "Failed to attach files", toaster);
+            }
+        });
     };
 
     view! {
-        <button class="tool" title="Attach files">
-            <label for=format!("attachment_{}", id)>
-                <AttachmentIcon />
-            </label>
-            <input id=format!("attachment_{}", id) type="file" multiple=true style="display: none" on:input=handle_files_upload />
+        <button
+            class="tool"
+            title=move || if is_uploading.get() { "Attaching files..." } else { "Attach files" }
+            disabled=is_uploading
+            on:click=attach_files
+        >
+            <AttachmentIcon />
         </button>
     }
-}
-
-async fn upload_file(space_id: SpaceId, blob: Blob, name: String, id: FileId) -> Result<File, String> {
-    let file_raw_data = wasm_bindgen_futures::JsFuture::from(blob.array_buffer())
-        .await
-        .expect("File reading should not fail");
-    let file_raw_data = file_raw_data
-        .dyn_into::<ArrayBuffer>()
-        .expect("Expected an ArrayBuffer");
-    let file_raw_data = Uint8Array::new(&file_raw_data);
-    let mut file_bytes = vec![0; file_raw_data.length() as usize];
-    file_raw_data.copy_to(file_bytes.as_mut_slice());
-
-    crate::backend::file::upload_file(space_id, id, &name, &file_bytes)
-        .await
-        .map_err(|err| err.to_string())
 }

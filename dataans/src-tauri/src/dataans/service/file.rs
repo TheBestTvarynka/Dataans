@@ -114,18 +114,33 @@ impl<D: Db> FileService<D> {
         })
     }
 
-    pub async fn upload_file(
-        &self,
-        space_id: SpaceId,
-        id: FileId,
-        name: String,
-        data: &[u8],
-    ) -> Result<File, DataansError> {
+    /// Copies the file to the space directory and adds it to the local database.
+    ///
+    /// The file is copied by the operating system on a blocking thread:
+    /// the file content is not loaded into the memory, and big files do not block other tasks.
+    pub async fn add_file(&self, space_id: SpaceId, source: &Path) -> Result<File, DataansError> {
+        let name = source
+            .file_name()
+            .ok_or_else(|| {
+                DataansError::IoError(io::Error::new(
+                    io::ErrorKind::IsADirectory,
+                    format!("invalid file path: {source:?}"),
+                ))
+            })?
+            .to_str()
+            .ok_or_else(|| DataansError::PathIsNotUtf8(source.to_owned()))?
+            .to_owned();
+        let id = FileId::from(Uuid::new_v4());
         let file_name = self.new_file_path(space_id, &format!("{id}_{name}")).await?;
 
         let file_path = self.files_path.join(&file_name);
 
-        fs::write(&file_path, data)?;
+        if let Err(err) = tokio::fs::copy(source, &file_path).await {
+            // The file may be partially copied (e.g., when there is no space left on the disk).
+            remove_files(&self.files_path, [file_name.as_str()].into_iter());
+
+            return Err(err.into());
+        }
 
         let now = OffsetDateTime::now_utc();
         self.add_new_file(FileModel::new(
