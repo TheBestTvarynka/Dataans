@@ -1,15 +1,31 @@
+/*
+    The handle is an invisible area over the 2px border between the resized element and the next one.
+    Negative margins compensate its width, so it does not take any place in the layout.
+*/
 .resize-handle {
+    position: relative;
+    z-index: 1;
     flex-shrink: 0;
-    width: 4px;
-    background-color: var(--notes-border-color);
-    transition: background-color 0.2s;
+    width: 6px;
+    margin: 0 -4px 0 -2px;
     cursor: col-resize;
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
 }
 
-.resize-handle:hover,
-.resize-handle-active {
+/* The highlighted border. */
+.resize-handle::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 2px;
+    transition: background-color 0.2s;
+}
+
+.resize-handle:hover::after,
+.resize-handle-active::after {
     background-color: var(--note-focus-border-color);
 }
