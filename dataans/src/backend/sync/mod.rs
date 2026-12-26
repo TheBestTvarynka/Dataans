@@ -126,6 +126,7 @@ pub async fn on_data(data: RwSignal<GlobalState>, groups: RwSignal<Vec<Group>>) 
             } => {
                 data.update(|state| {
                     state.notes.retain(|n| n.id != note_id);
+                    state.deleted_notes_changed();
                     state.set_space_newest_note(space_id, newest_note);
                 });
             }

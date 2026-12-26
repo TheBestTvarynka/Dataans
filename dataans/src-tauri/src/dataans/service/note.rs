@@ -1,20 +1,19 @@
+use std::cmp::Reverse;
 use std::path::Path;
 use std::sync::Arc;
 
 use common::error::CommandError;
-use common::note::{
-    CreateNoteOwned, File, FileId, FileStatus, Id as NoteId, Note, NoteFullOwned, OwnedNote, UpdateNote,
-};
+use common::note::{CreateNoteOwned, FileId, Id as NoteId, Note, NoteFullOwned, OwnedNote, UpdateNote};
 use common::space::Id as SpaceId;
 use futures::future::try_join_all;
 use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::dataans::DataansError;
-use crate::dataans::db::model::{File as FileModel, Note as NoteModel};
+use crate::dataans::db::model::Note as NoteModel;
 use crate::dataans::db::{Db, DbError, NoteFile};
-use crate::dataans::service::remove_files;
 use crate::dataans::service::space::SpaceService;
+use crate::dataans::service::{map_file_model_to_file, remove_files};
 
 #[derive(Debug, Error)]
 pub enum NoteServiceError {
@@ -77,35 +76,17 @@ impl<D: Db> NoteService<D> {
             space_id,
             created_at,
             updated_at,
-            is_deleted: _,
+            is_deleted,
         } = note;
 
-        let files = db
-            .note_files(id.into())
-            .await?
+        let files = if is_deleted {
+            db.deleted_note_files(id.into()).await?
+        } else {
+            db.note_files(id.into()).await?
+        };
+        let files = files
             .into_iter()
-            .map(|file| {
-                let FileModel {
-                    id,
-                    space_id: _,
-                    name,
-                    path,
-                    created_at: _,
-                    updated_at: _,
-                    is_deleted: _,
-                    is_uploaded,
-                } = file;
-
-                let path = files_path.join(path);
-                let status = FileStatus::status_for_file(&path, is_uploaded);
-
-                File {
-                    id: id.into(),
-                    name,
-                    path,
-                    status,
-                }
-            })
+            .map(|file| map_file_model_to_file(file, files_path))
             .collect();
 
         Ok(OwnedNote {
@@ -135,6 +116,28 @@ impl<D: Db> NoteService<D> {
         .await?;
 
         Ok(notes)
+    }
+
+    /// Returns deleted (but not purged) space notes.
+    ///
+    /// Notes have files that were attached to them when they were deleted.
+    ///
+    /// INVARIANT: Notes are sorted by creation time from the newest to the oldest.
+    pub async fn deleted_space_notes(&self, space_id: SpaceId) -> NoteServiceResult<Vec<OwnedNote>> {
+        // Fails with `NotFound` if the space does not exist or is deleted.
+        self.db.space_by_id(space_id).await?;
+
+        let mut notes = self.db.deleted_space_notes(space_id).await?;
+        // The database does not guarantee any rows order.
+        notes.sort_by_key(|note| Reverse(note.created_at));
+
+        // `try_join_all` preserves the input order.
+        try_join_all(
+            notes
+                .into_iter()
+                .map(|note| Self::map_note_model_to_note(note, &self.db, &self.files_path)),
+        )
+        .await
     }
 
     /// Returns all notes.

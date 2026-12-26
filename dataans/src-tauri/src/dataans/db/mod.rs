@@ -57,6 +57,8 @@ pub trait Db: Send + Sync {
     async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError>;
     /// Returns the note the file is attached to (or was attached to).
     async fn file_note(&self, file_id: FileId) -> Result<Option<NoteFile>, DbError>;
+    /// Returns non-deleted files attached to non-deleted space notes.
+    async fn space_files(&self, space_id: SpaceId) -> Result<Vec<(File, NoteId)>, DbError>;
     async fn add_file(&self, file: &File) -> Result<(), DbError>;
     async fn remove_file(&self, file_id: FileId) -> Result<(), DbError>;
     async fn purge_file(&self, file_id: FileId) -> Result<PurgedData, DbError>;
@@ -80,6 +82,7 @@ pub trait Db: Send + Sync {
 
     async fn notes(&self) -> Result<Vec<Note>, DbError>;
     async fn space_notes(&self, space_id: SpaceId) -> Result<Vec<Note>, DbError>;
+    async fn deleted_space_notes(&self, space_id: SpaceId) -> Result<Vec<Note>, DbError>;
     async fn note_by_id(&self, note_id: NoteId) -> Result<Note, DbError>;
     /// Creates the note without files.
     async fn create_note(&self, note: &Note) -> Result<(), DbError>;
@@ -92,6 +95,8 @@ pub trait Db: Send + Sync {
     async fn remove_note_file(&self, note_id: NoteId, file_id: FileId) -> Result<(), DbError>;
     async fn purge_note(&self, note_id: NoteId) -> Result<PurgedData, DbError>;
     async fn note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError>;
+    /// Returns files that were attached to the deleted note when it was deleted.
+    async fn deleted_note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError>;
 }
 
 /// DB-layer abstraction for working with user operations.

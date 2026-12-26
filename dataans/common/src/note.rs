@@ -141,6 +141,15 @@ pub struct File {
     pub status: FileStatus,
 }
 
+/// A file attached to a space note.
+#[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
+pub struct SpaceFile {
+    /// The file.
+    pub file: File,
+    /// The note the file is attached to.
+    pub note_id: Id,
+}
+
 /// Represent one note.
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, PartialEq)]
 pub struct Note<'text> {

@@ -11,6 +11,13 @@ pub async fn list_notes(state: State<'_, DataansState>, space_id: SpaceId) -> Co
     Ok(state.note_service.space_notes(space_id).await?)
 }
 
+/// Returns deleted (but not purged) space notes, from the newest to the oldest.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn list_deleted_notes(state: State<'_, DataansState>, space_id: SpaceId) -> CommandResult<Vec<OwnedNote>> {
+    Ok(state.note_service.deleted_space_notes(space_id).await?)
+}
+
 #[instrument(ret, skip(state))]
 #[tauri::command]
 pub async fn create_note(state: State<'_, DataansState>, note: CreateNoteOwned) -> CommandResult<OwnedNote> {

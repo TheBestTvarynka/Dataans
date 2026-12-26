@@ -1,0 +1,194 @@
+.space-stats {
+    display: flex;
+    flex-direction: column;
+    /* The panel shrinks when the window is small, because notes have the minimum width. */
+    flex-shrink: 1;
+    min-width: 0;
+    height: 100vh;
+    max-width: 80%;
+    background-color: var(--spaces-background-color);
+    color: var(--note-text-color);
+}
+
+/* It has the same height and border as the notes header. */
+.space-stats-tabs {
+    display: flex;
+    align-items: stretch;
+    flex-shrink: 0;
+    height: calc(var(--tools-panel-height) + 0.4em);
+    border-bottom: 2px solid var(--notes-border-color);
+}
+
+/* The tab background fills the whole header height like the group name in the notes header. */
+.space-stats-tab {
+    flex: 1 1 0;
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    cursor: pointer;
+    transition: 0.1s;
+}
+
+.space-stats-tab:hover {
+    background-color: var(--tools-button-hover);
+}
+
+.space-stats-tab .icon {
+    height: 1.5em;
+}
+
+.space-stats-tab-selected,
+.space-stats-tab-selected:hover {
+    background-color: var(--space-selected-background-color);
+}
+
+.space-stats-content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    flex-grow: 1;
+    gap: 0.3em;
+    padding: 0.3em;
+    overflow-x: hidden;
+    overflow-y: auto;
+    /* The panel is narrow, so long words (e.g., links) are wrapped. */
+    overflow-wrap: anywhere;
+}
+
+/* Otherwise, the flex container squeezes its items instead of scrolling them. */
+.space-stats-content > * {
+    flex-shrink: 0;
+}
+
+.space-stats-empty {
+    align-self: center;
+    padding: 1em;
+    color: var(--note-time-label-text-color);
+}
+
+.space-stats-file {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    border-radius: 0.2em;
+}
+
+.space-stats-file:hover {
+    background-color: var(--space-hover-background-color);
+}
+
+.space-stats-file-name {
+    display: flex;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 0.5em;
+    padding: 0.5em;
+    border: none;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.space-stats-file-name .icon {
+    height: 1.4em;
+}
+
+.space-stats-file-name > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Only the button is hidden and not the whole menu, because the menu component also renders the purge modal. */
+.space-stats-file .menu > .tool,
+.space-stats-image .menu > .tool {
+    opacity: 0;
+}
+
+.space-stats-file:hover .menu > .tool,
+.space-stats-image:hover .menu > .tool,
+.space-stats .menu > .tool:focus-visible {
+    opacity: 1;
+}
+
+/* 3 images per row by default and at most 4 in a wide panel. */
+.space-stats-images {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(6em, (100% - 0.9em) / 4), 1fr));
+    gap: 0.3em;
+    width: 100%;
+}
+
+.space-stats-image {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    min-width: 0;
+}
+
+.space-stats-image-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0.3em;
+    overflow: hidden;
+    background-color: var(--note-background-color);
+    cursor: pointer;
+}
+
+.space-stats-image-preview > img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.space-stats-image-preview > .icon {
+    height: 40%;
+}
+
+.space-stats-image-menu {
+    position: absolute;
+    top: 0.2em;
+    right: 0.2em;
+}
+
+/* The button must be visible on any image. */
+.space-stats-image-menu .menu > .tool {
+    background-color: var(--note-background-color);
+}
+
+.space-stats-link {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5em;
+    border-radius: 0.2em;
+}
+
+.space-stats-link > .tool {
+    flex-shrink: 0;
+}
+
+.space-stats-link-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.space-stats-link:hover {
+    background-color: var(--space-hover-background-color);
+}
+
+.space-stats-link-url {
+    font-size: 0.8em;
+    color: var(--note-time-label-text-color);
+}

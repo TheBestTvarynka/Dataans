@@ -1,6 +1,6 @@
 use common::group::Group;
-use common::note::Note;
-use common::profile::{SpacesBarState, UserContext};
+use common::note::{FileId, Id as NoteId, Note, OwnedNote};
+use common::profile::{SpaceStatsState, SpacesBarState, UserContext};
 use common::space::{Id as SpaceId, OwnedSpace, sort_spaces};
 use common::{Config, CreationDate, Theme};
 use leptoaster::*;
@@ -18,6 +18,7 @@ use crate::backend::sync::{on_data, on_user_context};
 use crate::backend::{load_config, load_theme};
 use crate::migration::Migration;
 use crate::notes::Notes;
+use crate::space_stats::SpaceStats;
 use crate::spaces::Spaces;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,6 +44,14 @@ pub struct GlobalState {
     /// It is saved in the user profile, so the app remembers it after the restart and the notes search.
     /// Use [GlobalState::spaces_bar_state] to get the current spaces bar state.
     pub spaces_bar: SpacesBarState,
+    /// The space stats panel state.
+    ///
+    /// It is saved in the user profile, so the app remembers it after the restart.
+    pub space_stats: SpaceStatsState,
+    /// Increases every time a note is deleted or purged.
+    ///
+    /// Deleted notes are not a part of the state: the space stats panel reloads them when this number changes.
+    pub deleted_notes_version: u64,
     pub find_note_mode: FindNoteMode,
     /// The user is creating a new space.
     ///
@@ -57,6 +66,8 @@ impl Default for GlobalState {
             notes: Default::default(),
             selected_space: Default::default(),
             spaces_bar: SpacesBarState::Minimized,
+            space_stats: Default::default(),
+            deleted_notes_version: 0,
             find_note_mode: Default::default(),
             creating_space: false,
         }
@@ -132,6 +143,25 @@ impl GlobalState {
     pub fn remove_space(&mut self, space_id: SpaceId) {
         // Removal keeps the remaining spaces sorted.
         self.spaces.retain(|s| s.id != space_id);
+    }
+
+    /// Records that a note has been deleted or a deleted note has been purged.
+    pub fn deleted_notes_changed(&mut self) {
+        self.deleted_notes_version += 1;
+    }
+
+    /// Replaces the existing selected space note with the same id.
+    pub fn update_note(&mut self, new_note: OwnedNote) {
+        if let Some(note) = self.notes.iter_mut().find(|note| note.id == new_note.id) {
+            *note = new_note;
+        }
+    }
+
+    /// Removes the file from the selected space note.
+    pub fn remove_note_file(&mut self, note_id: NoteId, file_id: FileId) {
+        if let Some(note) = self.notes.iter_mut().find(|note| note.id == note_id) {
+            note.files.retain(|file| file.id != file_id);
+        }
     }
 
     /// Records that a note created at `note_created_at` has been added to the space.
@@ -250,6 +280,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/") view=move || view! {
                         <Spaces spaces set_spaces />
                         <Notes />
+                        <SpaceStats />
                     } />
                     <Route path=path!("/app-info") view=AppInfo />
                     <Route path=path!("/migration") view=Migration />
