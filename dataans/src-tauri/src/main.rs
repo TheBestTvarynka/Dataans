@@ -15,6 +15,10 @@ use std::str::FromStr;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::{AppHandle, Manager, Result, RunEvent, Runtime};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+// The plugin is registered only in debug builds.
+// This import keeps Cargo from reporting the dependency as unused in release builds.
+#[cfg(not(debug_assertions))]
+use tauri_plugin_pilot as _;
 
 const LOGGING_ENV_VAR_NAME: &str = "DATAANS_LOG";
 /// Overrides the app data directory.

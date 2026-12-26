@@ -1,4 +1,4 @@
-#[cfg(not(debug_assertions))]
+/// Initializes logging in release builds and does nothing in debug builds.
 pub fn init_tracing() {
     use std::io;
 
@@ -7,6 +7,10 @@ pub fn init_tracing() {
 
     const LOGGING_ENV_VAR_NAME: &str = "DATAANS_WEB_SERVER_LOG";
     const DEFAULT_LOG_LEVEL: &str = "trace";
+
+    if cfg!(debug_assertions) {
+        return;
+    }
 
     let logging_filter: EnvFilter = EnvFilter::builder()
         .with_default_directive(DEFAULT_LOG_LEVEL.parse().expect("Default log level constant is bad."))
@@ -21,6 +25,3 @@ pub fn init_tracing() {
         .with(logging_filter)
         .init();
 }
-
-#[cfg(debug_assertions)]
-pub fn init_tracing() {}

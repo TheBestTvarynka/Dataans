@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Dataans cryptography: key derivation, data encryption, and checksums"
 edition.workspace = true
 license.workspace = true
-homepage.workspace = true
 repository.workspace = true
 authors.workspace = true
 

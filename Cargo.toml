@@ -5,7 +5,6 @@ members = ["dataans/common", "dataans/src-tauri", "dataans", "crates/web-server"
 [workspace.package]
 edition = "2024"
 license = "MIT"
-homepage = "https://github.com/TheBestTvarynka/Dataans"
 repository = "https://github.com/TheBestTvarynka/Dataans"
 authors = ["Pavlo Myroniuk <the.best.tvarynka@gmail.com>"]
 
