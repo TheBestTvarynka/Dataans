@@ -1,8 +1,11 @@
+use common::note::Id as NoteId;
 use leptos::prelude::*;
 use markdown::mdast::Node;
 
 use crate::app::GlobalState;
+use crate::common::icons::EyeIcon;
 use crate::common::node_text;
+use crate::dom::focus_element;
 use crate::notes::parse_note_text;
 
 /// Link from the note text.
@@ -21,20 +24,26 @@ struct Link {
 pub fn Links() -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
 
-    // Memoize note texts, so unrelated global state updates do not parse all notes again.
-    let texts = Memo::new(move |_| {
+    // Memoize notes, so unrelated global state updates do not parse all notes again.
+    let notes = Memo::new(move |_| {
         global_state.with(|state| {
             // `state.notes` are sorted from the oldest to the newest.
             state
                 .notes
                 .iter()
                 .rev()
-                .map(|note| note.text.to_string())
+                .map(|note| (note.id, note.text.to_string()))
+                .collect::<Vec<(NoteId, String)>>()
+        })
+    });
+    let links = Memo::new(move |_| {
+        notes.with(|notes| {
+            notes
+                .iter()
+                .flat_map(|(note_id, text)| note_links(text).into_iter().map(move |link| (*note_id, link)))
                 .collect::<Vec<_>>()
         })
     });
-    let links =
-        Memo::new(move |_| texts.with(|texts| texts.iter().flat_map(|text| note_links(text)).collect::<Vec<_>>()));
 
     move || {
         let links = links.get();
@@ -44,15 +53,20 @@ pub fn Links() -> impl IntoView {
 
         links
             .into_iter()
-            .map(|Link { url, text }| {
+            .map(|(note_id, Link { url, text })| {
                 // The text of an autolink is the same as its URL.
                 let url_line = (text != url).then(|| view! { <span class="space-stats-link-url">{url.clone()}</span> });
 
                 view! {
-                    <a class="link space-stats-link" href=url.clone() target="_blank" title=url.clone()>
-                        <span>{text}</span>
-                        {url_line}
-                    </a>
+                    <div class="space-stats-link">
+                        <button class="tool" title="See link" on:click=move |_| focus_element(note_id.to_string())>
+                            <EyeIcon />
+                        </button>
+                        <a class="link space-stats-link-text" href=url.clone() target="_blank" title=url.clone()>
+                            <span>{text}</span>
+                            {url_line}
+                        </a>
+                    </div>
                 }
             })
             .collect_view()

@@ -3,8 +3,8 @@ use std::path::Path;
 use leptos::prelude::*;
 
 use crate::common::icons::{
-    DocumentIcon, FileCodeIcon, FileExcelIcon, FileIcon, FilePdfIcon, FileWordIcon, FileZipperIcon, HtmlFileIcon,
-    ImageIcon,
+    DocumentIcon, FileCertificateIcon, FileCodeIcon, FileExcelIcon, FileIcon, FilePdfIcon, FileWordIcon,
+    FileZipperIcon, HtmlFileIcon, ImageIcon,
 };
 
 /// File kind determined by the file extension.
@@ -20,6 +20,8 @@ pub enum FileKind {
     Code,
     Html,
     Archive,
+    /// SSL/TLS certificates and certificate requests.
+    Certificate,
     /// All other files.
     Other,
 }
@@ -49,6 +51,7 @@ impl FileKind {
             | "s" | "wasm" | "wat" | "css" | "scss" | "sass" | "less" | "json" | "yaml" | "yml" | "toml" | "xml"
             | "ini" | "cfg" | "conf" | "proto" | "graphql" | "nix" | "cmake" | "gradle" | "diff" | "patch"
             | "ipynb" => Self::Code,
+            "cer" | "crt" | "cert" | "der" | "pem" | "csr" | "p7b" | "p7c" | "p12" | "pfx" => Self::Certificate,
             _ => Self::Other,
         }
     }
@@ -66,6 +69,7 @@ pub fn FileKindIcon(kind: FileKind) -> impl IntoView {
         FileKind::Code => view! { <FileCodeIcon /> }.into_any(),
         FileKind::Html => view! { <HtmlFileIcon /> }.into_any(),
         FileKind::Archive => view! { <FileZipperIcon /> }.into_any(),
+        FileKind::Certificate => view! { <FileCertificateIcon /> }.into_any(),
         FileKind::Other => view! { <FileIcon /> }.into_any(),
     }
 }
@@ -96,6 +100,10 @@ mod tests {
             ("backup.tar", FileKind::Archive),
             ("backup.tar.gz", FileKind::Archive),
             ("backup.7z", FileKind::Archive),
+            ("server.cer", FileKind::Certificate),
+            ("server.crt", FileKind::Certificate),
+            ("chain.PEM", FileKind::Certificate),
+            ("identity.pfx", FileKind::Certificate),
             ("нотатки.txt", FileKind::Text),
         ] {
             assert_eq!(FileKind::from_name(name), expected, "{name}");

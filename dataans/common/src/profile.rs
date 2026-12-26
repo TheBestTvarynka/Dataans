@@ -139,7 +139,7 @@ impl SpaceStatsWidth {
     /// The minimum width.
     pub const MIN: u32 = 240;
     /// The maximum width.
-    pub const MAX: u32 = 1000;
+    pub const MAX: u32 = 2000;
 }
 
 impl Default for SpaceStatsWidth {

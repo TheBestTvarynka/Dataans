@@ -96,7 +96,7 @@ pub fn SpaceStats() -> impl IntoView {
                         .into_iter()
                         .map(|tab| view! {
                             <button
-                                class="tool space-stats-tab"
+                                class="space-stats-tab"
                                 class:space-stats-tab-selected=move || selected_tab.get() == tab
                                 role="tab"
                                 aria-selected=move || (selected_tab.get() == tab).to_string()

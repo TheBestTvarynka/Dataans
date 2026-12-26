@@ -89,6 +89,8 @@ icons! {
     EyeIcon => "eye.svg",
     /// The "file broken" icon.
     FileBrokenIcon => "file-broken.svg",
+    /// The "file certificate" icon.
+    FileCertificateIcon => "file-certificate.svg",
     /// The "file code" icon.
     FileCodeIcon => "file-code.svg",
     /// The "file excel" icon.

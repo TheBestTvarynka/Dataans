@@ -1,10 +1,11 @@
 .space-stats {
     display: flex;
     flex-direction: column;
-    flex-shrink: 0;
+    /* The panel shrinks when the window is small, because notes have the minimum width. */
+    flex-shrink: 1;
+    min-width: 0;
     height: 100vh;
-    /* Keeps enough place for notes when the window is small. */
-    max-width: 40%;
+    max-width: 80%;
     background-color: var(--spaces-background-color);
     color: var(--note-text-color);
 }
@@ -12,16 +13,28 @@
 /* It has the same height and border as the notes header. */
 .space-stats-tabs {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     flex-shrink: 0;
-    gap: 0.2em;
     height: calc(var(--tools-panel-height) + 0.4em);
-    padding: 0 0.3em;
     border-bottom: 2px solid var(--notes-border-color);
 }
 
+/* The tab background fills the whole header height like the group name in the notes header. */
 .space-stats-tab {
     flex: 1 1 0;
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    cursor: pointer;
+    transition: 0.1s;
+}
+
+.space-stats-tab:hover {
+    background-color: var(--tools-button-hover);
+}
+
+.space-stats-tab .icon {
+    height: 1.5em;
 }
 
 .space-stats-tab-selected,
@@ -70,7 +83,7 @@
     flex: 1 1 0;
     min-width: 0;
     gap: 0.5em;
-    padding: 0.3em;
+    padding: 0.5em;
     border: none;
     background-color: transparent;
     color: inherit;
@@ -152,11 +165,23 @@
 
 .space-stats-link {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 0.3em;
     width: 100%;
     box-sizing: border-box;
-    padding: 0.3em;
+    padding: 0.5em;
     border-radius: 0.2em;
+}
+
+.space-stats-link > .tool {
+    flex-shrink: 0;
+}
+
+.space-stats-link-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
 }
 
 .space-stats-link:hover {
