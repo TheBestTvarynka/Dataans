@@ -101,11 +101,7 @@ pub fn Editor(space_id: SpaceId, #[prop(into)] create_note: Callback<(Note<'stat
                     key_down
                 />
                 <div style="display: inline-flex; align-items: center; padding: 0.3em; align-self: flex-end;">
-                    <Attachment
-                        id="new-note-files".to_string()
-                        space_id
-                        on_upload=add_draft_files
-                    />
+                    <Attachment space_id on_upload=add_draft_files />
                     <button on:click=move |_| create_note() title="Create note" class="tool">
                         <CreateNoteIcon />
                     </button>

@@ -36,13 +36,9 @@ web-sys = { version = "0.3", features = [
     "DataTransfer",
     "DataTransferItem",
     "DataTransferItemList",
-    "File",
-    "Blob",
     "Document",
     "Element",
     "HtmlTextAreaElement",
-    "FileList",
-    "HtmlInputElement",
     "HtmlElement",
     "HtmlSelectElement",
 ] }

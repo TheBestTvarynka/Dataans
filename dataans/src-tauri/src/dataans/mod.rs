@@ -161,7 +161,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::note::purge_note,
         command::note::search_notes_in_space,
         command::note::search_notes,
-        command::file::upload_file,
+        command::file::pick_files,
         command::file::delete_file,
         command::file::purge_file,
         command::file::gen_random_avatar,

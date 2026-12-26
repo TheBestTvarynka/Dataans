@@ -199,11 +199,15 @@ impl TestApp {
         self.upload_file_with(space, name, &[1, 2, 3])
     }
 
+    /// Adds the file to the space.
+    ///
+    /// The `pick_files` command opens the native file dialog, so the file service is called directly.
     fn upload_file_with(&self, space: &OwnedSpace, name: &str, data: &[u8]) -> File {
-        self.call(
-            "upload_file",
-            json!({ "spaceId": space.id, "id": Uuid::new_v4(), "name": name, "data": data }),
-        )
+        let source_dir = TempDir::new().unwrap();
+        let source = source_dir.path().join(name);
+        std::fs::write(&source, data).unwrap();
+
+        block_on(self.state().file_service.add_file(space.id, &source)).unwrap()
     }
 
     fn create_note(&self, space: &OwnedSpace, text: &str, files: &[&File]) -> OwnedNote {
@@ -539,14 +543,51 @@ fn space_avatar_must_belong_to_space() {
 fn file_upload_requires_space() {
     let app = TestApp::new();
 
-    let error = app.call_err(
-        "upload_file",
-        json!({ "spaceId": Uuid::new_v4(), "id": Uuid::new_v4(), "name": "file.txt", "data": [1] }),
-    );
+    let source_dir = TempDir::new().unwrap();
+    let source = source_dir.path().join("file.txt");
+    std::fs::write(&source, [1]).unwrap();
 
-    assert!(error.contains("RowNotFound"), "{error}");
-    // The written file is removed.
+    let error = block_on(app.state().file_service.add_file(Uuid::new_v4().into(), &source)).unwrap_err();
+
+    assert!(format!("{error:?}").contains("RowNotFound"), "{error:?}");
     assert_eq!(std::fs::read_dir(app.files_path()).unwrap().count(), 0);
+}
+
+#[test]
+fn file_upload_copies_file() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let source_dir = TempDir::new().unwrap();
+    let source = source_dir.path().join("файл 1.txt");
+    std::fs::write(&source, b"data").unwrap();
+
+    let file = block_on(app.state().file_service.add_file(space.id, &source)).unwrap();
+    // The same file can be added again.
+    let same_file = block_on(app.state().file_service.add_file(space.id, &source)).unwrap();
+
+    assert_eq!(file.name, "файл 1.txt");
+    assert_ne!(file.id, same_file.id);
+    assert_eq!(app.read_file(&file), b"data");
+    assert_eq!(app.read_file(&same_file), b"data");
+    // The original file is not moved.
+    assert_eq!(std::fs::read(&source).unwrap(), b"data");
+}
+
+#[test]
+fn failed_file_upload_leaves_no_files() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let source_dir = TempDir::new().unwrap();
+
+    // Directories and missing files can not be copied.
+    for source in [source_dir.path().to_owned(), source_dir.path().join("missing.txt")] {
+        block_on(app.state().file_service.add_file(space.id, &source)).unwrap_err();
+    }
+
+    let space_dir = app.files_path().join("work").join(space.id.inner().to_string());
+    assert!(!space_dir.exists() || std::fs::read_dir(space_dir).unwrap().count() == 0);
 }
 
 #[test]
