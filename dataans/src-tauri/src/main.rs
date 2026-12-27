@@ -161,6 +161,7 @@ fn allow_pilot<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
             .window("main")
             .window(window::APP_INFO_WINDOW_TITLE)
             .window(window::MIGRATION_WINDOW_TITLE)
+            .window(format!("{}*", window::NOTE_HISTORY_WINDOW_PREFIX))
             .permission("pilot:default"),
     )
 }
@@ -276,7 +277,10 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            // Every note has its own history window, so it is destroyed instead of being kept hidden.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && !window.label().starts_with(window::NOTE_HISTORY_WINDOW_PREFIX)
+            {
                 window.hide().unwrap();
                 api.prevent_close();
             }
@@ -293,6 +297,7 @@ fn main() {
             code_block::parse_code,
             window::select_import_file,
             window::open_app_info_window,
+            window::open_note_history_window,
             window::cf_auth,
         ])
         .build(

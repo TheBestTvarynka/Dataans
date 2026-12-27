@@ -5,13 +5,14 @@ use leptos::task::spawn_local;
 
 use super::note::{CopyNoteButton, format_date, parse_note_text};
 use crate::backend::notes::purge_note;
-use crate::common::icons::PurgeIcon;
+use crate::backend::window::show_note_history_window;
+use crate::common::icons::{HistoryIcon, PurgeIcon};
 use crate::common::{PhraseConfirm, ReadOnlyFiles};
 use crate::notes::md_node::render_md_node;
 
 /// Deleted note.
 ///
-/// It looks like a regular note, but it can not be changed: the user can only copy its text or purge it.
+/// It looks like a regular note, but it can not be changed: the user can only copy its text, see its history, or purge it.
 #[component]
 pub fn DeletedNote(note: OwnedNote, #[prop(into)] on_purged: Callback<()>) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
@@ -19,6 +20,19 @@ pub fn DeletedNote(note: OwnedNote, #[prop(into)] on_purged: Callback<()>) -> im
     let (show_purge_modal, set_show_purge_modal) = signal(false);
 
     let note_id = note.id;
+    let show_history = {
+        let toaster = toaster.clone();
+        move |_| {
+            let toaster = toaster.clone();
+            spawn_local(async move {
+                try_exec!(
+                    show_note_history_window(note_id).await,
+                    "Failed to open the note history",
+                    toaster
+                );
+            });
+        }
+    };
     let purge = move || {
         set_show_purge_modal.set(false);
         let toaster = toaster.clone();
@@ -41,6 +55,9 @@ pub fn DeletedNote(note: OwnedNote, #[prop(into)] on_purged: Callback<()>) -> im
                 </div>
                 <div class="note-tools">
                     <CopyNoteButton text=note.text.to_string() />
+                    <button class="tool" title="History" on:click=show_history>
+                        <HistoryIcon />
+                    </button>
                     <button class="tool" title="Purge note" on:click=move |_| set_show_purge_modal.set(true)>
                         <PurgeIcon />
                     </button>

@@ -19,6 +19,29 @@ pub fn open_file(file: &File) {
     });
 }
 
+/// Menu item that saves a copy of the file to the place selected by the user.
+fn save_as_item(file: File) -> MenuItem {
+    let toaster = leptoaster::expect_toaster();
+
+    MenuItem {
+        icon: ViewFn::from(|| view! { <DownloadIcon /> }),
+        label: "Save as...",
+        on_select: Callback::new(move |_| {
+            let file = file.clone();
+            let toaster = toaster.clone();
+            spawn_local(async move {
+                try_exec!(save_file_as(file).await, "Failed to save the file", toaster);
+            });
+        }),
+    }
+}
+
+/// Three-dot menu of the file that can not be changed: the user can only save it.
+#[component]
+pub fn ReadOnlyFileMenu(file: File) -> impl IntoView {
+    view! { <MoreMenu items=vec![save_as_item(file)] icon=MenuIcon::LightOnHover /> }
+}
+
 /// Three-dot menu with file actions: save as, purge, and delete.
 ///
 /// The component purges the file itself and calls `on_purged` after that.
@@ -51,19 +74,9 @@ pub fn FileMenu(
     };
 
     let actions = {
-        let save_as_file = file.clone();
         let delete_file_data = file.clone();
         let file_actions = [
-            MenuItem {
-                icon: ViewFn::from(|| view! { <DownloadIcon /> }),
-                label: "Save as...",
-                on_select: Callback::new(move |_| {
-                    let file = save_as_file.clone();
-                    spawn_local(async move {
-                        let _ = save_file_as(file).await;
-                    });
-                }),
-            },
+            save_as_item(file.clone()),
             MenuItem {
                 icon: ViewFn::from(|| view! { <PurgeIcon /> }),
                 label: "Purge",

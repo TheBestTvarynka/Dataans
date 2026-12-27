@@ -13,7 +13,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::group::{DEFAULT_GROUP_COLOR, Group, Password};
-use common::note::{File, FileId, FileStatus, Id as NoteId, OwnedNote, SpaceFile};
+use common::note::{
+    File, FileId, FileStatus, Id as NoteId, NoteOperation, NoteOperationKind, NoteVersion, OwnedNote, SpaceFile,
+};
 use common::profile::{
     SpaceStatsState, SpaceStatsWidth, SpacesBarState, SpacesBarWidth, Sync, SyncMode, UiState, UserProfile,
 };
@@ -33,6 +35,7 @@ use uuid::Uuid;
 use self::server::TestServer;
 use super::{DataansState, plugin_builder};
 use crate::FILES_DIR;
+use crate::window::NOTE_HISTORY_WINDOW_PREFIX;
 
 /// Sends the command to the `dataans` plugin from the webview.
 ///
@@ -241,6 +244,28 @@ impl TestApp {
 
     fn list_deleted_notes(&self, space: &OwnedSpace) -> Vec<OwnedNote> {
         self.call("list_deleted_notes", json!({ "spaceId": space.id }))
+    }
+
+    /// Sends the `note_history` command from the note history window.
+    ///
+    /// Only the note history window is allowed to send this command.
+    fn invoke_note_history(&self, note_id: NoteId) -> Result<Value, Value> {
+        let label = format!("{NOTE_HISTORY_WINDOW_PREFIX}{note_id}");
+        let window = self._app.get_webview_window(&label).unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&self._app, label, Default::default())
+                .build()
+                .unwrap()
+        });
+
+        invoke(&window, "note_history", json!({ "noteId": note_id }))
+    }
+
+    fn note_history(&self, note_id: NoteId) -> Vec<NoteOperationKind> {
+        let history = self.invoke_note_history(note_id).unwrap();
+        let history: Vec<NoteOperation> = serde_json::from_value(history).unwrap();
+        assert!(history.is_sorted_by_key(|operation| operation.created_at.clone()));
+
+        history.into_iter().map(|operation| operation.kind).collect()
     }
 
     fn file_exists(&self, file: &File) -> bool {
@@ -951,6 +976,88 @@ fn deleted_note_can_not_be_changed() {
     }
 
     assert_eq!(app.list_deleted_notes(&space), deleted);
+}
+
+/// Returns the note version with the given text and files.
+fn note_version(text: &str, files: &[&File]) -> NoteVersion {
+    NoteVersion {
+        text: text.to_owned().into(),
+        files: files.iter().map(|&file| file.clone()).collect(),
+    }
+}
+
+#[test]
+fn note_history_lists_all_operations() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file_1 = app.upload_file(&space, "1.txt");
+    let file_2 = app.upload_file(&space, "2.txt");
+    let note = app.create_note(&space, "first", &[&file_1]);
+    app.create_note(&space, "other note", &[]);
+    app.call::<OwnedNote>(
+        "update_note",
+        json!({ "noteData": { "id": note.id, "text": "second" } }),
+    );
+    let note: OwnedNote = app.call("add_note_file", json!({ "noteId": note.id, "fileId": file_2.id }));
+    app.call::<OwnedNote>("remove_note_file", json!({ "noteId": note.id, "fileId": file_1.id }));
+    app.call::<OwnedNote>("update_note", json!({ "noteData": { "id": note.id, "text": "third" } }));
+    app.call::<()>("delete_note", json!({ "noteId": note.id }));
+
+    // Note files have absolute paths.
+    let [file_1, file_2] = note.files.as_slice() else {
+        panic!("the note should have two files");
+    };
+    assert_eq!(
+        app.note_history(note.id),
+        [
+            NoteOperationKind::Create(note_version("first", &[])),
+            NoteOperationKind::AddFile(file_1.clone()),
+            NoteOperationKind::Update(note_version("second", &[file_1])),
+            NoteOperationKind::AddFile(file_2.clone()),
+            NoteOperationKind::RemoveFile(file_1.clone()),
+            NoteOperationKind::Update(note_version("third", &[file_2])),
+            NoteOperationKind::Delete,
+        ]
+    );
+}
+
+#[test]
+fn note_history_has_no_purged_data() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file = app.upload_file(&space, "file.txt");
+    let note = app.create_note(&space, "note", &[&file]);
+
+    app.call::<()>("purge_file", json!({ "id": file.id }));
+
+    assert_eq!(
+        app.note_history(note.id),
+        [
+            NoteOperationKind::Create(note_version("note", &[])),
+            NoteOperationKind::Purged,
+        ]
+    );
+
+    app.call::<()>("purge_note", json!({ "noteId": note.id }));
+
+    assert_eq!(
+        app.note_history(note.id),
+        [
+            NoteOperationKind::Purged,
+            NoteOperationKind::Purged,
+            NoteOperationKind::Purge,
+        ]
+    );
+}
+
+#[test]
+fn history_of_unknown_note_is_rejected() {
+    let app = TestApp::new();
+
+    let error = app.invoke_note_history(Uuid::new_v4().into()).unwrap_err().to_string();
+    assert!(error.contains("not found"), "{error}");
 }
 
 #[test]

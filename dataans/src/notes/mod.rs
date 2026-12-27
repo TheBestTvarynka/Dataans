@@ -16,7 +16,7 @@ pub use self::deleted_note::DeletedNote;
 use self::editor::Editor;
 use self::info::Header;
 use self::note::Note;
-pub use self::note::{parse_note_text, short_month};
+pub use self::note::{CopyNoteButton, format_date, parse_note_text, short_month};
 use crate::FindNoteMode;
 use crate::app::{DeletedNotesChanged, GlobalState};
 use crate::backend::notes::list_notes;

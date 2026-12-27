@@ -12,6 +12,7 @@ mod backend;
 mod common;
 mod dom;
 mod migration;
+mod note_history;
 mod notes;
 mod space_stats;
 mod spaces;

@@ -55,6 +55,8 @@ pub trait Db: Send + Sync {
     #[allow(dead_code)]
     async fn files(&self) -> Result<Vec<File>, DbError>;
     async fn file_by_id(&self, file_id: FileId) -> Result<File, DbError>;
+    /// Returns the file even if it is deleted.
+    async fn absolute_file_by_id(&self, file_id: FileId) -> Result<File, DbError>;
     /// Returns the note the file is attached to (or was attached to).
     async fn file_note(&self, file_id: FileId) -> Result<Option<NoteFile>, DbError>;
     /// Returns non-deleted files attached to non-deleted space notes.
@@ -97,6 +99,8 @@ pub trait Db: Send + Sync {
     async fn note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError>;
     /// Returns files that were attached to the deleted note when it was deleted.
     async fn deleted_note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError>;
+    /// Returns all operations that involve the note sorted by creation time.
+    async fn note_operations(&self, note_id: NoteId) -> Result<Vec<StoredOperation>, DbError>;
 }
 
 /// DB-layer abstraction for working with user operations.

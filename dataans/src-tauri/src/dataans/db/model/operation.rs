@@ -665,6 +665,50 @@ struct PlainOperationRecord {
     purge_reported: bool,
 }
 
+impl TryFrom<PlainOperationRecord> for StoredOperation {
+    type Error = DbError;
+
+    fn try_from(operation: PlainOperationRecord) -> Result<Self, Self::Error> {
+        let PlainOperationRecord {
+            id,
+            group_id,
+            created_at,
+            operation,
+            checksum,
+            is_purged,
+            purge_reported,
+        } = operation;
+
+        let record = operation
+            .as_deref()
+            .map(serde_json::from_str::<OperationRecordOwned>)
+            .transpose()?;
+
+        Ok(Self {
+            id,
+            group_id: group_id.into(),
+            created_at,
+            operation: record.map(|record| record.operation),
+            payload: operation,
+            checksum: PlaintextChecksum::try_from(checksum.as_slice())?,
+            is_purged,
+            purge_reported,
+        })
+    }
+}
+
+/// Parses operations and sorts them by creation time.
+fn stored_operations(operations: Vec<PlainOperationRecord>) -> Result<Vec<StoredOperation>, DbError> {
+    let mut operations = operations
+        .into_iter()
+        .map(StoredOperation::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    // The database does not guarantee any rows order.
+    operations.sort_by_key(|operation| (operation.created_at, operation.id));
+
+    Ok(operations)
+}
+
 /// This is a spacial database pool wrapper used to write user's operations
 /// automatically.
 ///
@@ -714,6 +758,21 @@ impl OperationLogger {
     /// Performing writes may result in broken data synchronization feature.
     pub async fn read_only_connection(&self) -> Result<PoolConnection<Sqlite>, DbError> {
         Ok(self.pool.acquire().await?)
+    }
+
+    /// Returns all operations that involve the note sorted by creation time.
+    pub async fn note_operations(&self, note_id: NoteId) -> Result<Vec<StoredOperation>, DbError> {
+        let mut connection = self.pool.acquire().await?;
+
+        let operations = sqlx::query_as(
+            "SELECT id, group_id, created_at, operation, checksum, is_purged, purge_reported FROM operations
+            WHERE id IN (SELECT operation_id FROM entities WHERE entity_id = ?1)",
+        )
+        .bind(note_id.inner())
+        .fetch_all(&mut *connection)
+        .await?;
+
+        stored_operations(operations)
     }
 
     /// Begins a new transaction that does not record operations.
@@ -845,47 +904,14 @@ impl OperationDb for OperationLogger {
     async fn operations(&self, group_id: GroupId) -> Result<Vec<StoredOperation>, DbError> {
         let mut connection = self.pool.acquire().await?;
 
-        let operations: Vec<PlainOperationRecord> = sqlx::query_as(
+        let operations = sqlx::query_as(
             "SELECT id, group_id, created_at, operation, checksum, is_purged, purge_reported FROM operations WHERE group_id = ?1",
         )
         .bind(group_id.inner())
         .fetch_all(&mut *connection)
         .await?;
 
-        let mut operations = operations
-            .into_iter()
-            .map(|operation| {
-                let PlainOperationRecord {
-                    id,
-                    group_id,
-                    created_at,
-                    operation,
-                    checksum,
-                    is_purged,
-                    purge_reported,
-                } = operation;
-
-                let record = operation
-                    .as_deref()
-                    .map(serde_json::from_str::<OperationRecordOwned>)
-                    .transpose()?;
-
-                Result::<_, DbError>::Ok(StoredOperation {
-                    id,
-                    group_id: group_id.into(),
-                    created_at,
-                    operation: record.map(|record| record.operation),
-                    payload: operation,
-                    checksum: PlaintextChecksum::try_from(checksum.as_slice())?,
-                    is_purged,
-                    purge_reported,
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        // The database does not guarantee any rows order.
-        operations.sort_by_key(|operation| (operation.created_at, operation.id));
-
-        Ok(operations)
+        stored_operations(operations)
     }
 
     async fn apply_operation(

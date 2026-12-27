@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use common::event::{DATA_EVENT, DataEvent};
 use common::group::Group;
-use common::note::{FileId, FileStatus, OwnedNote};
+use common::note::{FileId, FileStatus, NoteOperationKind, OwnedNote};
 use common::space::OwnedSpace;
 use dataans_crypto::{GroupKeys, MasterKey};
 use serde_json::json;
@@ -21,7 +21,7 @@ use tauri::{Listener, Manager};
 use uuid::Uuid;
 
 use super::server::TestServer;
-use super::{TestApp, invoke};
+use super::{TestApp, invoke, note_version};
 use crate::dataans::db::OperationDb;
 use crate::window::CF_WINDOW_TITLE;
 
@@ -332,6 +332,18 @@ fn last_write_wins() {
     };
     assert_eq!(text(first.id), "first: b");
     assert_eq!(text(second.id), "second: a");
+
+    // The overwritten text is available in the note history on every device.
+    for device in [&a, &b] {
+        assert_eq!(
+            device.note_history(first.id),
+            [
+                NoteOperationKind::Create(note_version("first", &[])),
+                NoteOperationKind::Update(note_version("first: a", &[])),
+                NoteOperationKind::Update(note_version("first: b", &[])),
+            ]
+        );
+    }
 }
 
 #[test]

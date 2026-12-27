@@ -160,6 +160,7 @@ fn plugin_builder<R: Runtime>() -> Builder<R> {
         command::note::remove_note_file,
         command::note::delete_note,
         command::note::purge_note,
+        command::note::note_history,
         command::note::search_notes_in_space,
         command::note::search_notes,
         command::file::pick_files,

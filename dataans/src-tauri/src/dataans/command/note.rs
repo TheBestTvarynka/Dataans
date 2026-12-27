@@ -1,5 +1,5 @@
 use common::error::{CommandResult, CommandResultEmpty};
-use common::note::{CreateNoteOwned, FileId, Id as NoteId, NoteFullOwned, OwnedNote, UpdateNote};
+use common::note::{CreateNoteOwned, FileId, Id as NoteId, NoteFullOwned, NoteOperation, OwnedNote, UpdateNote};
 use common::space::Id as SpaceId;
 use tauri::State;
 
@@ -60,6 +60,13 @@ pub async fn delete_note(state: State<'_, DataansState>, note_id: NoteId) -> Com
 #[tauri::command]
 pub async fn purge_note(state: State<'_, DataansState>, note_id: NoteId) -> CommandResultEmpty {
     Ok(state.note_service.purge_note(note_id).await?)
+}
+
+/// Returns all note operations, from the oldest to the newest.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn note_history(state: State<'_, DataansState>, note_id: NoteId) -> CommandResult<Vec<NoteOperation>> {
+    Ok(state.note_service.note_history(note_id).await?)
 }
 
 #[instrument(level = "trace", ret, skip(state))]

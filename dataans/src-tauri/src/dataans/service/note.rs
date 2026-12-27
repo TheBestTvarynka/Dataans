@@ -1,9 +1,13 @@
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
 use common::error::CommandError;
-use common::note::{CreateNoteOwned, FileId, Id as NoteId, Note, NoteFullOwned, OwnedNote, UpdateNote};
+use common::note::{
+    CreateNoteOwned, File, FileId, Id as NoteId, Note, NoteFullOwned, NoteOperation, NoteOperationKind, NoteVersion,
+    OwnedNote, UpdateNote,
+};
 use common::space::Id as SpaceId;
 use futures::future::try_join_all;
 use thiserror::Error;
@@ -11,7 +15,7 @@ use time::OffsetDateTime;
 
 use crate::dataans::DataansError;
 use crate::dataans::db::model::Note as NoteModel;
-use crate::dataans::db::{Db, DbError, NoteFile};
+use crate::dataans::db::{Db, DbError, NoteFile, Operation};
 use crate::dataans::service::space::SpaceService;
 use crate::dataans::service::{map_file_model_to_file, remove_files};
 
@@ -304,6 +308,78 @@ impl<D: Db> NoteService<D> {
         remove_files(&self.files_path, purged.files.iter().map(|file| file.path.as_str()));
 
         Ok(())
+    }
+
+    /// Returns the note history: all operations that involve the note.
+    ///
+    /// Deleted notes have a history too. The history of a purged note has no texts and files.
+    ///
+    /// INVARIANT: Operations are sorted by creation time from the oldest to the newest.
+    pub async fn note_history(&self, note_id: NoteId) -> NoteServiceResult<Vec<NoteOperation>> {
+        let operations = self.db.note_operations(note_id).await?;
+        // Every note has at least the creation operation.
+        if operations.is_empty() {
+            return Err(NoteServiceError::NotFound);
+        }
+
+        let mut history = Vec::with_capacity(operations.len());
+        // Files attached to the note at the moment of the current operation.
+        let mut files = Vec::<File>::new();
+        let mut removed_files = HashSet::new();
+
+        for operation in operations {
+            let kind = match operation.operation {
+                Some(Operation::CreateNote(note)) => NoteOperationKind::Create(NoteVersion {
+                    text: note.into_owned().text.into(),
+                    files: files.clone(),
+                }),
+                Some(Operation::UpdateNote(note)) => NoteOperationKind::Update(NoteVersion {
+                    text: note.into_owned().text.into(),
+                    files: files.clone(),
+                }),
+                Some(Operation::DeleteNote(_)) => NoteOperationKind::Delete,
+                Some(Operation::AddNoteFile { file_id, .. }) => {
+                    let file = self.history_file(file_id).await?;
+                    // A removed file is never reattached.
+                    // Device clocks may differ, so the file removal may be older than its attachment.
+                    if !removed_files.contains(&file_id) {
+                        files.push(file.clone());
+                    }
+
+                    NoteOperationKind::AddFile(file)
+                }
+                Some(Operation::RemoveNoteFile { file_id, .. }) => {
+                    files.retain(|file| file.id != file_id);
+                    removed_files.insert(file_id);
+
+                    NoteOperationKind::RemoveFile(self.history_file(file_id).await?)
+                }
+                Some(Operation::PurgeNote(_)) => NoteOperationKind::Purge,
+                None => NoteOperationKind::Purged,
+                Some(operation) => {
+                    warn!(operation = operation.name(), "Unexpected note operation");
+
+                    continue;
+                }
+            };
+
+            history.push(NoteOperation {
+                created_at: operation.created_at.into(),
+                kind,
+            });
+        }
+
+        Ok(history)
+    }
+
+    /// Returns the file mentioned in the note history.
+    ///
+    /// The file may be already deleted or removed from the note.
+    /// It always exists in the database: purging the file also purges operations that mention it.
+    async fn history_file(&self, file_id: FileId) -> NoteServiceResult<File> {
+        let file = self.db.absolute_file_by_id(file_id).await?;
+
+        Ok(map_file_model_to_file(file, &self.files_path))
     }
 
     pub async fn search_notes_in_space(
