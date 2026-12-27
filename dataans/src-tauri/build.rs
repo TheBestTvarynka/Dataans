@@ -17,6 +17,7 @@ fn main() {
             "delete_space",
             "purge_space",
             "list_notes",
+            "list_deleted_notes",
             "create_note",
             "update_note",
             "add_note_file",
@@ -28,6 +29,7 @@ fn main() {
             "export_app_data",
             "import_app_data",
             "pick_files",
+            "list_space_files",
             "delete_file",
             "purge_file",
             "save_file_as",
@@ -46,6 +48,8 @@ fn main() {
             "ui_state",
             "set_spaces_bar_state",
             "set_spaces_bar_width",
+            "set_space_stats_state",
+            "set_space_stats_width",
         ]),
     ))
     .expect("Tauri app build should not fail")

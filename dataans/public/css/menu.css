@@ -53,6 +53,11 @@
     top: 0;
 }
 
+.menu-items-up {
+    left: auto;
+    right: 0;
+}
+
 .menu-item {
     background-color: transparent;
     padding: 0.2em;

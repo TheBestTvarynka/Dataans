@@ -396,7 +396,8 @@ impl Operation<'_> {
 
                 let purged = SqliteDb::purge_note(*id, group_id, operation_time, transaction).await?;
 
-                if let Some(local_note) = local_note.filter(|note| !note.is_deleted) {
+                // The event is needed even if the note is already deleted: the frontend shows deleted notes.
+                if let Some(local_note) = local_note {
                     applied.events.push(note_deleted_event(&local_note, transaction).await?);
                 }
                 applied.purged_files = purged.files;

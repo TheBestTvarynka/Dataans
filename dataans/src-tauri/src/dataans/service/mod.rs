@@ -8,6 +8,34 @@ pub mod web;
 
 use std::path::Path;
 
+use common::note::{File, FileStatus};
+
+use crate::dataans::db::model::File as FileModel;
+
+/// Converts the database file to the [File] with the absolute path and the current file status.
+pub fn map_file_model_to_file(file: FileModel, files_path: &Path) -> File {
+    let FileModel {
+        id,
+        space_id: _,
+        name,
+        path,
+        created_at: _,
+        updated_at: _,
+        is_deleted: _,
+        is_uploaded,
+    } = file;
+
+    let path = files_path.join(path);
+    let status = FileStatus::status_for_file(&path, is_uploaded);
+
+    File {
+        id: id.into(),
+        name,
+        path,
+        status,
+    }
+}
+
 /// Removes files from the file system.
 ///
 /// `files` are file paths relative to the `files_path`.

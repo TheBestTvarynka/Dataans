@@ -9,7 +9,8 @@
     border-left: 2px solid var(--notes-border-color);
     max-height: 100vh;
     flex: 1 1 0;
-    min-width: 0;
+    /* Header buttons are always visible, even when side panels are wide. */
+    min-width: 10em;
     overflow-x: hidden;
 }
 

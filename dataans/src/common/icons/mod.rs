@@ -79,24 +79,46 @@ icons! {
     CreateNoteIcon => "create-note.svg",
     /// The "delete" icon.
     DeleteIcon => "delete.svg",
+    /// The "document" icon.
+    DocumentIcon => "document.svg",
     /// The "download" icon.
     DownloadIcon => "download.svg",
     /// The "edit" icon.
     EditIcon => "edit.svg",
+    /// The "eye" icon.
+    EyeIcon => "eye.svg",
     /// The "file broken" icon.
     FileBrokenIcon => "file-broken.svg",
+    /// The "file certificate" icon.
+    FileCertificateIcon => "file-certificate.svg",
+    /// The "file code" icon.
+    FileCodeIcon => "file-code.svg",
+    /// The "file excel" icon.
+    FileExcelIcon => "file-excel.svg",
     /// The "file" icon.
     FileIcon => "file.svg",
     /// The "file download" icon.
     FileDownloadIcon => "file-download.svg",
+    /// The "file pdf" icon.
+    FilePdfIcon => "file-pdf.svg",
     /// The "file upload" icon.
     FileUploadIcon => "file-upload.svg",
+    /// The "file word" icon.
+    FileWordIcon => "file-word.svg",
+    /// The "file zipper" icon.
+    FileZipperIcon => "file-zipper.svg",
     /// The "folder" icon.
     FolderIcon => "folder.svg",
     /// The "gear" icon.
     GearIcon => "gear.svg",
     /// The "groups" icon.
     GroupsIcon => "groups.svg",
+    /// The "HTML file" icon.
+    HtmlFileIcon => "html-file.svg",
+    /// The "image" icon.
+    ImageIcon => "image.svg",
+    /// The "link" icon.
+    LinkIcon => "link.svg",
     /// The "more" icon.
     MoreIcon => "more.svg",
     /// The "plus" icon.

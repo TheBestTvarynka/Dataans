@@ -529,6 +529,51 @@ impl SqliteDb {
         Ok(files)
     }
 
+    /// Returns files that were attached to the deleted note when it was deleted.
+    ///
+    /// The note deletion marks note files as deleted too, but keeps their `notes_files` records.
+    /// Files removed from the note before its deletion are not returned.
+    pub async fn deleted_note_files(note_id: NoteId, connection: &mut SqliteConnection) -> Result<Vec<File>, DbError> {
+        let files = sqlx::query_as(
+            "SELECT files.id, files.space_id, files.name, files.path, files.created_at, files.updated_at, files.is_deleted, files.is_uploaded
+            FROM files INNER JOIN notes_files ON files.id = notes_files.file_id
+            WHERE notes_files.note_id = ?1 AND notes_files.is_removed = FALSE",
+        )
+        .bind(note_id.inner())
+        .fetch_all(&mut *connection)
+        .await?;
+
+        Ok(files)
+    }
+
+    /// Returns non-deleted files attached to non-deleted space notes.
+    ///
+    /// Space avatars and files of draft notes are not attached to any note, so they are not returned.
+    pub async fn space_files(
+        space_id: SpaceId,
+        connection: &mut SqliteConnection,
+    ) -> Result<Vec<(File, NoteId)>, DbError> {
+        #[derive(sqlx::FromRow)]
+        struct SpaceFile {
+            #[sqlx(flatten)]
+            file: File,
+            note_id: Uuid,
+        }
+
+        let files: Vec<SpaceFile> = sqlx::query_as(
+            "SELECT files.id, files.space_id, files.name, files.path, files.created_at, files.updated_at, files.is_deleted, files.is_uploaded, notes.id AS note_id
+            FROM files
+                INNER JOIN notes_files ON files.id = notes_files.file_id
+                INNER JOIN notes ON notes.id = notes_files.note_id
+            WHERE notes.space_id = ?1 AND notes.is_deleted = FALSE AND notes_files.is_removed = FALSE AND files.is_deleted = FALSE",
+        )
+        .bind(space_id.inner())
+        .fetch_all(&mut *connection)
+        .await?;
+
+        Ok(files.into_iter().map(|file| (file.file, file.note_id.into())).collect())
+    }
+
     /// Returns the note the file is attached to (or was attached to).
     pub async fn file_note(file_id: FileId, connection: &mut SqliteConnection) -> Result<Option<NoteFile>, DbError> {
         let note_file = sqlx::query_as("SELECT note_id, file_id, is_removed FROM notes_files WHERE file_id = ?1")
@@ -954,6 +999,13 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
+    async fn space_files(&self, space_id: SpaceId) -> Result<Vec<(File, NoteId)>, DbError> {
+        let mut connection = self.pool.read_only_connection().await?;
+
+        SqliteDb::space_files(space_id, &mut connection).await
+    }
+
+    #[instrument(ret, skip(self))]
     async fn add_file(&self, file: &File) -> Result<(), DbError> {
         let mut transaction = self.pool.begin(Operation::CreateFile(Cow::Borrowed(file))).await?;
         let now = transaction.now();
@@ -1114,6 +1166,22 @@ impl Db for SqliteDb {
     }
 
     #[instrument(ret, skip(self))]
+    async fn deleted_space_notes(&self, space_id: SpaceId) -> Result<Vec<Note>, DbError> {
+        let mut connection = self.pool.read_only_connection().await?;
+
+        let notes = sqlx::query_as(concat!(
+            "SELECT ",
+            note_columns!(),
+            " FROM notes WHERE space_id = ?1 AND is_deleted = TRUE"
+        ))
+        .bind(space_id.inner())
+        .fetch_all(&mut *connection)
+        .await?;
+
+        Ok(notes)
+    }
+
+    #[instrument(ret, skip(self))]
     async fn note_by_id(&self, note_id: NoteId) -> Result<Note, DbError> {
         let mut connection = self.pool.read_only_connection().await?;
 
@@ -1190,5 +1258,12 @@ impl Db for SqliteDb {
         let mut connection = self.pool.read_only_connection().await?;
 
         SqliteDb::note_files(note_id, &mut connection).await
+    }
+
+    #[instrument(ret, skip(self))]
+    async fn deleted_note_files(&self, note_id: NoteId) -> Result<Vec<File>, DbError> {
+        let mut connection = self.pool.read_only_connection().await?;
+
+        SqliteDb::deleted_note_files(note_id, &mut connection).await
     }
 }

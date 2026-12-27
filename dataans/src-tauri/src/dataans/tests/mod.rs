@@ -13,8 +13,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::group::{DEFAULT_GROUP_COLOR, Group, Password};
-use common::note::{File, OwnedNote};
-use common::profile::{SpacesBarState, SpacesBarWidth, Sync, SyncMode, UiState, UserProfile};
+use common::note::{File, FileId, FileStatus, Id as NoteId, OwnedNote, SpaceFile};
+use common::profile::{
+    SpaceStatsState, SpaceStatsWidth, SpacesBarState, SpacesBarWidth, Sync, SyncMode, UiState, UserProfile,
+};
 use common::space::OwnedSpace;
 use common::{DEFAULT_SPACE_AVATAR_ID, DEFAULT_SPACE_AVATAR_PATH};
 use dataans_crypto::MasterKey;
@@ -225,6 +227,22 @@ impl TestApp {
         self.call("list_notes", json!({ "spaceId": space.id }))
     }
 
+    fn list_space_files(&self, space: &OwnedSpace) -> Vec<SpaceFile> {
+        self.call("list_space_files", json!({ "spaceId": space.id }))
+    }
+
+    /// Returns ids of space files and their notes.
+    fn space_file_ids(&self, space: &OwnedSpace) -> Vec<(FileId, NoteId)> {
+        self.list_space_files(space)
+            .into_iter()
+            .map(|space_file| (space_file.file.id, space_file.note_id))
+            .collect()
+    }
+
+    fn list_deleted_notes(&self, space: &OwnedSpace) -> Vec<OwnedNote> {
+        self.call("list_deleted_notes", json!({ "spaceId": space.id }))
+    }
+
     fn file_exists(&self, file: &File) -> bool {
         self.files_path().join(&file.path).exists()
     }
@@ -392,6 +410,7 @@ fn spaces_bar_width_is_remembered() {
         UiState {
             spaces_bar: SpacesBarState::Expanded,
             spaces_bar_width: SpacesBarWidth::from(400),
+            ..Default::default()
         }
     );
 }
@@ -414,6 +433,58 @@ fn spaces_bar_width_is_limited() {
 }
 
 #[test]
+fn space_stats_panel_state_is_remembered() {
+    let app = TestApp::new();
+
+    let ui_state: UiState = app.call("ui_state", json!({}));
+    assert_eq!(ui_state.space_stats, SpaceStatsState::Hidden);
+    assert_eq!(ui_state.space_stats_width, SpaceStatsWidth::default());
+
+    app.call::<()>("set_space_stats_state", json!({ "spaceStats": "Shown" }));
+    app.call::<()>("set_space_stats_width", json!({ "spaceStatsWidth": 500 }));
+
+    // The app restart.
+    let state = block_on(DataansState::init(
+        app.app_data.path().join("db"),
+        Arc::from(app.app_data.path()),
+    ));
+    assert_eq!(
+        state.ui_state_service.ui_state(),
+        UiState {
+            space_stats: SpaceStatsState::Shown,
+            space_stats_width: SpaceStatsWidth::from(500),
+            ..Default::default()
+        }
+    );
+}
+
+#[test]
+fn space_stats_width_is_limited() {
+    let app = TestApp::new();
+
+    for (width, expected) in [
+        (0, SpaceStatsWidth::MIN),
+        (SpaceStatsWidth::MIN, SpaceStatsWidth::MIN),
+        (SpaceStatsWidth::MAX, SpaceStatsWidth::MAX),
+        (u32::MAX, SpaceStatsWidth::MAX),
+    ] {
+        app.call::<()>("set_space_stats_width", json!({ "spaceStatsWidth": width }));
+
+        let ui_state: Value = app.call("ui_state", json!({}));
+        assert_eq!(ui_state["space_stats_width"], expected, "{width}");
+    }
+}
+
+#[test]
+fn unknown_space_stats_state_is_rejected() {
+    let app = TestApp::new();
+
+    app.call_err("set_space_stats_state", json!({ "spaceStats": "Unknown" }));
+
+    assert_eq!(app.call::<UiState>("ui_state", json!({})), UiState::default());
+}
+
+#[test]
 fn ui_state_file_without_spaces_bar_width_is_loaded() {
     let app_data = TempDir::new().unwrap();
     let db_dir = app_data.path().join("db");
@@ -428,7 +499,7 @@ fn ui_state_file_without_spaces_bar_width_is_loaded() {
         state.ui_state_service.ui_state(),
         UiState {
             spaces_bar: SpacesBarState::Expanded,
-            spaces_bar_width: SpacesBarWidth::default(),
+            ..Default::default()
         }
     );
 }
@@ -732,6 +803,168 @@ fn note_file_must_belong_to_note_space() {
 
     // The failed note creation does not leave a note without files.
     assert_eq!(app.list_notes(&space).len(), 2);
+}
+
+#[test]
+fn space_files_are_sorted_from_newest() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let other_space = app.create_space(&group, "other space");
+    assert!(app.list_space_files(&space).is_empty());
+
+    let file_1 = app.upload_file(&space, "1.txt");
+    let file_2 = app.upload_file(&space, "2.png");
+    let file_3 = app.upload_file(&space, "3.pdf");
+    let other_file = app.upload_file(&other_space, "other.txt");
+    // The order depends on the file creation time and not on the note creation time or the attachment order.
+    let note_1 = app.create_note(&space, "1", &[&file_3]);
+    let note_2 = app.create_note(&space, "2", &[&file_2, &file_1]);
+    let other_note = app.create_note(&other_space, "other", &[&other_file]);
+
+    assert_eq!(
+        app.space_file_ids(&space),
+        [(file_3.id, note_1.id), (file_2.id, note_2.id), (file_1.id, note_2.id)]
+    );
+    assert_eq!(app.space_file_ids(&other_space), [(other_file.id, other_note.id)]);
+
+    // Files are the same as note files: with absolute paths and statuses.
+    let files = app.list_space_files(&space);
+    assert_eq!(files[0].file, note_1.files[0]);
+    assert_eq!(files[0].file.path, app.files_path().join(&file_3.path));
+    assert_eq!(files[0].file.status, FileStatus::ExistAndNotUploaded);
+}
+
+#[test]
+fn space_files_are_only_attached_files() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let avatar = app.upload_file(&space, "avatar.png");
+    app.call::<OwnedSpace>(
+        "set_space_avatar",
+        json!({ "spaceId": space.id, "avatarId": avatar.id }),
+    );
+    let _draft_file = app.upload_file(&space, "draft.txt");
+    let kept = app.upload_file(&space, "kept.txt");
+    let removed = app.upload_file(&space, "removed.txt");
+    let purged = app.upload_file(&space, "purged.txt");
+    let deleted_with_note = app.upload_file(&space, "deleted.txt");
+    let note = app.create_note(&space, "note", &[&kept, &removed, &purged]);
+    let deleted_note = app.create_note(&space, "deleted note", &[&deleted_with_note]);
+    assert_eq!(app.list_space_files(&space).len(), 4);
+
+    app.call::<OwnedNote>("remove_note_file", json!({ "noteId": note.id, "fileId": removed.id }));
+    app.call::<()>("purge_file", json!({ "id": purged.id }));
+    app.call::<()>("delete_note", json!({ "noteId": deleted_note.id }));
+
+    assert_eq!(app.space_file_ids(&space), [(kept.id, note.id)]);
+
+    // The file deleted outside the app is still listed, so the user knows about it.
+    std::fs::remove_file(app.files_path().join(&kept.path)).unwrap();
+    assert_eq!(
+        app.list_space_files(&space)[0].file.status,
+        FileStatus::NotExistAndNotUploaded
+    );
+}
+
+#[test]
+fn deleted_notes_are_sorted_from_newest() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let other_space = app.create_space(&group, "other space");
+    let note_1 = app.create_note(&space, "1", &[]);
+    let note_2 = app.create_note(&space, "2", &[]);
+    let note_3 = app.create_note(&space, "3", &[]);
+    let other_note = app.create_note(&other_space, "other", &[]);
+    assert!(app.list_deleted_notes(&space).is_empty());
+
+    // The order depends on the note creation time and not on the deletion time.
+    for note in [&note_3, &note_1, &other_note] {
+        app.call::<()>("delete_note", json!({ "noteId": note.id }));
+    }
+
+    let deleted = app.list_deleted_notes(&space);
+    assert_eq!(
+        deleted.iter().map(|note| note.id).collect::<Vec<_>>(),
+        [note_3.id, note_1.id]
+    );
+    assert_eq!(deleted[0].text, note_3.text);
+    assert_eq!(deleted[0].created_at, note_3.created_at);
+    assert_eq!(app.list_notes(&space), [note_2]);
+}
+
+#[test]
+fn deleted_note_keeps_files_until_purged() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file = app.upload_file(&space, "file.txt");
+    let removed_file = app.upload_file(&space, "removed.txt");
+    let note = app.create_note(&space, "note", &[&file, &removed_file]);
+    app.call::<OwnedNote>(
+        "remove_note_file",
+        json!({ "noteId": note.id, "fileId": removed_file.id }),
+    );
+    app.call::<()>("delete_note", json!({ "noteId": note.id }));
+
+    // The file removed from the note before the note deletion is not a note file anymore.
+    let deleted = app.list_deleted_notes(&space);
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(
+        deleted[0].files.iter().map(|file| file.id).collect::<Vec<_>>(),
+        [file.id]
+    );
+    assert_eq!(deleted[0].files[0].status, FileStatus::ExistAndNotUploaded);
+    assert!(app.file_exists(&file));
+
+    app.call::<()>("purge_note", json!({ "noteId": note.id }));
+
+    assert!(app.list_deleted_notes(&space).is_empty());
+    assert!(!app.file_exists(&file));
+    assert!(!app.file_exists(&removed_file));
+
+    // The purged note does not exist anymore.
+    let error = app.call_err("purge_note", json!({ "noteId": note.id }));
+    assert!(error.contains("not found"), "{error}");
+}
+
+#[test]
+fn deleted_note_can_not_be_changed() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    let file = app.upload_file(&space, "file.txt");
+    let new_file = app.upload_file(&space, "new.txt");
+    let note = app.create_note(&space, "note", &[&file]);
+    app.call::<()>("delete_note", json!({ "noteId": note.id }));
+    let deleted = app.list_deleted_notes(&space);
+
+    for (command, args) in [
+        ("update_note", json!({ "noteData": { "id": note.id, "text": "new" } })),
+        ("add_note_file", json!({ "noteId": note.id, "fileId": new_file.id })),
+        ("remove_note_file", json!({ "noteId": note.id, "fileId": file.id })),
+    ] {
+        let error = app.call_err(command, args);
+        assert!(error.contains("not found"), "{command}: {error}");
+    }
+
+    assert_eq!(app.list_deleted_notes(&space), deleted);
+}
+
+#[test]
+fn stats_of_missing_space_are_rejected() {
+    let app = TestApp::new();
+    let group = app.add_group("work");
+    let space = app.create_space(&group, "space");
+    app.call::<()>("delete_space", json!({ "spaceData": { "id": space.id } }));
+
+    for space_id in [space.id, Uuid::new_v4().into()] {
+        for command in ["list_space_files", "list_deleted_notes"] {
+            app.call_err(command, json!({ "spaceId": space_id }));
+        }
+    }
 }
 
 #[test]

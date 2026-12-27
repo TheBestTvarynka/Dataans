@@ -30,6 +30,13 @@
     align-self: stretch;
     align-items: center;
     gap: 0.4em;
+    /* The space info is cut in a narrow panel, so header buttons are always visible. */
+    min-width: 0;
+    overflow-x: clip;
+}
+
+.info .space-info > * {
+    flex-shrink: 0;
 }
 
 .info .space-info-avatar {

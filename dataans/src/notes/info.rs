@@ -1,6 +1,6 @@
 use common::Config;
 use common::group::{Group, Id as GroupId};
-use common::profile::UserContext;
+use common::profile::{SpaceStatsState, UserContext};
 use common::space::{CreateSpace, DeleteSpace, Id as SpaceId, OwnedSpace, UpdateSpace};
 use leptos::callback::Callback;
 use leptos::ev::keydown;
@@ -16,9 +16,13 @@ use crate::backend::convert_file_src;
 use crate::backend::file::pick_avatar;
 use crate::backend::spaces::{create_space, delete_space, list_spaces, purge_space, set_space_avatar, update_space};
 use crate::backend::sync::{sync_group, toast_sync_successful};
-use crate::common::icons::{AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon};
+use crate::backend::ui_state::set_space_stats_state;
+use crate::common::icons::{
+    AcceptIcon, DeleteIcon, EditIcon, PurgeIcon, RefreshIcon, SearchIcon, SideLeftIcon, SideRightIcon,
+};
 use crate::common::{
-    Confirm, GroupSelect, MenuItem, MoreMenu, PhraseConfirm, SpaceName, group_name_style, plain_space_name,
+    Confirm, GroupSelect, MenuItem, MenuPlacement, MoreMenu, PhraseConfirm, SpaceName, group_name_style,
+    plain_space_name,
 };
 use crate::dom::MatchKeyBinding;
 
@@ -253,7 +257,8 @@ fn Info(
                     >
                         <SearchIcon />
                     </button>
-                    <MoreMenu items=more_actions open_down=true />
+                    <MoreMenu items=more_actions placement=MenuPlacement::Below />
+                    <SpaceStatsButton />
                 </div>
             </div>
             <Show when=move || show_delete_modal.get()>
@@ -271,6 +276,33 @@ fn Info(
                 />
             </Show>
         </div>
+    }
+}
+
+/// Button that shows and hides the space stats panel.
+#[component]
+fn SpaceStatsButton() -> impl IntoView {
+    let global_state = expect_context::<RwSignal<GlobalState>>();
+    let space_stats = Memo::new(move |_| global_state.with(|state| state.space_stats));
+
+    let toggle = move |_| {
+        let space_stats = space_stats.get_untracked().toggled();
+        global_state.update(|state| state.space_stats = space_stats);
+        spawn_local(async move {
+            // The app works fine without the saved panel state, so the error is only logged.
+            if let Err(error) = set_space_stats_state(space_stats).await {
+                error!(?error, "Failed to save the space stats panel state");
+            }
+        });
+    };
+
+    view! {
+        <button class="tool" title="Toggle space stats" on:click=toggle>
+            {move || match space_stats.get() {
+                SpaceStatsState::Hidden => view! { <SideLeftIcon /> }.into_any(),
+                SpaceStatsState::Shown => view! { <SideRightIcon /> }.into_any(),
+            }}
+        </button>
     }
 }
 

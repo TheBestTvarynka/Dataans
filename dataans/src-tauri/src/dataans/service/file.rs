@@ -1,10 +1,11 @@
+use std::cmp::Reverse;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, io};
 
 use arboard::Clipboard;
 use common::group::Name as GroupName;
-use common::note::{File, FileId, FileStatus};
+use common::note::{File, FileId, FileStatus, SpaceFile};
 use common::space::Id as SpaceId;
 use image::{ImageBuffer, Rgba};
 use time::OffsetDateTime;
@@ -13,7 +14,7 @@ use uuid::Uuid;
 use crate::dataans::DataansError;
 use crate::dataans::db::Db;
 use crate::dataans::db::model::File as FileModel;
-use crate::dataans::service::remove_files;
+use crate::dataans::service::{map_file_model_to_file, remove_files};
 
 // TODO: Introduce `FileServiceError`.
 
@@ -92,26 +93,29 @@ impl<D: Db> FileService<D> {
     }
 
     pub async fn file_by_id(&self, file_id: FileId) -> Result<File, DataansError> {
-        let FileModel {
-            id,
-            space_id: _,
-            name,
-            path,
-            created_at: _,
-            updated_at: _,
-            is_deleted: _,
-            is_uploaded,
-        } = self.db.file_by_id(file_id).await?;
+        let file = self.db.file_by_id(file_id).await?;
 
-        let path = self.files_path.join(path);
-        let status = FileStatus::status_for_file(&path, is_uploaded);
+        Ok(map_file_model_to_file(file, &self.files_path))
+    }
 
-        Ok(File {
-            id: id.into(),
-            name,
-            path,
-            status,
-        })
+    /// Returns files attached to space notes.
+    ///
+    /// INVARIANT: Files are sorted by creation time from the newest to the oldest.
+    pub async fn space_files(&self, space_id: SpaceId) -> Result<Vec<SpaceFile>, DataansError> {
+        // Fails if the space does not exist or is deleted.
+        self.db.space_by_id(space_id).await?;
+
+        let mut files = self.db.space_files(space_id).await?;
+        // The database does not guarantee any rows order.
+        files.sort_by_key(|(file, _)| Reverse(file.created_at));
+
+        Ok(files
+            .into_iter()
+            .map(|(file, note_id)| SpaceFile {
+                file: map_file_model_to_file(file, &self.files_path),
+                note_id,
+            })
+            .collect())
     }
 
     /// Copies the file to the space directory and adds it to the local database.

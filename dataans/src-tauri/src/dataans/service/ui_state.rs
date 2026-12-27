@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use common::profile::{SpacesBarState, SpacesBarWidth, UiState};
+use common::profile::{SpaceStatsState, SpaceStatsWidth, SpacesBarState, SpacesBarWidth, UiState};
 
 use crate::dataans::DataansError;
 
@@ -54,6 +54,14 @@ impl UiStateService {
 
     pub fn set_spaces_bar_width(&self, spaces_bar_width: SpacesBarWidth) -> Result<(), DataansError> {
         self.update(|ui_state| ui_state.spaces_bar_width = spaces_bar_width)
+    }
+
+    pub fn set_space_stats_state(&self, space_stats: SpaceStatsState) -> Result<(), DataansError> {
+        self.update(|ui_state| ui_state.space_stats = space_stats)
+    }
+
+    pub fn set_space_stats_width(&self, space_stats_width: SpaceStatsWidth) -> Result<(), DataansError> {
+        self.update(|ui_state| ui_state.space_stats_width = space_stats_width)
     }
 
     /// Changes the UI state and saves it to the file.

@@ -1,5 +1,5 @@
 use common::error::{CommandError, CommandResult, CommandResultEmpty};
-use common::note::{File, FileId};
+use common::note::{File, FileId, SpaceFile};
 use common::space::Id as SpaceId;
 use futures::channel::oneshot;
 use tauri::{AppHandle, Runtime, State, WebviewWindow};
@@ -50,6 +50,13 @@ pub async fn pick_files<R: Runtime>(
     }
 
     Ok(files)
+}
+
+/// Returns files attached to space notes, from the newest to the oldest.
+#[instrument(level = "trace", ret, skip(state))]
+#[tauri::command]
+pub async fn list_space_files(state: State<'_, DataansState>, space_id: SpaceId) -> CommandResult<Vec<SpaceFile>> {
+    Ok(state.file_service.space_files(space_id).await?)
 }
 
 #[instrument(ret, skip(state))]

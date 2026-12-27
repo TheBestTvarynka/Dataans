@@ -20,6 +20,15 @@ pub async fn list_notes(space_id: SpaceId) -> CommandResult<Vec<OwnedNote>> {
     .await
 }
 
+/// Returns deleted (but not purged) space notes, from the newest to the oldest.
+pub async fn list_deleted_notes(space_id: SpaceId) -> CommandResult<Vec<OwnedNote>> {
+    invoke_command(
+        &format!("plugin:{APP_PLUGIN_NAME}|list_deleted_notes"),
+        &ListNotesArgs { space_id },
+    )
+    .await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateNoteArgs<'text> {

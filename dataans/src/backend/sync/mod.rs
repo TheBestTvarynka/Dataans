@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use serde::Serialize;
 
 use crate::GlobalState;
+use crate::app::DeletedNotesChanged;
 use crate::backend::{EmptyArgs, invoke_command};
 
 pub async fn on_user_context(set_user_context: impl Fn(Option<UserContext>)) -> CommandResultEmpty {
@@ -47,7 +48,11 @@ pub fn toast_sync_successful(toaster: &ToasterContext) {
     );
 }
 
-pub async fn on_data(data: RwSignal<GlobalState>, groups: RwSignal<Vec<Group>>) -> CommandResultEmpty {
+pub async fn on_data(
+    data: RwSignal<GlobalState>,
+    groups: RwSignal<Vec<Group>>,
+    deleted_notes_changed: DeletedNotesChanged,
+) -> CommandResultEmpty {
     let mut events = event::listen::<DataEvent>(DATA_EVENT).await?;
 
     while let Some(event) = events.next().await {
@@ -128,6 +133,7 @@ pub async fn on_data(data: RwSignal<GlobalState>, groups: RwSignal<Vec<Group>>) 
                     state.notes.retain(|n| n.id != note_id);
                     state.set_space_newest_note(space_id, newest_note);
                 });
+                deleted_notes_changed.0.notify();
             }
         }
     }

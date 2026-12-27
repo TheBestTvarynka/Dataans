@@ -1,6 +1,6 @@
 use common::group::Group;
-use common::note::Note;
-use common::profile::{SpacesBarState, UserContext};
+use common::note::{FileId, Id as NoteId, Note, OwnedNote};
+use common::profile::{SpaceStatsState, SpacesBarState, UserContext};
 use common::space::{Id as SpaceId, OwnedSpace, sort_spaces};
 use common::{Config, CreationDate, Theme};
 use leptoaster::*;
@@ -18,6 +18,7 @@ use crate::backend::sync::{on_data, on_user_context};
 use crate::backend::{load_config, load_theme};
 use crate::migration::Migration;
 use crate::notes::Notes;
+use crate::space_stats::SpaceStats;
 use crate::spaces::Spaces;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -43,6 +44,10 @@ pub struct GlobalState {
     /// It is saved in the user profile, so the app remembers it after the restart and the notes search.
     /// Use [GlobalState::spaces_bar_state] to get the current spaces bar state.
     pub spaces_bar: SpacesBarState,
+    /// The space stats panel state.
+    ///
+    /// It is saved in the user profile, so the app remembers it after the restart.
+    pub space_stats: SpaceStatsState,
     pub find_note_mode: FindNoteMode,
     /// The user is creating a new space.
     ///
@@ -57,6 +62,7 @@ impl Default for GlobalState {
             notes: Default::default(),
             selected_space: Default::default(),
             spaces_bar: SpacesBarState::Minimized,
+            space_stats: Default::default(),
             find_note_mode: Default::default(),
             creating_space: false,
         }
@@ -134,6 +140,20 @@ impl GlobalState {
         self.spaces.retain(|s| s.id != space_id);
     }
 
+    /// Replaces the existing selected space note with the same id.
+    pub fn update_note(&mut self, new_note: OwnedNote) {
+        if let Some(note) = self.notes.iter_mut().find(|note| note.id == new_note.id) {
+            *note = new_note;
+        }
+    }
+
+    /// Removes the file from the selected space note.
+    pub fn remove_note_file(&mut self, note_id: NoteId, file_id: FileId) {
+        if let Some(note) = self.notes.iter_mut().find(|note| note.id == note_id) {
+            note.files.retain(|file| file.id != file_id);
+        }
+    }
+
     /// Records that a note created at `note_created_at` has been added to the space.
     pub fn note_added(&mut self, space_id: SpaceId, note_created_at: &CreationDate) {
         if let Some(space) = self.spaces.iter_mut().find(|s| s.id == space_id) {
@@ -161,6 +181,12 @@ impl GlobalState {
     }
 }
 
+/// Notifies that a note has been deleted or a deleted note has been purged.
+///
+/// Deleted notes are not a part of the [GlobalState]: they are loaded only when the user opens them.
+#[derive(Debug, Clone, Copy)]
+pub struct DeletedNotesChanged(pub Trigger);
+
 #[component]
 pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(GlobalState::default()));
@@ -168,6 +194,7 @@ pub fn App() -> impl IntoView {
     provide_context(RwSignal::new(Option::<UserContext>::None));
     provide_context(RwSignal::new(Vec::<Group>::new()));
     provide_context(RwSignal::new(Theme::default()));
+    provide_context(DeletedNotesChanged(Trigger::new()));
     provide_toaster();
 
     let toaster = leptoaster::expect_toaster();
@@ -208,9 +235,14 @@ pub fn App() -> impl IntoView {
         );
     });
 
+    let deleted_notes_changed = expect_context::<DeletedNotesChanged>();
     let t = toaster.clone();
     spawn_local(async move {
-        try_exec!(on_data(app_data, groups).await, "Failed to listen on data events", t);
+        try_exec!(
+            on_data(app_data, groups, deleted_notes_changed).await,
+            "Failed to listen on data events",
+            t
+        );
     });
 
     let theme = expect_context::<RwSignal<Theme>>();
@@ -250,6 +282,7 @@ pub fn App() -> impl IntoView {
                     <Route path=path!("/") view=move || view! {
                         <Spaces spaces set_spaces />
                         <Notes />
+                        <SpaceStats />
                     } />
                     <Route path=path!("/app-info") view=AppInfo />
                     <Route path=path!("/migration") view=Migration />
