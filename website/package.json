@@ -11,9 +11,8 @@
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/starlight": "^0.43.4",
-    "@fontsource-variable/fredoka": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
-    "@fontsource-variable/nunito-sans": "^6.0.1",
+    "@fontsource-variable/noto-sans": "^6.0.1",
     "@fontsource-variable/onest": "^6.0.1",
     "astro": "^7.5.3",
     "astro-mermaid": "^2.2.2",

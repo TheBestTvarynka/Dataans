@@ -1,0 +1,13 @@
+---
+/** A section header that looks like the header of a space in the app: a colored group, an avatar and a name. */
+import Avatar from './Avatar.astro';
+
+interface Props { kind: string; group: 'Product' | 'Project' | 'Demo'; title: string }
+const { kind, group, title } = Astro.props;
+const colors = { Product: '#70628a', Project: '#2f6f73', Demo: '#9a4d5c' };
+---
+
+<div class="space-header">
+  <span class="space-group" style={`--group-color: ${colors[group]}`}>{group}</span>
+  <h2><Avatar kind={kind} size={36} />{title}</h2>
+</div>

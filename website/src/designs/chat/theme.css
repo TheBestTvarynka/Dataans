@@ -1,52 +1,47 @@
-@import '@fontsource-variable/fredoka';
-@import '@fontsource-variable/nunito-sans';
+@import '@fontsource-variable/noto-sans';
 @import '@fontsource-variable/jetbrains-mono';
 
-/* Night: a deep teal room with an apricot lamp. */
+/* The colors come from the app theme (`theme_dark.toml`). The app has no light theme, so the light one is derived from the dark one. */
 :root {
-  --font-body: 'Nunito Sans Variable', 'Segoe UI', sans-serif;
-  --font-display: 'Fredoka Variable', 'Nunito Sans Variable', sans-serif;
+  --font-body: 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif;
+  --font-display: var(--font-body);
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  --radius: 14px;
-  --c-bg: #0a2226; --c-panel: #164048; --c-surface: #20535b; --c-ink: #eaf6ee; --c-muted: #a3c4bd; --c-line: #2c616a;
-  --c-accent: #ffb884; --c-on-accent: #38190a;
-  --c-nav: #0e2b30; --c-sidebar: #0e2b30;
+  --radius: 8px;
+  --c-bg: #232634; --c-panel: #303446; --c-surface: #3d4259; --c-ink: #d3dbf7; --c-muted: #adb4cd; --c-line: #41465d;
+  --c-accent: #9db4ee; --c-on-accent: #1d2030;
+  --c-nav: #1f222f; --c-sidebar: #1f222f;
   /* Only this design uses the tokens below. */
-  --chat-wall: #09282c; --chat-mine: #5a3a22; --chat-mine-ink: #fff0e2; --chat-mint: #1d574c;
-  --chat-shadow: 0 1px 0 rgb(0 0 0 / 0.35); --chat-code: #081d20;
+  --chat-wall: #232634; --chat-heading: #ee9092; --chat-selected: #70628a; --chat-on-selected: #fff;
+  --chat-mine: #4b4263; --chat-mine-ink: #efeafa;
+  --chat-file: #829edd; --chat-on-file: #1d2030;
+  --chat-code: #1f222f; --chat-code-ink: #eeaf6e; --chat-code-block: #031e24;
 }
 :root[data-theme='light'] {
-  --c-bg: #fffaf0; --c-panel: #fffdf8; --c-surface: #e0f1e4; --c-ink: #143229; --c-muted: #4d6a5f; --c-line: #cfe2d3;
-  --c-accent: #14694c; --c-on-accent: #fffdf8;
-  --c-nav: #fffdf8; --c-sidebar: #f1f8ee;
-  --chat-wall: #b9e0c8; --chat-mine: #ffd3a6; --chat-mine-ink: #3d2410; --chat-mint: #dcf3e2;
-  --chat-shadow: 0 1px 0 rgb(20 80 55 / 0.22); --chat-code: #123a33;
+  --c-bg: #f7f8fd; --c-panel: #fff; --c-surface: #e6e9f6; --c-ink: #2b3048; --c-muted: #596080; --c-line: #d3d8ea;
+  --c-accent: #3f5cab; --c-on-accent: #fff;
+  --c-nav: #fff; --c-sidebar: #f0f2fa;
+  --chat-wall: #e3e7f4; --chat-heading: #b23a48; --chat-mine: #ddd4ee; --chat-mine-ink: #33284b;
+  --chat-file: #a9bff2; --chat-code: #eceef8; --chat-code-ink: #93490c;
 }
 
 /* The menu */
-.site-nav-link { border-radius: 99px; }
-.site-nav-groups { border-radius: 20px 20px 20px 6px; }
+.site-nav-link[aria-current] { background: var(--chat-selected); color: var(--chat-on-selected); }
 
-/* Documentation pages: the page is a long note, and quotes and code are bubbles in it. */
-.sl-markdown-content :where(h2, h3, h4), h1#_top { font-weight: 600; letter-spacing: 0; }
-h1#_top { font-size: clamp(2.1rem, 4vw, 2.9rem); }
-.sidebar-content a { border-radius: 99px; padding-inline: 0.85rem; }
-.sidebar-content a[aria-current='page'] { background: var(--c-accent); color: var(--c-on-accent); }
+/* Documentation pages: one long note. */
+.sl-markdown-content :where(h2, h3, h4), h1#_top { color: var(--chat-heading); font-weight: 700; letter-spacing: -0.01em; }
+h1#_top { font-size: clamp(1.9rem, 3.6vw, 2.5rem); }
+.sidebar-content a { border-radius: 6px; padding-inline: 0.75rem; }
+.sidebar-content a[aria-current='page'] { background: var(--chat-selected); color: var(--chat-on-selected); }
 .sidebar-content a:not([aria-current='page']):hover { background: var(--c-surface); }
-.sidebar-content .large { font-family: var(--font-display); font-weight: 600; }
-.sl-markdown-content code:not(pre code) { border-radius: 7px; padding: 0.12em 0.4em; }
-.sl-markdown-content .starlight-aside { border: 0; border-radius: 20px 20px 20px 5px; background: var(--c-surface); color: var(--c-ink); }
-.sl-markdown-content .starlight-aside__title { color: var(--c-ink); font-family: var(--font-display); }
-.sl-markdown-content :is(.starlight-aside--caution, .starlight-aside--danger) { background: var(--chat-mine); color: var(--chat-mine-ink); }
+.sl-markdown-content code:not(pre code) { border-radius: 4px; padding: 0.1em 0.35em; background: var(--chat-code); color: var(--chat-code-ink); }
+.sl-markdown-content .starlight-aside { border: 0; border-radius: var(--radius); background: var(--c-panel); color: var(--c-ink); }
+:root[data-theme='light'] .sl-markdown-content .starlight-aside { background: var(--c-surface); }
+.sl-markdown-content .starlight-aside__title { color: var(--c-ink); }
+.sl-markdown-content :is(.starlight-aside--caution, .starlight-aside--danger), :root[data-theme='light'] .sl-markdown-content :is(.starlight-aside--caution, .starlight-aside--danger) { background: var(--chat-mine); color: var(--chat-mine-ink); }
 .sl-markdown-content :is(.starlight-aside--caution, .starlight-aside--danger) :is(.starlight-aside__title, a, strong) { color: var(--chat-mine-ink); }
-.sl-markdown-content :is(.starlight-aside--caution, .starlight-aside--danger) code { background: rgb(255 255 255 / 0.22); color: inherit; }
-.sl-markdown-content blockquote { border: 0; border-radius: 20px 20px 20px 5px; padding: 0.9rem 1.2rem; background: var(--c-surface); }
-.sl-markdown-content th { font-family: var(--font-display); font-weight: 600; }
+.sl-markdown-content blockquote { border-inline-start: 2px solid var(--c-muted); padding-inline-start: 1rem; color: var(--c-muted); }
 .sl-markdown-content :is(tr) { border-color: var(--c-line); }
-.sl-markdown-content tbody tr:hover { background: color-mix(in srgb, var(--c-surface) 55%, transparent); }
-.sl-markdown-content img { border: 1px solid var(--c-line); border-radius: 18px; }
-.expressive-code .frame pre { border-radius: 18px 18px 18px 5px !important; }
-.pagination-links a { border-radius: 20px; }
-pre.mermaid { border-radius: 20px; }
-/* Wide tables scroll inside themselves on phones. */
-@media (max-width: 50rem) { .sl-markdown-content table { display: block; overflow-x: auto; } }
+.sl-markdown-content tbody tr:hover { background: color-mix(in srgb, var(--c-surface) 45%, transparent); }
+.sl-markdown-content img { border: 1px solid var(--c-line); }
+.expressive-code { --ec-brdCol: var(--c-line); }
+:root[data-theme='dark'] .expressive-code { --ec-codeBg: var(--chat-code-block); --ec-frm-edBg: var(--chat-code-block); --ec-frm-trmBg: var(--chat-code-block); }

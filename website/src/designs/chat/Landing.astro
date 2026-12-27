@@ -13,6 +13,7 @@ import { code, downloads, features, hero, motivation, releaseNote, RELEASES, REP
 import { pageUrl, sections } from '../../data/nav';
 import Avatar from './Avatar.astro';
 import FeatureIcon from './FeatureIcon.astro';
+import SpaceHeader from './SpaceHeader.astro';
 
 const spaces = [
   { id: 'overview', label: 'Dataans', last: 'Notes that feel like a chat' },
@@ -44,7 +45,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
 
     <main class="chat">
       <section id="overview" class="hero">
-        <div class="bubble intro">
+        <div class="bubble intro"><time>09:00</time>
           <h1>{hero.title}</h1>
           <p>{hero.text}</p>
           <div class="actions">
@@ -54,17 +55,16 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             </a>
             <a class="button quiet" href={REPO}>See the code</a>
           </div>
-          <time>09:00</time>
         </div>
-        <figure class="bubble shot hero-shot">
+        <figure class="bubble shot hero-shot"><time>09:01</time>
           <Image src={main} alt="The main window: spaces on the left, notes with code and files on the right" widths={[640, 1000, 1500]} sizes="(max-width: 70rem) 92vw, 640px" loading="eager" />
-          <figcaption>This is the app. Spaces on the left, notes on the right. <time>09:01</time></figcaption>
+          <figcaption>This is the app. Spaces on the left, notes on the right.</figcaption>
         </figure>
-        <p class="bubble mine free">Free, open source, for Windows, Linux and macOS. No account needed. <time>09:02</time></p>
+        <p class="bubble mine free"><time>09:02</time>Free, open source, for Windows, Linux and macOS. No account needed.</p>
       </section>
 
       <section id="features">
-        <h2>What it can do</h2>
+        <SpaceHeader kind="features" group="Product" title="What it can do" />
         <div class="feature-grid">
           {everyday.map((item) => (
             <a class="bubble feature" href={item.href}>
@@ -76,13 +76,13 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
         </div>
 
         <div class="pair">
-          <figure class="bubble shot">
+          <figure class="bubble shot"><time>10:24</time>
             <Image src={groups} alt="The Groups section with the groups Personal, Work and Homelab" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 600px" />
-            <figcaption>Every space belongs to a group. Every group has its own password. <time>10:24</time></figcaption>
+            <figcaption>Every space belongs to a group. Every group has its own password.</figcaption>
           </figure>
           <div class="stack">
             {sync.map((item) => (
-              <a class="bubble mint feature side" href={item.href}>
+              <a class="bubble feature side" href={item.href}>
                 <span class="icon"><FeatureIcon id={item.id} /></span>
                 <h3>{item.title}</h3>
                 <p>{item.text}</p>
@@ -94,10 +94,10 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
       </section>
 
       <section id="why">
-        <h2>{motivation.title}</h2>
+        <SpaceHeader kind="why" group="Product" title={motivation.title} />
         <div class="talk">
-          <p class="bubble big">{motivation.text[0]} <time>12:10</time></p>
-          <p class="bubble mine big">{motivation.text[1]} <time>12:11</time></p>
+          <p class="bubble big"><time>12:10</time>{motivation.text[0]}</p>
+          <p class="bubble mine big"><time>12:11</time>{motivation.text[1]}</p>
         </div>
         <div class="points">
           {motivation.points.map((point) => <div class="bubble"><h3>{point.title}</h3><p>{point.text}</p></div>)}
@@ -106,14 +106,14 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
       </section>
 
       <section id="code">
-        <h2>{code.title}</h2>
+        <SpaceHeader kind="code" group="Project" title={code.title} />
         <div class="pair even">
-          <div class="bubble">
+          <div class="bubble"><time>15:30</time>
             <p class="lead">{code.text}</p>
             <dl class="parts">
               {code.stack.map((part) => <div><dt>{part.name}</dt><dd>{part.role}</dd></div>)}
             </dl>
-            <p class="more-inline"><a href="/how-it-works/">See how it works inside</a> <time>15:30</time></p>
+            <p class="more-inline"><a href="/how-it-works/">See how it works inside</a></p>
           </div>
           <div class="stack">
             {sourceLinks.map((link) => (
@@ -121,15 +121,15 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             ))}
           </div>
         </div>
-        <figure class="bubble shot wide">
+        <figure class="bubble shot wide"><time>15:42</time>
           <Image src={history} alt="The Note history window with every version of a note" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
-          <figcaption>Every change is saved as an operation. The note history is built from them. <a href="/how-it-works/operations/">Read about operations</a> <time>15:42</time></figcaption>
+          <figcaption>Every change is saved as an operation. The note history is built from them. <a href="/how-it-works/operations/">Read about operations</a></figcaption>
         </figure>
       </section>
 
       <section id="download">
-        <h2>Download</h2>
-        <div class="bubble files">
+        <SpaceHeader kind="download" group="Project" title="Download" />
+        <div class="bubble files"><time>17:05</time>
           <p class="lead">Version {VERSION}. Pick your system, all files are on the GitHub release page.</p>
           <div class="file-list">
             {downloads.map((file) => (
@@ -139,15 +139,14 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
               </a>
             ))}
           </div>
-          <time>17:05</time>
         </div>
-        <p class="bubble mine note">{releaseNote} <a href="/manual/install/">How to install</a> <time>17:06</time></p>
+        <p class="bubble mine note"><time>17:06</time>{releaseNote} <a href="/manual/install/">How to install</a></p>
       </section>
 
       <section id="try">
-        <h2>Your first note</h2>
+        <SpaceHeader kind="try" group="Demo" title="Your first note" />
         <div class="thread" aria-live="polite">
-          <div class="bubble"><p>Type something in the field below and press <b>Enter</b>. Try <code>**bold**</code>, <code>`code`</code> or a list with <code>-</code> at the start of a line.</p><p>This is a small demo. Your text stays on this page and disappears when you close it.</p><time>18:00</time></div>
+          <div class="bubble"><time>18:00</time><p>Type something in the field below and press <b>Enter</b>. Try <code>**bold**</code>, <code>`code`</code> or a list with <code>-</code> at the start of a line.</p><p>This is a small demo. Your text stays on this page and disappears when you close it.</p></div>
         </div>
       </section>
 
@@ -227,7 +226,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
     }
     const time = document.createElement('time');
     time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    bubble.append(time);
+    bubble.prepend(time);
     thread.append(bubble);
     input.value = '';
     resize();
@@ -245,60 +244,59 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   body.landing { background: var(--c-sidebar); }
   html:has(body.landing) { scroll-padding-top: 5rem; }
   .landing .top { position: sticky; z-index: 30; top: 0; display: flex; align-items: center; gap: 1.5rem; height: 4rem; padding-inline: 1.25rem; border-bottom: 1px solid var(--c-line); background: var(--c-nav); }
-  .landing .brand { display: inline-flex; align-items: center; gap: 0.7rem; font: 600 1.4rem/1 var(--font-display); text-decoration: none; }
-  .landing .brand img { border-radius: 11px; }
+  .landing .brand { display: inline-flex; align-items: center; gap: 0.7rem; font: 600 1.25rem/1 var(--font-display); text-decoration: none; }
+  .landing .brand img { border-radius: 8px; }
   .landing .tools { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
   .landing .github { padding: 0.5rem 0.75rem; text-decoration: none; }
   .landing .github:hover { text-decoration: underline; }
 
   .landing .app { display: grid; grid-template-columns: 19rem minmax(0, 1fr); }
-  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; gap: 0.25rem; height: calc(100vh - 4rem); padding: 1rem 0.75rem; overflow: auto; background: var(--c-sidebar); border-right: 1px solid var(--c-line); }
-  .landing .spaces a { display: flex; align-items: center; gap: 0.8rem; padding: 0.65rem 0.7rem; border-radius: 18px; text-decoration: none; }
+  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; gap: 0.2rem; height: calc(100vh - 4rem); padding: 0.75rem 0.5rem; overflow: auto; background: var(--c-sidebar); border-right: 1px solid var(--c-line); }
+  .landing .spaces a { display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 0.6rem; border-radius: 8px; text-decoration: none; }
   .landing .spaces a:hover { background: var(--c-surface); }
-  .landing .spaces a[aria-current] { background: var(--c-accent); color: var(--c-on-accent); }
+  .landing .spaces a[aria-current] { background: var(--chat-selected); color: var(--chat-on-selected); }
   .landing .avatar { flex: none; }
   .space-text { display: grid; min-width: 0; line-height: 1.3; }
-  .space-text b { font: 600 1.08rem/1.3 var(--font-display); }
+  .space-text b { font: 500 1.08rem/1.3 var(--font-display); }
   .space-text small { overflow: hidden; font-size: 0.87rem; text-overflow: ellipsis; white-space: nowrap; color: var(--c-muted); }
   .spaces a[aria-current] small { color: inherit; }
 
-  .landing .chat { position: relative; background: var(--chat-wall) url('./doodles-night.svg') 0 0 / 360px; }
-  :root[data-theme='light'] .landing .chat { background-image: url('./doodles-day.svg'); }
+  .landing .chat { position: relative; background: var(--chat-wall); }
   .landing .chat > section { max-width: 76rem; margin-inline: auto; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 3.5rem; }
-  .landing .chat h2 { width: fit-content; max-width: 100%; margin: 1rem auto 1.75rem; padding: 0.55rem 1.5rem 0.65rem; border-radius: 99px; background: var(--c-accent); color: var(--c-on-accent); font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 600; text-align: center; }
+  .landing .space-header { display: flex; align-items: stretch; margin: 0.75rem 0 1rem; border-bottom: 1px solid var(--c-line); }
+  .landing .space-group { display: grid; place-items: center; padding: 0.6rem 0.9rem; background: var(--group-color); color: #fff; font-weight: 500; }
+  .landing .space-header h2 { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.55rem 0.9rem; font-size: clamp(1.3rem, 2.4vw, 1.7rem); font-weight: 600; }
 
-  .landing .bubble { position: relative; display: block; padding: 1.1rem 1.35rem; border-radius: 24px 24px 24px 6px; background: var(--c-panel); box-shadow: var(--chat-shadow); color: var(--c-ink); }
-  .landing .bubble.mine { border-radius: 24px 24px 6px 24px; background: var(--chat-mine); color: var(--chat-mine-ink); }
-  .landing .bubble.mint { background: var(--chat-mint); }
-  .landing .bubble time { float: right; margin: 0.45rem 0 0 0.9rem; font-size: 0.82rem; line-height: 1.4; opacity: 0.8; }
-  .landing .bubble::after { content: ''; display: block; clear: both; }
-  .landing .bubble code { padding: 0.1em 0.4em; border-radius: 7px; background: var(--c-surface); font: 0.9em var(--font-mono); }
-  .landing .mine code { background: rgb(255 255 255 / 0.28); }
-  .landing .bubble h3 { font-size: 1.25rem; font-weight: 600; }
+  .landing .bubble { position: relative; display: block; padding: 0.9rem 1.15rem 1.1rem; border-radius: 10px; background: var(--c-panel); color: var(--c-ink); }
+  .landing .bubble.mine { background: var(--chat-mine); color: var(--chat-mine-ink); }
+  .landing .bubble time { display: block; margin-bottom: 0.4rem; color: var(--c-muted); font-size: 0.8rem; font-weight: 400; line-height: 1.4; }
+  .landing .mine time { color: inherit; }
+  .landing .bubble code { padding: 0.1em 0.4em; border-radius: 4px; background: var(--chat-code); color: var(--chat-code-ink); font: 0.9em var(--font-mono); }
+  .landing .bubble h3 { color: var(--chat-heading); font-size: 1.15rem; font-weight: 700; }
   .landing .bubble p + p { margin-top: 0.6rem; }
-  .landing a.bubble { text-decoration: none; transition: transform 0.15s; }
-  .landing a.bubble:hover { transform: translateY(-2px); }
+  .landing a.bubble { text-decoration: none; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 0.15s; }
+  .landing a.bubble:hover { outline-color: var(--c-accent); }
   .landing a.bubble:hover :is(h3, b) { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
 
-  .landing .hero { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr); gap: 1rem 1.25rem; align-items: end; padding-top: clamp(1.25rem, 4vh, 3rem) !important; }
-  .landing .intro { padding: clamp(1.4rem, 2.6vw, 2.25rem); border-radius: 34px 34px 34px 8px; align-self: start; }
-  .landing h1 { font-size: clamp(2.2rem, 3.5vw, 3.4rem); font-weight: 600; line-height: 1.03; }
+  .landing .hero { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr); gap: 0.9rem; align-items: start; padding-top: clamp(1.25rem, 4vh, 3rem) !important; }
+  .landing .intro { padding: clamp(1.2rem, 2.2vw, 1.9rem); align-self: stretch; }
+  .landing h1 { color: var(--chat-heading); font-size: clamp(2.1rem, 3.2vw, 3rem); font-weight: 700; line-height: 1.08; letter-spacing: -0.02em; }
   .landing .intro > p { margin-top: 1.1rem; font-size: 1.14rem; }
   .landing .actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 1.6rem; }
-  .landing .button { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 3.2rem; padding: 0.6rem 1.4rem; border: 2px solid var(--c-accent); border-radius: 99px; background: var(--c-accent); color: var(--c-on-accent); font: 600 1.1rem/1.2 var(--font-display); text-decoration: none; }
+  .landing .button { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 3rem; padding: 0.55rem 1.2rem; border: 2px solid var(--chat-file); border-radius: 8px; background: var(--chat-file); color: var(--chat-on-file); font: 600 1.05rem/1.2 var(--font-display); text-decoration: none; }
   .landing .button:hover { filter: brightness(1.1); }
   .landing .button.quiet { background: transparent; color: var(--c-ink); }
   .landing .button.quiet:hover { background: var(--c-surface); filter: none; }
-  .landing .shot { padding: 0.5rem 0.5rem 0.75rem; border-radius: 28px 28px 28px 6px; }
-  .landing .shot img { display: block; width: 100%; height: auto; border-radius: 21px; }
-  .landing figcaption { padding: 0.65rem 0.75rem 0; font-size: 1rem; }
-  .landing .hero-shot { margin-top: 2.5rem; }
+  .landing .shot { padding: 0.6rem 0.6rem 0.8rem; }
+  .landing .shot img { display: block; width: 100%; height: auto; border-radius: 6px; }
+  .landing figcaption { padding: 0.6rem 0.3rem 0; font-size: 1rem; }
+  .landing .hero-shot { margin-top: 0; }
   .landing .free { grid-column: 2; justify-self: end; font-size: 1.08rem; }
 
   .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; }
   .landing .feature { padding: 1.3rem 1.4rem 1.5rem; }
   .landing .feature p { margin-top: 0.4rem; }
-  .landing .icon { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 0.85rem; border-radius: 15px; background: var(--chat-mine); color: var(--chat-mine-ink); }
+  .landing .icon { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 0.85rem; border-radius: 8px; background: var(--chat-code); color: var(--chat-code-ink); }
   .landing .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.9rem; align-items: center; margin-top: 0.9rem; }
   .landing .pair.even { align-items: stretch; margin-top: 0; }
   .landing .stack { display: grid; gap: 0.9rem; }
@@ -312,25 +310,25 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; margin-top: 0.9rem; }
   .landing .points p { margin-top: 0.35rem; }
   .landing .more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 1.5rem; }
-  .landing .more a { padding: 0.55rem 1.1rem; border-radius: 99px; background: var(--c-panel); font-weight: 700; text-underline-offset: 0.2em; }
+  .landing .more a { padding: 0.55rem 1.1rem; border-radius: 8px; background: var(--c-panel); color: var(--c-accent); font-weight: 600; text-underline-offset: 0.2em; }
 
   .landing .lead { font-size: 1.15rem; }
   .landing .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; margin: 1.1rem 0; }
-  .landing .parts div { padding: 0.75rem 1rem; border-radius: 16px; background: var(--c-surface); }
-  .landing .parts dt { font: 600 1.15rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+  .landing .parts div { padding: 0.75rem 1rem; border-radius: 6px; background: var(--chat-code); }
+  .landing .parts dt { color: var(--chat-code-ink); font: 500 1.02rem/1.4 var(--font-mono); overflow-wrap: anywhere; }
   .landing .parts dd { margin: 0; color: var(--c-muted); font-size: 0.97rem; }
   .landing .preview { display: grid; border-left: 0; padding-block: 0.9rem; }
-  .landing .preview b { font: 600 1.15rem/1.35 var(--font-display); }
+  .landing .preview b { color: var(--c-accent); font: 600 1.1rem/1.35 var(--font-display); }
   .landing .preview small { overflow: hidden; color: var(--c-muted); font-size: 0.87rem; text-overflow: ellipsis; white-space: nowrap; }
   .landing .wide { width: min(100%, 47rem); margin: 0.9rem auto 0; }
 
   .landing .file-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-top: 1.1rem; }
-  .landing .file { display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem; border-radius: 20px; background: var(--c-surface); text-decoration: none; }
+  .landing .file { display: flex; align-items: center; gap: 0.9rem; padding: 0.9rem; border-radius: 8px; background: var(--chat-file); color: var(--chat-on-file); text-decoration: none; }
   .landing .file:hover b { text-decoration: underline; text-underline-offset: 0.2em; }
   .landing .file span:last-child { display: grid; min-width: 0; }
-  .landing .file b { font: 600 1.3rem/1.2 var(--font-display); }
+  .landing .file b { font: 600 1.2rem/1.2 var(--font-display); }
   .landing .file small { font-size: 0.92rem; line-height: 1.4; }
-  .landing .file-icon { display: grid; flex: none; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 50%; background: var(--c-accent); color: var(--c-on-accent); }
+  .landing .file-icon { display: grid; flex: none; place-items: center; width: 2.4rem; height: 2.4rem; }
   .landing .note { width: fit-content; max-width: 44rem; margin: 0.9rem 0 0 auto; }
 
   .landing .thread { display: grid; gap: 0.75rem; justify-items: start; }
@@ -342,9 +340,9 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing #try { padding-bottom: 1.5rem; }
 
   .landing .composer { position: sticky; z-index: 10; bottom: 0; display: flex; align-items: flex-end; gap: 0.6rem; max-width: 76rem; margin-inline: auto; padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 0.9rem; background: linear-gradient(transparent, var(--chat-wall) 1.3rem); }
-  .landing .composer textarea { flex: 1; min-width: 0; height: 3.25rem; min-height: 3.25rem; padding: 0.85rem 1.35rem; border: 1px solid var(--c-line); border-radius: 26px; background: var(--c-panel); box-shadow: 0 3px 14px rgb(0 40 30 / 0.2); color: var(--c-ink); font: 1.0625rem/1.4 var(--font-body); resize: none; }
+  .landing .composer textarea { flex: 1; min-width: 0; height: 3.25rem; min-height: 3.25rem; padding: 0.85rem 1.35rem; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-panel); color: var(--c-ink); font: 1.0625rem/1.4 var(--font-body); resize: none; }
   .landing .composer textarea::placeholder { color: var(--c-muted); opacity: 1; }
-  .landing .composer button { display: grid; flex: none; place-items: center; width: 3.25rem; height: 3.25rem; border: 0; border-radius: 50%; background: var(--c-accent); box-shadow: 0 3px 14px rgb(0 40 30 / 0.2); color: var(--c-on-accent); cursor: pointer; }
+  .landing .composer button { display: grid; flex: none; place-items: center; width: 3.25rem; height: 3.25rem; border: 0; border-radius: 10px; background: var(--chat-file); color: var(--chat-on-file); cursor: pointer; }
   .landing .composer button:hover { filter: brightness(1.1); }
   .landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -368,7 +366,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
     .landing .app { grid-template-columns: minmax(0, 1fr); }
     /* The list of spaces becomes a row under the header. */
     .landing .spaces { z-index: 20; flex-direction: row; height: auto; padding: 0.5rem 0.75rem; border: 0; border-bottom: 1px solid var(--c-line); scrollbar-width: none; }
-    .landing .spaces a { flex: none; gap: 0.5rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-radius: 99px; }
+    .landing .spaces a { flex: none; gap: 0.5rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-radius: 8px; }
     .landing .spaces .avatar { width: 2rem; height: 2rem; }
     .space-text small { display: none; }
     html:has(body.landing) { scroll-padding-top: 8.5rem; }
