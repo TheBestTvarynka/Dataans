@@ -1,0 +1,21 @@
+/* The main menu, shared by the landing page and the docs. It uses only design tokens. */
+.site-nav { display: flex; align-items: stretch; gap: 0.25rem; font-family: var(--font-body); }
+.site-nav-item { position: relative; display: flex; align-items: center; }
+.site-nav-link { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.5rem 0.75rem; border-radius: var(--radius); color: var(--c-ink); font-size: 0.95rem; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.site-nav-link svg { opacity: 0.6; }
+.site-nav-link:hover, .site-nav-item:focus-within > .site-nav-link { background: var(--c-surface); }
+.site-nav-link[aria-current] { color: var(--c-accent); }
+.site-nav-panel { position: absolute; z-index: 50; top: 100%; left: 0; padding-top: 0.5rem; visibility: hidden; opacity: 0; transition: opacity 0.12s, visibility 0.12s; }
+.site-nav-item:hover > .site-nav-panel, .site-nav-item:focus-within > .site-nav-panel { visibility: visible; opacity: 1; }
+.site-nav-groups { display: flex; gap: 1.75rem; padding: 1rem 1.25rem; border: 1px solid var(--c-line); border-radius: var(--radius); background: var(--c-panel); box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+.site-nav-group { display: flex; flex-direction: column; min-width: 10.5rem; }
+.site-nav-title { padding: 0.25rem 0; color: var(--c-muted); font-size: 0.85rem; }
+.site-nav-group a { padding: 0.3rem 0; color: var(--c-ink); font-size: 0.93rem; line-height: 1.35; text-decoration: none; }
+.site-nav-group a:hover, .site-nav-group a[aria-current] { color: var(--c-accent); text-decoration: underline; text-underline-offset: 0.2em; }
+.theme-toggle { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--c-ink); cursor: pointer; }
+.theme-toggle:hover { background: var(--c-surface); }
+:root[data-theme='light'] .theme-toggle-sun, :root[data-theme='dark'] .theme-toggle-moon { display: none; }
+:where(.site-nav, .theme-toggle, .landing) :focus-visible, .theme-toggle:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .site-nav-panel { transition: none; } }
+/* The menu with several columns wraps on narrow windows, so it does not leave the screen. */
+@media (max-width: 80rem) { .site-nav-item[data-wide] .site-nav-groups { display: grid; grid-template-columns: repeat(2, auto); gap: 1rem 1.75rem; } }

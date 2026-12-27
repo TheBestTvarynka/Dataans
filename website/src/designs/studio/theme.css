@@ -1,0 +1,81 @@
+@import '@fontsource-variable/onest/index.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+:root {
+  --font-body: 'Onest Variable', system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --radius: 10px;
+  --c-bg: #1a1c28;
+  --c-panel: #232634;
+  --c-surface: #303446;
+  --c-ink: #eceef8;
+  --c-muted: #a9afc6;
+  --c-line: #383d52;
+  --c-accent: #f2b97e;
+  --c-on-accent: #241a10;
+  --c-nav: #1a1c28;
+  --c-sidebar: #1d1f2c;
+  --c-heading: #fff;
+  --c-code: #f2b97e;
+}
+:root[data-theme='light'] {
+  --c-bg: #fdfcfe;
+  --c-panel: #fff;
+  --c-surface: #f1edf6;
+  --c-ink: #26233a;
+  --c-muted: #615c76;
+  --c-line: #e0d9ea;
+  --c-accent: #6a4c93;
+  --c-on-accent: #fff;
+  --c-nav: #fdfcfe;
+  --c-sidebar: #f8f5fb;
+  --c-heading: #1c1930;
+  --c-code: #9a4a12;
+}
+
+/* Docs pages. */
+.sl-markdown-content, .sidebar-pane { font-feature-settings: 'ss01'; }
+h1#_top { font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 650; letter-spacing: -0.03em; color: var(--c-heading); }
+.sl-markdown-content { line-height: 1.7; }
+.sl-markdown-content :is(h2, h3, h4) { color: var(--c-heading); font-weight: 650; letter-spacing: -0.02em; }
+.sl-markdown-content h2 { font-size: 1.75rem; }
+.sl-markdown-content h3 { font-size: 1.3rem; }
+.sl-markdown-content h2:not(:first-child) { margin-top: 3rem; }
+.sl-markdown-content a:not(:where(.not-content *)) { text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+.sl-markdown-content a:not(:where(.not-content *)):hover { text-decoration-thickness: 2px; }
+.sl-markdown-content code:not(:where(.not-content *)) { padding: 0.12em 0.4em; border-radius: 5px; color: var(--c-code); font-size: 0.88em; }
+.sl-markdown-content img:not(:where(.not-content *)) { border: 1px solid var(--c-line); box-shadow: 0 20px 48px -20px rgb(20 14 40 / 0.45); }
+
+.sl-markdown-content table:not(:where(.not-content *)) { border-collapse: separate; border-spacing: 0; border: 1px solid var(--c-line); border-radius: var(--radius); overflow: hidden; font-size: 0.95rem; }
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) { padding: 0.65rem 0.9rem !important; border-bottom: 1px solid var(--c-line); }
+.sl-markdown-content th:not(:where(.not-content *)) { background: var(--c-surface); color: var(--c-heading); font-weight: 600; }
+.sl-markdown-content tr:last-child td:not(:where(.not-content *)) { border-bottom: 0; }
+
+.starlight-aside { border: 0; border-radius: var(--radius); padding: 1.1rem 1.25rem; }
+.starlight-aside--note { --a: #829edd; }
+.starlight-aside--tip { --a: #45b897; }
+.starlight-aside--caution { --a: #eeaf6e; }
+.starlight-aside--danger { --a: #e78284; }
+.starlight-aside { background: color-mix(in srgb, var(--a) 15%, var(--c-bg)); color: var(--c-ink); }
+.starlight-aside__title { color: var(--c-heading); font-weight: 650; }
+.starlight-aside__icon { color: var(--a); }
+
+.sidebar-pane .large { font-size: 0.95rem; font-weight: 650; color: var(--c-heading); }
+.sidebar-pane ul ul { border: 0; padding-inline-start: 0; }
+.sidebar-pane ul ul li { border: 0; padding-inline-start: 0; }
+.sidebar-pane .top-level a, .sidebar-pane ul ul a { padding: 0.36rem 0.75rem; border-radius: 8px; color: var(--c-muted); font-size: 0.93rem; }
+.sidebar-pane ul ul a:hover { background: var(--c-surface); color: var(--c-heading); }
+.sidebar-pane ul ul a[aria-current='page'], .sidebar-pane ul ul a[aria-current='page']:is(:hover, :focus) { background: #70628a; color: #fff; font-weight: 600; }
+.pagination-links a { border-radius: 14px; box-shadow: none; background: var(--c-panel); }
+.pagination-links a:hover { border-color: var(--c-accent); }
+
+/* Header, shared by the docs and the landing page. */
+.site-title { gap: 0.65rem; color: var(--c-heading); font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+.site-title img { height: 1.9rem; width: auto; border-radius: 7px; }
+.site-nav-groups { border-radius: 14px; box-shadow: 0 24px 60px -12px rgb(10 6 30 / 0.45); }
+
+pre.mermaid :is(.node, .cluster, .actor, rect) { filter: none !important; }
+@media (max-width: 50rem) { .sl-markdown-content table:not(:where(.not-content *)) { display: block; overflow-x: auto; } }
+
+:root[data-theme='light'] .starlight-aside :not(pre) > code { background: var(--c-bg); }

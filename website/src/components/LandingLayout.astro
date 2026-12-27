@@ -1,0 +1,28 @@
+---
+/** The HTML document of the landing page. Every design puts its own content inside. */
+import '../styles/landing.css';
+import '@design/theme.css';
+
+interface Props { title?: string; description?: string }
+const {
+  title = 'Dataans: Markdown notes, grouped into spaces',
+  description = 'Dataans is a free, open source and local-first desktop app for small Markdown notes, with end-to-end encrypted sync.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.png" />
+    <script is:inline>
+      document.documentElement.dataset.theme =
+        localStorage.getItem('starlight-theme') ||
+        (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    </script>
+  </head>
+  <body class="landing"><slot /></body>
+</html>

@@ -1,0 +1,18 @@
+---
+/** The menu of the landing page on small screens, where the drop-down menus do not fit. */
+import { pageUrl, sections } from '../data/nav';
+---
+
+<details class="landing-menu">
+  <summary>Menu</summary>
+  <div class="landing-menu-panel">
+    {
+      sections.map((section) => (
+        <div>
+          <a class="landing-menu-section" href={section.base}>{section.label}</a>
+          {section.groups.flatMap((group) => group.pages).map((page) => <a href={pageUrl(page.slug)}>{page.label}</a>)}
+        </div>
+      ))
+    }
+  </div>
+</details>

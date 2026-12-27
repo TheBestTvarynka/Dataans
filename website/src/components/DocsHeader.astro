@@ -1,0 +1,19 @@
+---
+/** The header of all documentation pages: logo, main menu, search and theme switch. */
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+
+import { REPO } from '../data/landing';
+import SiteNav from './SiteNav.astro';
+import ThemeToggle from './ThemeToggle.astro';
+---
+
+<div class="docs-header">
+  <div class="docs-header-title"><SiteTitle /></div>
+  <SiteNav />
+  <div class="docs-header-tools">
+    <Search />
+    <a class="docs-header-github" href={REPO}>GitHub</a>
+    <ThemeToggle />
+  </div>
+</div>

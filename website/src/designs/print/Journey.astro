@@ -1,0 +1,79 @@
+---
+/** Figure: the way of a note from one device to another. The note is readable only on the devices. */
+const cipher = [
+  [0, 14, 5, 22, 9, 8, 30], [0, 26, 7, 10, 18, 27], [0, 9, 21, 12, 6, 40], [0, 33, 5, 16, 24, 10], [0, 12, 8, 28, 15, 25],
+];
+---
+
+<figure>
+  <ol>
+    <li>
+      <svg viewBox="0 0 260 170" aria-hidden="true">
+        <path class="way" d="M178 85H260" />
+        <g class="screen"><path d="M22 20h156v106H22z" /><path d="M78 126v16M122 126v16M60 142h80" /></g>
+        <path class="note" d="M44 40h112v64H44z" />
+        <path class="text" d="M56 56h48M56 70h84M56 82h66" />
+      </svg>
+      <div><b>You write a note</b><p>It is saved on your computer first. The app works without the internet.</p></div>
+    </li>
+    <li>
+      <svg viewBox="0 0 260 170" aria-hidden="true">
+        <path class="way" d="M0 85H50M210 85H260" />
+        <path class="note" d="M50 40h76v90H50z" />
+        <path class="text" d="M62 60h34M62 76h52M62 90h44M62 104h50" />
+        <path class="field" d="M126 40h84v90h-84z" />
+        <g class="code">{cipher.slice(0, 5).map((row, y) => { let x = 138; return row.slice(1).map((w) => { const at = x; x += w * 0.62 + 4; return at < 194 ? <path d={`M${at} ${57 + y * 14}h${Math.min(w * 0.62, 198 - at)}`} /> : null; }); })}</g>
+        <path class="cut" d="M126 26v118" />
+      </svg>
+      <div><b>The app encrypts it</b><p>The key is made from the group name and password. The key never leaves your devices.</p></div>
+    </li>
+    <li>
+      <svg viewBox="0 0 260 170" aria-hidden="true">
+        <path class="way" d="M0 85H62M198 85H260" />
+        {[24, 66, 108].map((y) => (
+          <g>
+            <path class="field" d={`M62 ${y}h136v36H62z`} />
+            <g class="code"><path d={`M76 ${y + 13}h18M100 ${y + 13}h9M115 ${y + 13}h26M76 ${y + 24}h9M91 ${y + 24}h22M119 ${y + 24}h13`} /></g>
+            <circle class="lamp" cx="182" cy={y + 18} r="3.6" />
+          </g>
+        ))}
+      </svg>
+      <div><b>The server stores it</b><p>It keeps the encrypted data and passes it on. It has no key, so it cannot read your notes.</p></div>
+    </li>
+    <li>
+      <svg viewBox="0 0 260 170" aria-hidden="true">
+        <path class="way" d="M0 85H64" />
+        <path class="tip" d="M54 78l10 7-10 7" />
+        <g class="screen"><path d="M72 30h140v92H72z" /><path d="M52 138h180l-14-16H66z" /></g>
+        <path class="note" d="M90 46h104v58H90z" />
+        <path class="text" d="M102 60h44M102 74h78M102 86h60" />
+      </svg>
+      <div><b>Your other device reads it</b><p>It knows the group password, so it makes the same key and opens the note.</p></div>
+    </li>
+  </ol>
+  <figcaption><i>Fig. 4.</i> The way of a note to another device. Blue parts are encrypted.</figcaption>
+</figure>
+
+<style>
+  ol { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; margin: 0; padding: 0; }
+  svg { display: block; width: 100%; height: auto; fill: none; stroke-width: 1.6; }
+  .screen path { stroke: var(--c-ink); fill: var(--c-bg); }
+  .note { fill: var(--c-bg); stroke: var(--c-ink); }
+  .text path, .text { stroke: var(--c-ink); stroke-width: 3; }
+  .field { fill: var(--c-field); stroke: var(--c-field); stroke-width: 1; }
+  .code path { stroke: #fff; stroke-width: 3; }
+  .way, .cut, .tip { stroke: var(--c-mark); }
+  .cut { stroke-width: 2; stroke-dasharray: 5 4; }
+  .lamp { fill: #fff; }
+  li > div { padding: 0.75rem 1.5rem 0 0; }
+  b { font: 600 1.2rem/1.3 var(--font-display); }
+  p { margin-top: 0.35rem !important; color: var(--c-muted); font-size: 0.975rem; line-height: 1.5; }
+  figcaption { margin-top: 1.5rem; color: var(--c-muted); font-size: 0.9375rem; }
+  figcaption i { font-family: var(--font-display); }
+  @media (max-width: 60rem) {
+    ol { grid-template-columns: 1fr; gap: 1.25rem; }
+    li { display: grid; grid-template-columns: minmax(7rem, 14rem) 1fr; gap: 1.25rem; align-items: center; }
+    li > div { padding: 0; }
+  }
+  @media (max-width: 36rem) { li { grid-template-columns: 7rem 1fr; } }
+</style>

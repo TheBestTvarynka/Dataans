@@ -1,0 +1,56 @@
+@import './nav.css';
+
+/* Maps design tokens to the Starlight variables. A design only sets the tokens in its `theme.css`. */
+:root, :root[data-theme='light'] {
+  --sl-font: var(--font-body);
+  --sl-font-mono: var(--font-mono);
+  --sl-color-bg: var(--c-bg);
+  --sl-color-bg-nav: var(--c-nav, var(--c-bg));
+  --sl-color-bg-sidebar: var(--c-sidebar, var(--c-bg));
+  --sl-color-bg-inline-code: var(--c-surface);
+  --sl-color-hairline: var(--c-line);
+  --sl-color-hairline-light: var(--c-line);
+  --sl-color-hairline-shade: var(--c-line);
+  --sl-color-text: var(--c-ink);
+  --sl-color-white: var(--c-ink);
+  --sl-color-gray-1: var(--c-ink);
+  --sl-color-gray-2: var(--c-ink);
+  --sl-color-gray-3: var(--c-muted);
+  --sl-color-gray-4: var(--c-muted);
+  --sl-color-gray-5: var(--c-line);
+  --sl-color-gray-6: var(--c-surface);
+  --sl-color-text-accent: var(--c-accent);
+  --sl-color-text-invert: var(--c-on-accent);
+  --sl-color-accent: var(--c-accent);
+  --sl-color-accent-high: var(--c-accent);
+  --sl-color-accent-low: var(--c-surface);
+  --sl-content-width: 46rem;
+  --sl-nav-height: 4rem;
+}
+.sl-markdown-content :where(h1, h2, h3, h4), h1#_top { font-family: var(--font-display); }
+.sl-markdown-content img { border-radius: var(--radius); }
+/* Wide tables scroll inside the page and do not widen it. */
+.sl-markdown-content table { display: block; max-width: 100%; overflow-x: auto; }
+
+.docs-header { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; height: 100%; }
+.docs-header-title { flex: none; }
+.docs-header .site-nav { margin-inline-end: auto; }
+.docs-header-tools { display: flex; align-items: center; gap: 0.5rem; }
+.docs-header-github { padding: 0.5rem 0.6rem; color: var(--c-ink); font-size: 0.95rem; text-decoration: none; }
+.docs-header-github:hover { text-decoration: underline; }
+@media (max-width: 72rem) { .docs-header-github { display: none; } }
+@media (max-width: 58rem) { .docs-header .site-nav { display: none; } }
+/* Leave space for the Starlight menu button. */
+@media (max-width: 50rem) { .docs-header { padding-inline-end: 2.75rem; } }
+
+/* Mermaid draws diagrams with its own colors, so repaint them with the design tokens. */
+pre.mermaid { overflow-x: auto; margin-block: 1.5rem; padding: 1.25rem; border: 1px solid var(--c-line); border-radius: var(--radius); background: var(--c-panel); text-align: center; }
+pre.mermaid svg { font-family: var(--font-body) !important; }
+pre.mermaid :is(.node, .actor, .cluster) :is(rect, circle, ellipse, polygon, path), pre.mermaid rect.actor { fill: var(--c-surface) !important; stroke: var(--c-accent) !important; }
+pre.mermaid .cluster rect { fill: transparent !important; stroke: var(--c-line) !important; }
+pre.mermaid :is(.nodeLabel, .edgeLabel, .cluster-label, .messageText, .actor, .noteText, .loopText, .labelText, span, p) { color: var(--c-ink) !important; }
+pre.mermaid :is(text, tspan) { fill: var(--c-ink) !important; stroke: none !important; }
+pre.mermaid :is(.flowchart-link, .edgePath path, .messageLine0, .messageLine1, .actor-line, .relationshipLine, .transition) { stroke: var(--c-muted) !important; }
+pre.mermaid :is(.marker, .arrowheadPath, #arrowhead path) { fill: var(--c-muted) !important; stroke: var(--c-muted) !important; }
+pre.mermaid :is(.edgeLabel, .edgeLabel p, .labelBkg) { background-color: var(--c-panel) !important; }
+pre.mermaid :is(rect.note, .note rect) { fill: var(--c-surface) !important; stroke: var(--c-line) !important; }

@@ -1,0 +1,24 @@
+---
+/** Switches between light and dark. It shares the saved choice with the Starlight theme picker. */
+---
+
+<button class="theme-toggle" type="button" aria-label="Switch between light and dark theme">
+  <svg class="theme-toggle-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4.2" />
+    <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" />
+  </svg>
+  <svg class="theme-toggle-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+    <path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2Z" />
+  </svg>
+</button>
+
+<script>
+  document.querySelectorAll('.theme-toggle').forEach((button) =>
+    button.addEventListener('click', () => {
+      const root = document.documentElement;
+      const theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      root.dataset.theme = theme;
+      localStorage.setItem('starlight-theme', theme);
+    }),
+  );
+</script>

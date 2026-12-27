@@ -1,0 +1,39 @@
+---
+/**
+ * The main menu: one item per section, each with a drop-down list of its pages.
+ *
+ * It is used by both the landing page and the docs header. Designs restyle it with the `site-nav*` classes.
+ */
+import { pageUrl, sections } from '../data/nav';
+
+const path = Astro.url.pathname;
+---
+
+<nav class="site-nav" aria-label="Main">
+  {
+    sections.map((section) => (
+      <div class="site-nav-item" data-wide={section.groups.length > 1 ? '' : undefined}>
+        <a class="site-nav-link" href={section.base} aria-current={path.startsWith(section.base) ? 'true' : undefined}>
+          {section.label}
+          <svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true">
+            <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+        </a>
+        <div class="site-nav-panel">
+          <div class="site-nav-groups">
+            {section.groups.map((group) => (
+              <div class="site-nav-group">
+                {section.groups.length > 1 && <span class="site-nav-title">{group.label}</span>}
+                {group.pages.map((page) => (
+                  <a href={pageUrl(page.slug)} aria-current={path === pageUrl(page.slug) ? 'page' : undefined}>
+                    {page.label}
+                  </a>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    ))
+  }
+</nav>

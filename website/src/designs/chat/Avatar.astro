@@ -1,0 +1,17 @@
+---
+/** A picture of a "space": simple geometric shapes, like the avatars in the app. */
+interface Props { kind: string; size?: number }
+const { kind, size = 44 } = Astro.props;
+---
+
+<svg class="avatar" viewBox="0 0 44 44" width={size} height={size} aria-hidden="true">
+  <defs><clipPath id="avatar-clip"><rect width="44" height="44" rx="13" /></clipPath></defs>
+  <g clip-path="url(#avatar-clip)">
+    {kind === 'overview' && <><path fill="#109b79" d="M0 0h44v44H0z" /><path fill="#f3ea6d" d="M0 0 44 44H26L0 18z" /><path fill="#ffb27a" d="M0 18v26h26z" /></>}
+    {kind === 'features' && <><path fill="#ffcf5c" d="M0 0h44v44H0z" /><path fill="#ec7a4b" d="M0 0h22v22H0z" /><circle cx="33" cy="11" r="8" fill="#1b5a50" /><path fill="#1b5a50" d="M0 44a22 22 0 0 1 22-22v22z" /><path fill="#fff6e6" d="m33 25 9 17H24z" /></>}
+    {kind === 'why' && <><path fill="#f28f79" d="M0 0h44v44H0z" /><circle cx="22" cy="26" r="13" fill="#ffe1a8" /><path fill="#17494a" d="M0 32c12-7 30 5 44-3v15H0z" /></>}
+    {kind === 'code' && <><path fill="#123f45" d="M0 0h44v44H0z" /><path d="m17 13-9 9 9 9M27 13l9 9-9 9" fill="none" stroke="#7fe0b1" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" /></>}
+    {kind === 'download' && <><path fill="#8fd6b0" d="M0 0h44v44H0z" /><path fill="#123f45" d="M17 0h10v18h9L22 32 8 18h9z" /><path fill="#ffb27a" d="M0 36h44v8H0z" /></>}
+    {kind === 'try' && <><path fill="#ffb27a" d="M0 0h44v44H0z" /><path fill="#fffaf0" d="M8 10h28v18H20l-8 8v-8H8z" /><path stroke="#ec7a4b" stroke-width="3" stroke-linecap="round" d="M14 16h16M14 22h9" /></>}
+  </g>
+</svg>

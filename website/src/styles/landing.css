@@ -1,0 +1,18 @@
+@import './nav.css';
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-theme='light'] { color-scheme: light; }
+body.landing { margin: 0; background: var(--c-bg); color: var(--c-ink); font: 1.0625rem/1.6 var(--font-body); overflow-x: clip; }
+.landing :where(h1, h2, h3, p, ul, figure) { margin: 0; }
+.landing :where(h1, h2, h3) { font-family: var(--font-display); line-height: 1.1; text-wrap: balance; }
+.landing :where(p) { text-wrap: pretty; }
+.landing :where(a) { color: inherit; }
+.landing :where(img, svg) { max-width: 100%; }
+.landing-menu { display: none; position: relative; }
+.landing-menu summary { min-height: 2.5rem; padding: 0.5rem 0.75rem; cursor: pointer; }
+.landing-menu-panel { position: absolute; z-index: 50; right: 0; width: min(18rem, 86vw); max-height: 75vh; overflow: auto; padding: 1rem 1.25rem; border: 1px solid var(--c-line); border-radius: var(--radius); background: var(--c-panel); }
+.landing-menu-panel a { display: block; padding: 0.35rem 0; text-decoration: none; }
+.landing-menu-section { margin-top: 0.5rem; font-weight: 700; }
+@media (max-width: 52rem) { .landing .site-nav { display: none; } .landing-menu { display: block; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -1,0 +1,93 @@
+/*
+ * "Stripes": a geometric poster built from the app icon.
+ * The icon is a square cut by a diagonal into green, yellow and sand. The whole site uses the same three fields.
+ */
+@import '@fontsource-variable/archivo/standard.css';
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+:root {
+  --font-body: 'Archivo Variable', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Archivo Variable', 'Arial Black', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --radius: 0px;
+
+  /* The poster at night: a green-black ground, bright shapes. */
+  --c-bg: #07130f;
+  --c-nav: #07130f;
+  --c-sidebar: #0a1a14;
+  --c-panel: #0d2019;
+  --c-surface: #153026;
+  --c-ink: #f3f2df;
+  --c-muted: #a9baaf;
+  --c-line: #27463a;
+  --c-accent: #eeec6c;
+  --c-on-accent: #0b2019;
+
+  /* The three inks of the icon. They are the same in both themes. */
+  --green: #14ad87;
+  --yellow: #eeec6c;
+  --sand: #cbb88f;
+  --night: #0b2019;
+  --paper: #fffef6;
+}
+:root[data-theme='light'] {
+  --c-bg: #fff;
+  --c-nav: #fff;
+  --c-sidebar: #f4efe2;
+  --c-panel: #fff;
+  --c-surface: #f1ecdd;
+  --c-ink: #0b2019;
+  --c-muted: #4b5d55;
+  --c-line: #d9d0b8;
+  --c-accent: #086a52;
+  --c-on-accent: #fff;
+  --green: #109b79;
+}
+
+/* Header, shared with the landing page. */
+.site-nav-link { font-weight: 650; }
+.site-nav-groups { border: 0; border-top: 6px solid var(--yellow); box-shadow: 10px 10px 0 var(--green); outline: 1px solid var(--c-line); }
+.site-nav-title { color: var(--c-ink); font-weight: 750; }
+
+/* Documentation pages. */
+.page > header.header { border-bottom: 0; }
+.page > header.header::after { content: ''; position: absolute; inset: auto 0 0; height: 5px; background: linear-gradient(116deg, var(--sand) 0 33%, var(--yellow) 33% 66%, var(--green) 66%); }
+.site-title { color: var(--c-ink) !important; font-size: 1.35rem; font-weight: 850; font-stretch: 118%; }
+.site-title img { width: 2.1rem; height: 2.1rem; }
+
+.sl-markdown-content :where(h2, h3, h4), h1#_top { font-weight: 850; font-stretch: 112%; line-height: 1.12; text-wrap: balance; }
+h1#_top { font-size: clamp(2.3rem, 4.6vw, 3.6rem); font-weight: 900; font-stretch: 122%; }
+.sl-markdown-content h2 { margin-top: 3.2rem; font-size: 1.75rem; }
+.sl-markdown-content h2::before { content: ''; display: block; width: 3.4rem; height: 0.6rem; margin-bottom: 0.9rem; background: linear-gradient(128deg, var(--sand) 0 32%, var(--yellow) 32% 68%, var(--green) 68%); }
+.sl-markdown-content h3 { font-size: 1.28rem; }
+.sl-markdown-content a:not(:where(.not-content *)) { text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
+.sl-markdown-content img { border: 1px solid var(--c-line); box-shadow: 10px 10px 0 var(--sand); }
+:root[data-theme='dark'] .sl-markdown-content img { box-shadow: 10px 10px 0 var(--green); }
+
+/* The title block: the icon's diagonal cuts the right corner of the page. */
+.content-panel:first-of-type { position: relative; overflow: clip; border-bottom: 0; }
+.content-panel:first-of-type::after { content: ''; position: absolute; z-index: -1; inset: 0 0 0 auto; width: 15rem; background: linear-gradient(to top right, transparent 50%, var(--yellow) 50% 62%, var(--green) 62%); }
+@media (max-width: 60rem) { .content-panel:first-of-type::after { width: 6rem; opacity: 0.9; } }
+.content-panel + .content-panel { border-top: 1px solid var(--c-line); }
+
+.sidebar-content a[aria-current='page'] { background: var(--green) !important; color: var(--night) !important; font-weight: 750; box-shadow: inset 7px 0 0 var(--yellow); padding-inline-start: 1.1rem; }
+.sidebar-content .group-label span { font-weight: 800; }
+starlight-toc a[aria-current='true'] { color: var(--c-accent); font-weight: 700; }
+
+.sl-markdown-content code:not(:where(.expressive-code *, pre *)) { padding: 0.12em 0.36em; background: var(--c-surface); color: var(--c-ink); font-size: 0.88em; }
+.expressive-code .frame { box-shadow: none; }
+.sl-markdown-content table { border-collapse: collapse; }
+.sl-markdown-content :is(th, td) { padding: 0.65rem 0.8rem; border-bottom: 1px solid var(--c-line); vertical-align: top; }
+.sl-markdown-content th { border-bottom: 0; background: var(--c-ink); color: var(--c-bg); font-weight: 750; }
+@media (max-width: 40rem) { .sl-markdown-content table { display: block; overflow-x: auto; } }
+
+.starlight-aside { border: 0; padding: 1.1rem 1.3rem 1.1rem 2.1rem; background: linear-gradient(170deg, var(--mark) 0 0.95rem, transparent 0) no-repeat, linear-gradient(var(--mark), var(--mark)) 0 0 / 0.75rem 100% no-repeat, var(--c-surface); background-size: 0 0, 0.75rem 100%, auto; color: var(--c-ink); }
+.starlight-aside--note { --mark: var(--green); }
+.starlight-aside--tip { --mark: var(--yellow); }
+.starlight-aside--caution { --mark: var(--sand); }
+.starlight-aside--danger { --mark: #e0502f; }
+.starlight-aside__title { color: var(--c-ink); font-weight: 800; }
+pre.mermaid { border: 0 !important; border-radius: 0 !important; background: var(--c-panel); outline: 1px solid var(--c-line); }
+.pagination-links a { border: 0; background: var(--c-surface); box-shadow: none; }
+.pagination-links a:hover { background: var(--yellow); }
+.pagination-links a:hover, .pagination-links a:hover * { color: var(--night); }

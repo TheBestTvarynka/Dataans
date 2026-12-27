@@ -1,0 +1,100 @@
+---
+/** A small poster for every feature, made from the shapes and the inks of the app icon. */
+interface Props { id: string }
+const { id } = Astro.props;
+---
+
+<svg class="art" viewBox="0 0 360 240" aria-hidden="true">
+  {id === 'quake' && (
+    <Fragment>
+      <path class="k" d="M0 0h360v26H0z" />
+      <g class="move">
+        <path class="s" d="M70 26h220v124H70z" />
+        <path class="g" d="M70 26h220v124z" />
+        <path class="w" d="M70 26h34l186 105v19h-34L70 45z" />
+      </g>
+      <path class="k" d="M140 178h80v62h-80z" />
+      <path class="y" d="M158 196h20v5h-13v7h11v5h-11v11h-7zM184 201q2-6 9-6 9 0 9 8 0 5-6 10l-5 5h11v6h-19v-5l9-9q4-3 4-6 0-3-3-3t-4 3z" />
+    </Fragment>
+  )}
+  {id === 'markdown' && (
+    <Fragment>
+      <path class="s" d="M122 24h40l-32 192H90z" />
+      <path class="y" d="M212 24h40l-32 192h-40z" />
+      <path class="k" d="M72 74h212l-7 36H65z" />
+      <path class="w" d="M62 134h212l-7 36H55z" />
+      <path class="y" d="M212 24h40l-8.300 50h-40z" />
+      <path class="s" d="M116 110h40l-4 24h-40z" />
+    </Fragment>
+  )}
+  {id === 'code' && (
+    <Fragment>
+      <path class="g" d="M112 40v44l-46 36 46 36v44L18 120z" />
+      <path class="s" d="M248 40v44l46 36-46 36v44l94-80z" />
+      <path class="y" d="M194 16h42l-70 208h-42z" />
+    </Fragment>
+  )}
+  {id === 'files' && (
+    <Fragment>
+      <path class="g" d="M170 20h130v170H170z" />
+      <path class="y" d="M118 36h130v170H118z" />
+      <path class="w" d="M64 52h96l36 36v136H64z" />
+      <path class="k" d="M160 52v36h36z" />
+      <path class="g" d="M64 224l52-66 34 40 18-20 28 46z" />
+      <circle class="y" cx="96" cy="118" r="17" />
+    </Fragment>
+  )}
+  {id === 'search' && (
+    <Fragment>
+      <path class="s" d="M222 142l110 98h-62l-80-70z" />
+      <circle class="g" cx="152" cy="108" r="96" />
+      <path class="y" d="M84.100 40.100A96 96 0 0 0 219.900 175.900z" />
+      <path class="k" d="M100 74h72v14h-72zM100 102h104v14H100zM100 130h50v14h-50z" />
+    </Fragment>
+  )}
+  {id === 'history' && (
+    <Fragment>
+      <path class="s" d="M36 24h150v96H36z" />
+      <path class="w" d="M80 60h150v96H80z" />
+      <path class="g" d="M124 96h150v96H124z" />
+      <path class="k" d="M168 132h150v96H168z" />
+      <path class="y" d="M168 132h40l110 70v26h-40L168 158z" />
+    </Fragment>
+  )}
+  {id === 'groups' && (
+    <Fragment>
+      <path class="k" d="M96 74l150 20-60 92z" opacity=".35" />
+      <g><path class="y" d="M28 20h108v108H28z" /><path class="k" d="M28 20h108v108z" /></g>
+      <g><path class="s" d="M208 40h108v108H208z" /><path class="w" d="M208 40h108v108z" /></g>
+      <g><path class="k" d="M120 124h108v108H120z" /><path class="y" d="M120 124h108v108z" /></g>
+    </Fragment>
+  )}
+  {id === 'encryption' && (
+    <Fragment>
+      <path fill="currentColor" d="M116 112V84a64 64 0 0 1 128 0v28h-32V84a32 32 0 0 0-64 0v28z" />
+      <path class="w" d="M88 104h184v124H88z" />
+      <path class="g" d="M88 104h184v124z" />
+      <path class="y" d="M88 104h40l144 97v27h-40L88 131z" />
+      <path class="k" d="M180 142a16 16 0 0 1 9 29l7 29h-32l7-29a16 16 0 0 1 9-29z" />
+    </Fragment>
+  )}
+  {id === 'purge' && (
+    <Fragment>
+      <path class="s" d="M60 24h130L60 154z" />
+      <path class="y" d="M206 36v116L90 152z" />
+      <path class="g" d="M232 96l66 14-52 52z" />
+      <path class="s" d="M150 176l46 10-34 32z" />
+      <path class="g" d="M96 180l28 30-36 8z" />
+      <path class="y" d="M254 184l34 12-24 24z" />
+      <path class="s" d="M306 172l20 20-24 4z" />
+    </Fragment>
+  )}
+</svg>
+
+<style>
+  .art { display: block; width: 100%; height: auto; }
+  .g { fill: var(--green); } .y { fill: var(--yellow); } .s { fill: var(--sand); } .k { fill: var(--night); } .w { fill: var(--paper); }
+  .move { transition: transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  :global(a:hover) .move { transform: translateY(-14px); }
+  @media (prefers-reduced-motion: reduce) { .move { transition: none; } }
+</style>

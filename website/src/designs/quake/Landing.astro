@@ -1,0 +1,257 @@
+---
+import { Image } from 'astro:assets';
+import filesShot from '../../assets/app/stats-files.png';
+import groupsShot from '../../assets/app/groups.png';
+import historyShot from '../../assets/app/note-history.png';
+import markdownShot from '../../assets/app/markdown.png';
+import searchShot from '../../assets/app/search.png';
+import logo from '../../assets/logo.png';
+import LandingLayout from '../../components/LandingLayout.astro';
+import LandingMenu from '../../components/LandingMenu.astro';
+import SiteNav from '../../components/SiteNav.astro';
+import ThemeToggle from '../../components/ThemeToggle.astro';
+import { RELEASES, REPO, code, downloads, features, hero, motivation, releaseNote, sourceLinks } from '../../data/landing';
+import { pageUrl, sections } from '../../data/nav';
+import Desk from './Desk.astro';
+import Panel from './Panel.astro';
+
+const screens = [
+  { id: 'markdown', label: 'Markdown', src: markdownShot, text: 'Headings, lists, tables, quotes and code in one note.' },
+  { id: 'search', label: 'Search', src: searchShot, text: 'Results appear on the left, in place of the spaces.' },
+  { id: 'files', label: 'Side panel', src: filesShot, text: 'All files, images and links of a space in one list.' },
+  { id: 'groups', label: 'Groups', src: groupsShot, text: 'Every space belongs to a group. A device sees only its groups.' },
+  { id: 'history', label: 'History', src: historyShot, text: 'Every edit of a note, from the first text to the last one.' },
+];
+// The same demo data as in the screenshots.
+const tree = [
+  ['', 'your computer'],
+  ['├── ', 'Personal', 'group'],
+  ['│   ├── ', 'Rust snippets'],
+  ['│   │   ├── ', 'How fast is BufReader?', 'note'],
+  ['│   │   └── ', 'Try on the weekend', 'note'],
+  ['│   ├── ', 'Carpathians trip'],
+  ['│   └── ', 'Recipes'],
+  ['├── ', 'Work', 'group'],
+  ['│   ├── ', 'API ideas'],
+  ['│   └── ', 'Team notes'],
+  ['└── ', 'Homelab', 'group'],
+];
+---
+<LandingLayout>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <a class="brand" href="/"><Image src={logo} alt="" width={28} height={28} />Dataans</a>
+    <SiteNav />
+    <div class="tools"><a class="gh" href={REPO}>GitHub</a><ThemeToggle /><LandingMenu /></div>
+  </header>
+  <main id="main">
+    <section class="hero wrap">
+      <div class="intro">
+        <h1>{hero.title}</h1>
+        <p>{hero.text}</p>
+        <p class="actions"><a class="cta" href="#download">Download</a><a href="/manual/first-steps/">Read the first steps</a></p>
+      </div>
+      <button class="key" id="key" type="button" aria-controls="app-window" aria-expanded="true">
+        <span class="cap"><span>F2</span></span>
+        <span class="hint">Press <b>F2</b> to <span id="verb">hide</span> the app</span>
+      </button>
+    </section>
+    <div class="wrap"><Desk /></div>
+
+    <section class="wrap" aria-labelledby="features">
+      <h2 id="features">What it can do</h2>
+      <dl class="man">
+        {features.map((f) => (
+          <div><dt><a href={f.href}>{f.title}</a></dt><dd>{f.text}</dd></div>
+        ))}
+      </dl>
+      <p class="after"><a href="/product/features/">See all features</a></p>
+    </section>
+
+    <section class="wrap screens" aria-label="Screenshots">
+      {screens.map((s, i) => <input type="radio" name="screen" id={`s-${s.id}`} checked={i === 0} class={`r${i}`} />)}
+      <div class="tabbar">{screens.map((s, i) => <label for={`s-${s.id}`} class={`l${i}`}>{s.label}</label>)}</div>
+      <div class="view">
+        {screens.map((s, i) => (
+          <figure class={`f${i}`}><figcaption>{s.text}</figcaption><Image src={s.src} widths={[720, 1200, 1800]} sizes="(max-width: 80rem) 94vw, 1180px" alt={`${s.label}: ${s.text}`} loading={i === 0 ? 'eager' : 'lazy'} /></figure>
+        ))}
+      </div>
+    </section>
+
+    <section class="wrap why" aria-labelledby="why">
+      <div>
+        <h2 id="why">{motivation.title}</h2>
+        {motivation.text.map((t) => <p>{t}</p>)}
+        <p class="after"><a href="/product/motivation/">Read the full motivation</a></p>
+      </div>
+      <Panel title="Groups, spaces, notes">
+        <pre class="tree">{tree.map(([line, name, kind]) => <><i>{line}</i><span class={kind}>{name}</span>{'\n'}</>)}</pre>
+      </Panel>
+      <ul class="points">{motivation.points.map((p) => <li><h3>{p.title}</h3><p>{p.text}</p></li>)}</ul>
+    </section>
+
+    <section class="wrap" aria-labelledby="code">
+      <div class="lead"><h2 id="code">{code.title}</h2><p>{code.text}</p></div>
+      <div class="two">
+        <Panel title="Stack">
+          <table class="stack"><tbody>{code.stack.map((s) => <tr><th scope="row">{s.name}</th><td>{s.role}</td></tr>)}</tbody></table>
+        </Panel>
+        <Panel title="Source code">
+          <ul class="src">{sourceLinks.map((l) => <li><a href={l.href}>{l.label}</a><p>{l.text}</p></li>)}</ul>
+        </Panel>
+      </div>
+      <p class="after"><a href="/how-it-works/">Read how it works</a></p>
+    </section>
+
+    <section class="get" id="download" aria-labelledby="get">
+      <div class="wrap">
+        <h2 id="get">Get Dataans</h2>
+        <ul>{downloads.map((d) => <li><a href={RELEASES}><b>{d.os}</b><span>{d.formats}</span><u>Download from GitHub</u></a></li>)}</ul>
+        <p>{releaseNote} <a href="/manual/install/">How to install</a></p>
+      </div>
+    </section>
+  </main>
+  <footer class="foot wrap">
+    {sections.map((s) => (
+      <nav aria-label={s.label}><a class="foot-title" href={s.base}>{s.label}</a>{s.groups.flatMap((g) => g.pages).slice(1, 6).map((p) => <a href={pageUrl(p.slug)}>{p.label}</a>)}</nav>
+    ))}
+    <nav aria-label="Project"><a class="foot-title" href={REPO}>GitHub</a><a href={RELEASES}>Releases</a><a href={`${REPO}/issues`}>Issues</a><a href={`${REPO}/blob/main/LICENSE`}>MIT license</a></nav>
+  </footer>
+</LandingLayout>
+
+<script>
+  const desk = document.getElementById('desk')!;
+  const key = document.getElementById('key')!;
+  const verb = document.getElementById('verb')!;
+  const press = (down: boolean) => key.toggleAttribute('data-down', down);
+  const toggle = () => {
+    const hidden = desk.toggleAttribute('data-hidden');
+    key.setAttribute('aria-expanded', String(!hidden));
+    verb.textContent = hidden ? 'show' : 'hide';
+  };
+  key.addEventListener('click', toggle);
+  addEventListener('keydown', (event) => {
+    if (event.key !== 'F2') return;
+    event.preventDefault();
+    if (event.repeat) return;
+    press(true);
+    toggle();
+  });
+  addEventListener('keyup', (event) => event.key === 'F2' && press(false));
+</script>
+
+<style>
+  :global(body.landing) { font: 1rem/1.6rem var(--font-mono); }
+  :global(html) { scroll-padding-top: 5rem; }
+  .wrap { width: min(100% - 2.5rem, 76rem); margin-inline: auto; }
+  main > .wrap { margin-block-start: 6.4rem; }
+  h1 { font-size: clamp(1.9rem, 1.1rem + 3vw, 3.25rem); letter-spacing: -0.045em; }
+  h2 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.2rem); letter-spacing: -0.035em; }
+  h3 { font-size: 1rem; line-height: 1.6rem; }
+  p { max-width: 66ch; }
+  a:hover { color: var(--c-accent); }
+  .after { margin-top: 1.6rem; }
+  .skip { position: absolute; left: -99rem; z-index: 99; padding: 0.5rem 1rem; background: var(--c-panel); }
+  .skip:focus { left: 1rem; top: 1rem; }
+
+  .top { position: sticky; z-index: 40; top: 0; display: flex; align-items: center; gap: 2ch; height: 4rem; padding-inline: max(1.25rem, calc((100vw - 76rem) / 2)); border-bottom: 1px solid var(--c-line); background: var(--c-bg); }
+  .brand { display: flex; align-items: center; gap: 1ch; font-size: 1.1rem; font-weight: 700; text-decoration: none; }
+  .tools { display: flex; align-items: center; margin-inline-start: auto; }
+  .gh { padding: 0.5rem 1ch; text-decoration: none; }
+
+  main > .hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 2rem 6ch; margin-block: 3.2rem 2rem; }
+  .intro h1 { max-width: 23ch; }
+  .intro p { margin-top: 1.2rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 3ch; }
+  .cta { padding: 0.6rem 2.5ch; background: var(--c-accent); color: var(--c-on-accent); font-weight: 700; text-decoration: none; }
+  .cta:hover { background: var(--c-ink); color: var(--c-bg); }
+
+  .key { display: grid; justify-items: center; gap: 1rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .cap { display: block; width: 8.5rem; height: 8.5rem; padding: 0.45rem 0.9rem 1.5rem; border-radius: 0.9rem; background: linear-gradient(#cf4d22, #a93a15); box-shadow: 0 0.45rem 0 #6e240b, 0 0.5rem 0 1px #0d0b0a; transition: translate 0.07s, box-shadow 0.07s; }
+  .cap span { display: grid; height: 100%; padding: 0.45rem 1.4ch; border-radius: 0.65rem; background: linear-gradient(#ff8a60, #ff7345); color: #1d1310; font-size: 2rem; font-weight: 700; line-height: 1.2; text-align: left; }
+  .key:hover .cap span { background: #ff8f67; }
+  .key:active .cap, .key[data-down] .cap { translate: 0 0.35rem; box-shadow: 0 0.1rem 0 #6e240b, 0 0.15rem 0 1px #0d0b0a; }
+  .hint { padding-top: 0.2rem; color: var(--c-muted); }
+  .hint b { color: var(--c-ink); }
+  #verb { display: inline-block; width: 4ch; color: var(--c-accent); }
+
+  main > .hero + .wrap { margin-top: 0; }
+
+  .man { margin: 1.6rem 0 0; border-top: 1px solid var(--c-line); }
+  .man > div { display: grid; grid-template-columns: 30ch minmax(0, 1fr); gap: 0 4ch; padding: 0.8rem 0; border-bottom: 1px solid var(--c-line); }
+  .man dt { font-weight: 700; }
+  .man dt a { text-decoration-color: var(--c-accent); text-decoration-thickness: 2px; text-underline-offset: 0.3em; }
+  .man dd { margin: 0; max-width: 74ch; }
+  .man > div:hover { background: var(--c-panel); }
+
+  .screens { position: relative; }
+  .screens input { position: absolute; opacity: 0; }
+  .tabbar { display: flex; flex-wrap: wrap; }
+  .tabbar label { padding: 0.6rem 2ch; border: 1px solid transparent; border-bottom: 0; cursor: pointer; }
+  .tabbar label:hover { background: var(--c-surface); }
+  .view { border: 1px solid var(--c-line); background: var(--c-panel); }
+  .view figure { display: none; padding: 1.2rem 2ch 2ch; }
+  .view figcaption { margin-bottom: 1.2rem; }
+  .view img { display: block; width: 100%; height: auto; max-height: 46rem; object-fit: contain; object-position: left top; }
+  .r0:checked ~ .view .f0, .r1:checked ~ .view .f1, .r2:checked ~ .view .f2, .r3:checked ~ .view .f3, .r4:checked ~ .view .f4 { display: block; }
+  .r0:checked ~ .tabbar .l0, .r1:checked ~ .tabbar .l1, .r2:checked ~ .tabbar .l2, .r3:checked ~ .tabbar .l3, .r4:checked ~ .tabbar .l4 { background: var(--c-ice); color: var(--c-bg); font-weight: 700; }
+  .screens input:focus-visible ~ .view { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+
+  .why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44ch); gap: 3.2rem 6ch; }
+  .why p { margin-top: 1.2rem; }
+  .why > :global(.panel) { align-self: start; margin-top: 0.8rem; }
+  .tree { margin: 0; overflow-x: auto; font: inherit; line-height: 1.6rem; }
+  .tree i { color: var(--c-muted); font-style: normal; }
+  .tree .group { color: var(--c-accent); font-weight: 700; }
+  .tree .note { color: var(--c-muted); }
+  .points { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 4ch; padding: 0; list-style: none; }
+  .points li { padding-top: 0.8rem; border-top: 1px solid var(--c-line); }
+  .points h3 { color: var(--c-ice); }
+  .points p { margin-top: 0.4rem; }
+
+  .lead p { margin-top: 1.2rem; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.4rem 4ch; margin-top: 2.8rem; }
+  .stack { width: 100%; border-collapse: collapse; }
+  .stack :is(th, td) { padding: 0.4rem 0; text-align: left; }
+  .stack tr + tr :is(th, td) { border-top: 1px dashed var(--c-line); }
+  .stack td { text-align: right; color: var(--c-muted); }
+  .src { display: grid; gap: 1rem; padding: 0; list-style: none; }
+  .src a { font-weight: 700; text-underline-offset: 0.3em; }
+  .src p { color: var(--c-muted); }
+
+  .get { margin-top: 6.4rem; padding-block: 4rem; background: var(--c-field); color: var(--c-on-field); }
+  .get ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 2rem 0; padding: 0; border: 1px solid; list-style: none; }
+  .get li + li { border-inline-start: 1px solid; }
+  .get li a { display: grid; grid-template-rows: auto 1fr auto; gap: 0.6rem; height: 100%; padding: 1.4rem 2ch; text-decoration: none; }
+  .get li a:hover { background: var(--c-on-field); color: var(--c-field); }
+  .get b { font-size: 1.5rem; line-height: 2rem; }
+  .get u { margin-top: 0.8rem; text-underline-offset: 0.3em; }
+  .get > .wrap > p a:hover { color: inherit; text-decoration-thickness: 2px; }
+  .get :focus-visible { outline-color: currentColor; }
+
+  .foot { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 4ch; padding-block: 3.2rem; }
+  .foot nav { display: grid; align-content: start; }
+  .foot a { padding-block: 0.2rem; text-decoration: none; }
+  .foot a:hover { text-decoration: underline; }
+  .foot-title { margin-bottom: 0.4rem; font-weight: 700; color: var(--c-ice); }
+
+  @media (max-width: 60rem) {
+    .why, .two { grid-template-columns: minmax(0, 1fr); }
+    .man > div { grid-template-columns: 24ch minmax(0, 1fr); gap: 0 2ch; }
+  }
+  @media (max-width: 44rem) {
+    main > .wrap { margin-block-start: 4rem; }
+    main > .hero { grid-template-columns: minmax(0, 1fr); margin-top: 2rem; }
+    .key { grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 2ch; }
+    .cap { width: 5rem; height: 5rem; padding: 0.3rem 0.5rem 0.9rem; }
+    .cap span { padding: 0.3rem 0.8ch; font-size: 1.35rem; }
+    .gh { display: none; }
+    .man > div { grid-template-columns: minmax(0, 1fr); }
+    .points, .get ul { grid-template-columns: minmax(0, 1fr); }
+    .get li + li { border-inline-start: 0; border-top: 1px solid; }
+    .tree { font-size: 0.875rem; }
+    .foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tabbar label { padding-inline: 1.4ch; }
+  }
+  @media (prefers-reduced-motion: reduce) { .cap { transition: none; } }
+</style>

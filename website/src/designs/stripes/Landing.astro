@@ -1,0 +1,262 @@
+---
+import { Image } from 'astro:assets';
+
+import groupsShot from '../../assets/app/groups.png';
+import historyShot from '../../assets/app/note-history.png';
+import mainShot from '../../assets/app/main.png';
+import linksShot from '../../assets/app/stats-links.png';
+import logo from '../../assets/logo.png';
+import LandingLayout from '../../components/LandingLayout.astro';
+import LandingMenu from '../../components/LandingMenu.astro';
+import SiteNav from '../../components/SiteNav.astro';
+import ThemeToggle from '../../components/ThemeToggle.astro';
+import { code, downloads, features, hero, motivation, releaseNote, RELEASES, REPO, sourceLinks, VERSION } from '../../data/landing';
+import { pageUrl, sections } from '../../data/nav';
+import Art from './Art.astro';
+
+/** The color field of every feature tile, row by row. */
+const fields = ['yellow', 'green', 'deep', 'sand', 'deep', 'yellow', 'green', 'sand', 'deep'];
+---
+
+<LandingLayout>
+  <header class="top">
+    <a class="brand" href="/"><Image src={logo} alt="" width={40} height={40} />Dataans</a>
+    <SiteNav />
+    <div class="tools">
+      <a class="github" href={REPO}>GitHub</a>
+      <ThemeToggle />
+      <LandingMenu />
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-field" aria-hidden="true"></div>
+      <div class="hero-text">
+        <h1>{hero.title}</h1>
+        <p>{hero.text}</p>
+        <div class="actions">
+          <a class="button" href={RELEASES}>Download {VERSION}</a>
+          <a class="button plain" href="/manual/first-steps/">Read the first steps</a>
+        </div>
+      </div>
+      <Image class="hero-shot" src={mainShot} alt="The Dataans window: spaces on the left, notes with code and images on the right" widths={[800, 1300, 1800, 2560]} sizes="(max-width: 60rem) 100vw, 64vw" loading="eager" />
+    </section>
+
+    <section class="why">
+      <div class="wrap why-grid">
+        <div>
+          <h2>{motivation.title}</h2>
+          <a class="more" href="/product/motivation/">Read the whole story</a>
+        </div>
+        <div class="why-text">{motivation.text.map((text) => <p>{text}</p>)}</div>
+        <ul class="points">
+          {motivation.points.map((point) => <li><h3>{point.title}</h3><p>{point.text}</p></li>)}
+        </ul>
+      </div>
+    </section>
+
+    <section class="features" aria-labelledby="features-title">
+      <div class="features-head wrap">
+        <h2 id="features-title">What it can do</h2>
+        <a class="more" href="/product/features/">See all features</a>
+      </div>
+      <div class="mosaic">
+        {features.map((feature, index) => (
+          <a class={`tile ${fields[index % fields.length]}`} href={feature.href}>
+            <Art id={feature.id} />
+            <h3>{feature.title}</h3>
+            <p>{feature.text}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="shots">
+      <div class="wrap">
+        <figure class="shot one">
+          <Image src={linksShot} alt="A space with the side panel that lists all links from its notes" widths={[700, 1200, 1800]} sizes="(max-width: 60rem) 92vw, 760px" />
+          <figcaption><h3>Everything in a space, listed</h3><p>The side panel collects files, images, links and deleted notes of the space.</p></figcaption>
+        </figure>
+        <figure class="shot two">
+          <Image src={groupsShot} alt="The list of groups with their colors and spaces" widths={[700, 1200, 1800]} sizes="(max-width: 60rem) 92vw, 700px" />
+          <figcaption><h3>Groups decide what goes where</h3><p>Every space belongs to a group. A device gets only the groups it joined.</p></figcaption>
+        </figure>
+        <figure class="shot three">
+          <Image src={historyShot} alt="The history window with all versions of one note" widths={[700, 1200, 1596]} sizes="(max-width: 60rem) 92vw, 620px" />
+          <figcaption><h3>No edit is lost</h3><p>Open the history of a note to read any of its old versions.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="code">
+      <div class="wrap code-grid">
+        <div class="code-text">
+          <h2>{code.title}</h2>
+          <p>{code.text}</p>
+          <a class="more" href="/how-it-works/">Learn how it works</a>
+        </div>
+        <dl class="stack">
+          {code.stack.map((item) => <div><dt>{item.name}</dt><dd>{item.role}</dd></div>)}
+        </dl>
+        <ul class="sources">
+          {sourceLinks.map((link) => <li><a href={link.href}><h3>{link.label}</h3><p>{link.text}</p></a></li>)}
+        </ul>
+      </div>
+    </section>
+
+    <section class="get" id="download">
+      <div class="wrap">
+        <h2>Download Dataans</h2>
+        <div class="systems">
+          {downloads.map((item) => (
+            <a href={RELEASES}><h3>{item.os}</h3><p>{item.formats}</p><span>Open the release page on GitHub</span></a>
+          ))}
+        </div>
+        <p class="note">{releaseNote}</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <a class="brand" href="/"><Image src={logo} alt="" width={64} height={64} />Dataans</a>
+      {sections.map((section) => (
+        <nav aria-label={section.label}>
+          <a class="foot-title" href={section.base}>{section.label}</a>
+          {section.groups.flatMap((group) => group.pages).slice(1, 7).map((page) => <a href={pageUrl(page.slug)}>{page.label}</a>)}
+        </nav>
+      ))}
+    </div>
+    <p class="wrap legal">Free and open source, <a href={`${REPO}/blob/main/LICENSE`}>MIT license</a>. Made by <a href="https://github.com/TheBestTvarynka">TheBestTvarynka</a>.</p>
+  </footer>
+</LandingLayout>
+
+<style>
+  /* Big fields. At night the grounds go dark and the shapes stay bright. */
+  main, footer, .top { --cut: 7vw; --f-sand: #2a2718; --f-sand-ink: #f3f2df; --f-green: #0b5945; --f-green-ink: #fffef6; --f-deep: #0e251d; --f-deep-ink: #f3f2df; }
+  :global(:root[data-theme='light']) :is(main, footer, .top) { --f-sand: #cbb88f; --f-sand-ink: #0b2019; --f-green: #109b79; --f-green-ink: #041510; --f-deep: #0b2019; --f-deep-ink: #fffef6; }
+
+  .wrap { width: min(80rem, 100% - 2.5rem); margin-inline: auto; }
+  h1, h2, h3 { font-weight: 900; font-stretch: 122%; letter-spacing: -0.015em; }
+  h2 { font-size: clamp(2.3rem, 5.6vw, 4.8rem); line-height: 0.98; }
+  h3 { font-size: 1.45rem; line-height: 1.12; font-stretch: 114%; }
+  .more { display: inline-block; margin-top: 1.5rem; font-weight: 750; font-size: 1.1rem; text-decoration-thickness: 3px; text-underline-offset: 0.3em; }
+  .more:hover { text-decoration-thickness: 6px; }
+  main :focus-visible, footer :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+
+  .top { position: sticky; z-index: 40; top: 0; display: flex; align-items: center; gap: 1.5rem; height: 4rem; padding-inline: max(1.25rem, calc(50vw - 40rem)); background: var(--c-bg); }
+  .brand { display: inline-flex; align-items: center; gap: 0.7rem; font-family: var(--font-display); font-size: 1.4rem; font-weight: 900; font-stretch: 120%; text-decoration: none; }
+  .tools { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
+  .github { padding: 0.5rem; font-weight: 650; text-decoration: none; }
+  .github:hover { text-decoration: underline; }
+
+  .button { display: inline-flex; align-items: center; min-height: 3.4rem; padding: 0.6rem 1.5rem; background: var(--night); color: var(--paper); font-size: 1.1rem; font-weight: 800; text-decoration: none; }
+  .button:hover { background: var(--paper); color: var(--night); }
+  .button.plain { background: transparent; color: inherit; box-shadow: inset 0 0 0 3px currentColor; }
+  .button.plain:hover { background: var(--night); color: var(--paper); box-shadow: none; }
+
+  /* The hero is the app icon, stretched over the whole screen. */
+  .hero { position: relative; display: grid; align-items: center; min-height: min(calc(100vh - 4rem), 54rem); overflow: clip; background: var(--f-sand); color: var(--f-sand-ink); isolation: isolate; }
+  .hero-field { position: absolute; z-index: -1; inset: 0; background: var(--yellow); clip-path: polygon(34% 0, 100% 0, 100% 100%, 82% 100%); }
+  .hero-field::after { content: ''; position: absolute; inset: 0; background: var(--green); clip-path: polygon(56% 0, 100% 0, 100% 92%); }
+  .hero-text { width: min(40rem, 45vw); margin-inline-start: max(1.25rem, calc(50vw - 40rem)); padding-block: 3rem 5rem; }
+  h1 { font-size: clamp(2.7rem, 5.3vw, 5.2rem); line-height: 0.96; }
+  .hero-text p { max-width: 30rem; margin-top: 1.6rem; font-size: 1.22rem; line-height: 1.5; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-top: 2rem; }
+  .hero .hero-shot { position: absolute; z-index: -1; top: 50%; left: 53%; width: 62vw; max-width: none; height: auto; transform: translateY(-50%); box-shadow: 22px 22px 0 var(--night); }
+  :global(:root[data-theme='dark']) .hero .button:not(.plain) { background: var(--yellow); color: var(--night); }
+  :global(:root[data-theme='dark']) .hero .button.plain:hover { background: var(--paper); color: var(--night); }
+
+  .why { position: relative; padding-block: clamp(4rem, 8vw, 8rem) clamp(6rem, 13vw, 13rem); background: var(--c-bg); }
+  .why-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 3rem 5rem; }
+  .why-text { display: grid; gap: 1.2rem; align-content: start; font-size: 1.25rem; }
+  .points { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; padding: 0; list-style: none; }
+  .points li { padding-top: 1.6rem; background: linear-gradient(116deg, var(--mark) 0 62%, transparent 62%) no-repeat 0 0 / 100% 0.7rem; }
+  .points li:nth-child(1) { --mark: var(--sand); } .points li:nth-child(2) { --mark: var(--yellow); } .points li:nth-child(3) { --mark: var(--green); }
+  .points p { margin-top: 0.6rem; }
+  :global(:root[data-theme='light']) .points li:nth-child(2) { --mark: #e3df3c; }
+
+  .features { position: relative; }
+  .features-head { position: relative; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0 2rem; padding-bottom: 2.5rem; }
+  .mosaic { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile { display: flex; flex-direction: column; padding: clamp(1.5rem, 3.4vw, 3.4rem); text-decoration: none; }
+  .tile h3 { margin-top: 1.8rem; font-size: clamp(1.4rem, 2.1vw, 2rem); }
+  .tile p { max-width: 27rem; margin-top: 0.7rem; }
+  .tile:hover h3 { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 0.16em; }
+  .tile:focus-visible { outline-offset: -8px !important; }
+  .yellow { background: var(--yellow); color: var(--night); }
+  .green { background: var(--f-green); color: var(--f-green-ink); }
+  .deep { background: var(--f-deep); color: var(--f-deep-ink); }
+  .sand { background: var(--f-sand); color: var(--f-sand-ink); }
+
+  /* Screenshots on a sand field that falls along the icon's diagonal. */
+  .shots { position: relative; padding-block: clamp(4rem, 8vw, 8rem) clamp(7rem, 13vw, 13rem); overflow: clip; background: var(--c-bg); isolation: isolate; }
+  .shots::before, .shots::after { content: ''; position: absolute; z-index: -1; inset: 0; }
+  .shots::before { background: var(--f-sand); clip-path: polygon(0 0, 0 100%, 100% 100%, 100% 66%); }
+  .shots::after { background: var(--green); clip-path: polygon(12% 0, 40% 0, 100% 34%, 100% 57.900%); }
+  .shots .wrap::before { content: ''; position: absolute; z-index: -1; inset: 0; background: var(--yellow); clip-path: polygon(46% 50%, 62% 50%, 100% 78%, 100% 95%); }
+  .shots .wrap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(3rem, 5vw, 5rem) 0; }
+  .shot { display: grid; gap: 1.6rem; }
+  .shot :global(img) { display: block; width: 100%; height: auto; box-shadow: 16px 16px 0 var(--night); }
+  .shot h3 { font-size: clamp(1.5rem, 2.6vw, 2.3rem); } .shot p { margin-top: 0.5rem; font-size: 1.12rem; }
+  figcaption { max-width: 28rem; padding: 1.5rem 1.7rem; background: var(--c-bg); }
+  .one { grid-column: 1 / span 9; } .two { grid-column: 5 / -1; margin-top: -4rem; } .three { grid-column: 1 / span 7; margin-top: -9rem; }
+  .two figcaption { justify-self: end; }
+
+  .code { position: relative; margin-top: calc(-1 * var(--cut)); padding-block: calc(var(--cut) + 4rem) calc(var(--cut) + 5rem); background: var(--f-deep); color: var(--f-deep-ink); clip-path: polygon(0 0, 100% var(--cut), 100% 100%, 0 100%); }
+  .code-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 3.5rem 5rem; }
+  .code-text p { max-width: 32rem; margin-top: 1.5rem; font-size: 1.2rem; }
+  .code-text .more { color: var(--yellow); }
+  .stack { margin: 0; }
+  .stack div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 0.55rem; border-bottom: 2px solid #2c5143; }
+  .stack dt { font-family: var(--font-display); font-size: clamp(1.4rem, 2.7vw, 2.4rem); font-weight: 900; font-stretch: 118%; line-height: 1.1; }
+  .stack div:nth-child(3n + 1) dt { color: var(--yellow); } .stack div:nth-child(3n + 2) dt { color: #35d0a8; } .stack div:nth-child(3n) dt { color: #dccba4; }
+  .stack dd { margin: 0; text-align: end; }
+  .sources { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; list-style: none; }
+  .sources a { display: block; height: 100%; padding: 1.6rem; color: var(--night); text-decoration: none; }
+  .sources li:nth-child(1) { background: var(--yellow); } .sources li:nth-child(2) { background: var(--green); } .sources li:nth-child(3) { background: var(--sand); } .sources li:nth-child(4) { background: var(--paper); }
+  .sources p { margin-top: 0.5rem; }
+  .sources a:hover h3 { text-decoration: underline; text-decoration-thickness: 3px; }
+
+  .get { position: relative; margin-top: calc(-1 * var(--cut)); padding-block: calc(var(--cut) + 3rem) calc(var(--cut) + 4rem); background: var(--yellow); color: var(--night); clip-path: polygon(0 0, 100% var(--cut), 100% 100%, 0 100%); }
+  .systems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 3rem; }
+  .systems a { display: flex; flex-direction: column; min-height: 17rem; padding: 1.8rem; background: var(--night); color: var(--paper); text-decoration: none; }
+  .systems h3 { font-size: clamp(1.9rem, 3.4vw, 3rem); }
+  .systems p { margin-top: 0.8rem; font-size: 1.1rem; }
+  .systems span { margin-top: auto; padding-top: 1.5rem; color: var(--yellow); font-weight: 750; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
+  .systems a:hover { background: var(--paper); color: var(--night); } .systems a:hover span { color: inherit; }
+  .note { max-width: 46rem; margin-top: 2rem !important; font-size: 1.12rem; font-weight: 550; }
+
+  footer { position: relative; margin-top: calc(-1 * var(--cut)); padding-block: calc(var(--cut) + 3.5rem) 2.5rem; background: var(--f-green); color: var(--f-green-ink); clip-path: polygon(0 0, 100% var(--cut), 100% 100%, 0 100%); }
+  .foot { display: grid; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); gap: 2.5rem; align-items: start; }
+  .foot .brand { font-size: 2rem; }
+  .foot nav a { display: block; padding-block: 0.28rem; font-weight: 550; text-decoration: none; }
+  .foot nav a:hover { text-decoration: underline; }
+  .foot nav .foot-title { padding-bottom: 0.6rem; font-size: 1.2rem; font-weight: 900; font-stretch: 114%; }
+  .legal { margin-top: 3rem !important; font-weight: 550; }
+
+  @media (max-width: 60rem) {
+    main, footer { --cut: 12vw; }
+    .hero { min-height: 0; padding-bottom: 3.5rem; }
+    .hero-text { width: auto; margin-inline: 1.25rem; padding-block: 2.8rem 2.5rem; }
+    .hero-field { inset: 46% 0 0; clip-path: polygon(0 20%, 0 0, 100% 62%, 100% 100%, 0 100%); }
+    .hero-field::after { clip-path: polygon(0 34%, 100% 88%, 100% 100%, 0 100%); }
+    .hero .hero-shot { position: static; width: calc(100% + 40vw); margin-inline-start: 1.25rem; transform: none; box-shadow: 12px 12px 0 var(--night); }
+    .why-grid, .code-grid { grid-template-columns: minmax(0, 1fr); gap: 2.2rem; }
+    .mosaic, .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mosaic .tile:last-child { grid-column: 1 / -1; }
+    .mosaic .tile:last-child :global(.art) { max-width: 26rem; }
+    .one, .two, .three { grid-column: 1 / -1; } .two, .three { margin-top: 0; } .two figcaption { justify-self: start; }
+    .shot :global(img) { box-shadow: 9px 9px 0 var(--night); }
+    .foot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .foot .brand { grid-column: 1 / -1; }
+  }
+  @media (max-width: 52rem) { .github { display: none; } }
+  @media (max-width: 40rem) {
+    .points, .mosaic, .sources, .systems { grid-template-columns: minmax(0, 1fr); }
+    .systems a { min-height: 0; }
+    .foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .button { flex: 1 1 100%; justify-content: center; }
+  }
+</style>
