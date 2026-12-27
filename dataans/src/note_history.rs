@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::backend::notes::note_history;
 use crate::common::icons::{AttachmentIcon, CancelIcon, CreateNoteIcon, DeleteIcon, EditIcon, PurgeIcon};
-use crate::common::{File, SaveFileAsButton};
+use crate::common::{File, ReadOnlyFileMenu};
 use crate::notes::md_node::render_md_node;
 use crate::notes::{CopyNoteButton, format_date, parse_note_text};
 
@@ -132,7 +132,7 @@ fn Version(note: NoteVersion) -> impl IntoView {
 fn HistoryFile(file: FileData) -> impl IntoView {
     view! {
         <File file=file.clone()>
-            <SaveFileAsButton file />
+            <ReadOnlyFileMenu file />
         </File>
     }
 }
