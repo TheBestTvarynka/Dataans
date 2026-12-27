@@ -10,6 +10,11 @@
     color: var(--note-text-color);
 }
 
+/* The panel is focusable only to handle key presses. */
+.space-stats:focus {
+    outline: none;
+}
+
 /* It has the same height and border as the notes header. */
 .space-stats-tabs {
     display: flex;

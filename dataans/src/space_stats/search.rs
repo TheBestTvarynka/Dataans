@@ -1,29 +1,24 @@
-use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
+
+pub const SEARCH_INPUT_ID: &str = "space-stats-search-input";
+
+/// Search query of the space stats panel, or [None] if the search input is hidden.
+pub type SearchQuery = RwSignal<Option<String>>;
 
 /// Search input of the space stats panel.
 ///
-/// The query is changed on every user input and cleared on `Esc`.
+/// The query is changed on every user input.
 #[component]
-pub fn SearchInput(query: RwSignal<String>, #[prop(into)] placeholder: Signal<&'static str>) -> impl IntoView {
-    let clear_query = move |ev: KeyboardEvent| {
-        if ev.key() == "Escape" {
-            ev.prevent_default();
-            // Otherwise, the same key press also closes the notes search.
-            ev.stop_propagation();
-            query.set(String::new());
-        }
-    };
-
+pub fn SearchInput(query: SearchQuery, #[prop(into)] placeholder: Signal<&'static str>) -> impl IntoView {
     view! {
         <div class="space-stats-search">
             <input
+                id=SEARCH_INPUT_ID
                 type="text"
                 class="input"
                 placeholder=placeholder
-                prop:value=query
-                on:input=move |ev| query.set(event_target_value(&ev))
-                on:keydown=clear_query
+                prop:value=move || query.get().unwrap_or_default()
+                on:input=move |ev| query.set(Some(event_target_value(&ev)))
             />
         </div>
     }
@@ -32,12 +27,13 @@ pub fn SearchInput(query: RwSignal<String>, #[prop(into)] placeholder: Signal<&'
 /// Renders items and shows only those that match the search query.
 ///
 /// `texts` returns item texts to search in.
+/// All items are shown if the search input is hidden.
 ///
 /// All items are rendered once, and the search only hides them.
 /// So the user input does not render (e.g., parse Markdown of) items again.
 pub fn search_results<T, V: IntoView + 'static>(
     items: Vec<T>,
-    query: RwSignal<String>,
+    query: SearchQuery,
     texts: impl Fn(&T) -> Vec<String>,
     render: impl Fn(T) -> V,
 ) -> impl IntoView {
@@ -46,7 +42,7 @@ pub fn search_results<T, V: IntoView + 'static>(
         .map(|item| texts(item).iter().map(|text| text.to_lowercase()).collect::<Vec<_>>())
         .collect::<Vec<_>>();
     let matches = Memo::new(move |_| {
-        let query = query.with(|query| query.to_lowercase());
+        let query = query.with(|query| query.as_deref().unwrap_or_default().to_lowercase());
 
         texts.iter().map(|texts| is_match(texts, &query)).collect::<Vec<_>>()
     });

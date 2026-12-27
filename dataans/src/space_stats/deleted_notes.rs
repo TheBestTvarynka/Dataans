@@ -5,13 +5,13 @@ use crate::app::DeletedNotesChanged;
 use crate::backend::notes::list_deleted_notes;
 use crate::notes::DeletedNote;
 use crate::space_stats::ok_or_toast;
-use crate::space_stats::search::search_results;
+use crate::space_stats::search::{SearchQuery, search_results};
 
 /// Deleted space notes sorted from the newest to the oldest.
 ///
 /// Notes are searched by their text.
 #[component]
-pub fn DeletedNotes(space_id: SpaceId, search_query: RwSignal<String>) -> impl IntoView {
+pub fn DeletedNotes(space_id: SpaceId, search_query: SearchQuery) -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
     let deleted_notes_changed = expect_context::<DeletedNotesChanged>();
 

@@ -7,7 +7,7 @@ use crate::common::icons::EyeIcon;
 use crate::common::node_text;
 use crate::dom::focus_element;
 use crate::notes::parse_note_text;
-use crate::space_stats::search::search_results;
+use crate::space_stats::search::{SearchQuery, search_results};
 
 /// Link from the note text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +23,7 @@ struct Link {
 /// Links from the same note keep their order in the note text.
 /// Links are searched by their texts and URLs.
 #[component]
-pub fn Links(search_query: RwSignal<String>) -> impl IntoView {
+pub fn Links(search_query: SearchQuery) -> impl IntoView {
     let global_state = expect_context::<RwSignal<GlobalState>>();
 
     // Memoize notes, so unrelated global state updates do not parse all notes again.

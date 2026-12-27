@@ -11,7 +11,7 @@ use crate::common::icons::{EyeIcon, FileBrokenIcon};
 use crate::common::{FileKind, FileKindIcon, FileMenu, MenuItem, MenuPlacement, open_file};
 use crate::dom::focus_element;
 use crate::space_stats::ok_or_toast;
-use crate::space_stats::search::search_results;
+use crate::space_stats::search::{SearchQuery, search_results};
 
 /// Loads space files sorted from the newest to the oldest.
 ///
@@ -45,7 +45,7 @@ fn space_files(space_id: SpaceId) -> Memo<Option<Vec<SpaceFile>>> {
 ///
 /// Files are searched by their names and paths.
 #[component]
-pub fn Files(space_id: SpaceId, search_query: RwSignal<String>) -> impl IntoView {
+pub fn Files(space_id: SpaceId, search_query: SearchQuery) -> impl IntoView {
     let files = space_files(space_id);
 
     move || {

@@ -86,6 +86,12 @@
     color: var(--input-text-color);
 }
 
+/* The default placeholder color is almost the same as the input background color. */
+.input::placeholder {
+    color: var(--input-text-color);
+    opacity: 0.6;
+}
+
 .input:focus {
     border-color: var(--input-border-color);
     outline: none;
