@@ -4,7 +4,7 @@
  *
  * It is used by both the landing page and the docs header. Designs restyle it with the `site-nav*` classes.
  */
-import { pageUrl, sections } from '../data/nav';
+import { aiPolicy, pageUrl, sections } from '../data/nav';
 
 const path = Astro.url.pathname;
 ---
@@ -36,4 +36,7 @@ const path = Astro.url.pathname;
       </div>
     ))
   }
+  <div class="site-nav-item">
+    <a class="site-nav-link" href={aiPolicy.href} aria-current={path === aiPolicy.href ? 'page' : undefined}>{aiPolicy.label}</a>
+  </div>
 </nav>

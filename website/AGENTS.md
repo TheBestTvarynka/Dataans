@@ -7,6 +7,7 @@ It is built with [Astro](https://astro.build/) and [Starlight](https://starlight
 
 * `src/content/docs/` contains all pages in Markdown: `product/`, `manual/` and `how-it-works/`.
 * `src/data/nav.ts` is the list of all pages. The header menus and the sidebar are built from it. Add every new page there.
+* `src/content/docs/ai-policy.md` is the AI policy page. It is written by the maintainer, so do not edit its text.
 * `src/data/landing.ts` contains the landing page texts and links.
 * `src/styles/theme.css` contains the design tokens for both themes. The colors come from the application theme.
 * `src/components/Landing.astro` is the landing page.

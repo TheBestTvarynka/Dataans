@@ -1,29 +1,44 @@
 ---
-/** A notice at the bottom of the screen. It is shown until the visitor closes it. */
+/** A notice in the middle of the screen. It is shown until the visitor closes it. */
+import { aiPolicy } from '../data/nav';
+
+// The banner links to this page, so it must not cover it.
+const isPolicyPage = Astro.url.pathname === aiPolicy.href;
 ---
 
-<section class="first-visit" aria-label="About this website" hidden>
-  <p>The website structure and styling is vibe coded. Website CONTENT IS HUMAN-WRITTEN</p>
-  <button type="button">Got it</button>
-</section>
+{
+  !isPolicyPage && (
+    <dialog class="first-visit" aria-label="About this website">
+      <p>The website structure and styling is vibe coded.</p>
+      <p><strong>Website CONTENT IS HUMAN-WRITTEN</strong></p>
+      <div class="first-visit-actions">
+        <button type="button" autofocus>Got it</button>
+        <a href={aiPolicy.href}>Read the AI policy</a>
+      </div>
+    </dialog>
+  )
+}
 
 <script>
-  const KEY = 'first-visit-banner-closed';
-  const banner = document.querySelector<HTMLElement>('.first-visit')!;
+  const KEY = 'first-visit-notice-closed';
+  const banner = document.querySelector<HTMLDialogElement>('.first-visit');
 
-  banner.hidden = localStorage.getItem(KEY) !== null;
-  banner.querySelector('button')!.addEventListener('click', () => {
-    localStorage.setItem(KEY, 'true');
-    banner.hidden = true;
-  });
+  if (banner && localStorage.getItem(KEY) === null) {
+    // `close` is also fired when the visitor presses Esc.
+    banner.addEventListener('close', () => localStorage.setItem(KEY, 'true'));
+    banner.querySelector('button')!.addEventListener('click', () => banner.close());
+    banner.showModal();
+  }
 </script>
 
 <style>
-  .first-visit { position: fixed; z-index: 40; right: 1rem; bottom: 1rem; left: 1rem; display: flex; align-items: center; gap: 1rem 1.25rem; width: fit-content; max-width: 52rem; margin-inline: auto; padding: 0.8rem 0.9rem 0.8rem 1.2rem; border: 1px solid var(--chat-selected); border-radius: 10px; background: var(--chat-mine); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); color: var(--chat-mine-ink); font: 1rem/1.5 var(--font-body); }
-  .first-visit[hidden] { display: none; }
-  p { margin: 0; }
-  button { flex: none; min-height: 2.5rem; padding: 0.4rem 1.1rem; border: 0; border-radius: 8px; background: var(--chat-file); color: var(--chat-on-file); font: 600 1rem/1.2 var(--font-body); cursor: pointer; }
+  .first-visit { width: min(44rem, calc(100vw - 2rem)); margin: auto; padding: clamp(1.5rem, 5vw, 3rem); border: 2px solid var(--chat-selected); border-radius: 12px; background: var(--c-panel); box-shadow: 0 16px 60px rgb(0 0 0 / 0.5); color: var(--c-ink); font: clamp(1.25rem, 3.2vw, 1.65rem)/1.45 var(--font-body); }
+  .first-visit::backdrop { background: rgb(15 17 26 / 0.7); }
+  p { margin: 0 0 0.6em; }
+  strong { color: var(--chat-heading); font-weight: 700; }
+  .first-visit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; margin-top: 1.5em; font-size: 1.15rem; }
+  a { color: var(--c-accent); text-underline-offset: 0.2em; }
+  button { min-height: 3.2rem; padding: 0.5rem 2rem; border: 0; border-radius: 8px; background: var(--chat-file); color: var(--chat-on-file); font: 600 1.15rem/1.2 var(--font-body); cursor: pointer; }
   button:hover { filter: brightness(1.1); }
-  button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
-  @media print { .first-visit { display: none; } }
+  :is(a, button):focus-visible { outline: 2px solid var(--c-accent); outline-offset: 3px; }
 </style>

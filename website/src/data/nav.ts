@@ -118,5 +118,8 @@ export const sections: NavSection[] = [
   },
 ];
 
+/** A header link to a single page outside the sections. */
+export const aiPolicy = { label: 'AI policy', href: '/ai-policy/' };
+
 /** The URL of a page. */
 export const pageUrl = (slug: string) => `/${slug}/`;

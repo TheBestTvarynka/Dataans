@@ -1,6 +1,6 @@
 ---
 /** The menu of the landing page on small screens, where the drop-down menus do not fit. */
-import { pageUrl, sections } from '../data/nav';
+import { aiPolicy, pageUrl, sections } from '../data/nav';
 ---
 
 <details class="landing-menu">
@@ -14,5 +14,6 @@ import { pageUrl, sections } from '../data/nav';
         </div>
       ))
     }
+    <a class="landing-menu-section" href={aiPolicy.href}>{aiPolicy.label}</a>
   </div>
 </details>

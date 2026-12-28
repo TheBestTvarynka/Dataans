@@ -7,7 +7,7 @@ import links from 'starlight-links-validator';
 import llms from 'starlight-llms-txt';
 import topics from 'starlight-sidebar-topics';
 
-import { sections } from './src/data/nav.ts';
+import { aiPolicy, sections } from './src/data/nav.ts';
 import { relativeLinks } from './src/plugins/relative-links.mjs';
 
 export default defineConfig({
@@ -27,14 +27,18 @@ export default defineConfig({
         llms(),
         links(),
         topics(
-          sections.map(({ label, base, groups }) => ({
-            label,
-            link: base,
-            items: groups.map(({ label, pages }) => ({
+          [
+            ...sections.map(({ label, base, groups }) => ({
               label,
-              items: pages.map(({ label, slug }) => ({ label, slug })),
+              link: base,
+              items: groups.map(({ label, pages }) => ({
+                label,
+                items: pages.map(({ label, slug }) => ({ label, slug })),
+              })),
             })),
-          })),
+            { label: aiPolicy.label, link: aiPolicy.href },
+          ],
+          { exclude: [aiPolicy.href.replace(/\/$/, ''), aiPolicy.href] },
         ),
       ],
     }),
