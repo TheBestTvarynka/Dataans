@@ -1,7 +1,6 @@
 ---
 import { Image } from 'astro:assets';
 
-import groups from '../assets/app/groups.png';
 import main from '../assets/app/main.png';
 import history from '../assets/app/note-history.png';
 import logo from '../assets/logo.png';
@@ -85,8 +84,8 @@ const spaces = [
           ))}
         </div>
         <figure class="bubble shot wide">
-          <Image src={groups} alt="The Groups section with the groups Personal, Work and Homelab" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
-          <figcaption>Every space belongs to a group. Every group has its own password.</figcaption>
+          <Image src={history} alt="The Note history window with every version of a note" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
+          <figcaption>Every change is saved as an operation. The note history is built from them. <a href="/how-it-works/operations/">Read about operations</a></figcaption>
         </figure>
         <p class="more"><a href="/product/features/">Show me the full list of features</a></p>
       </section>
@@ -107,10 +106,6 @@ const spaces = [
             ))}
           </div>
         </div>
-        <figure class="bubble shot wide">
-          <Image src={history} alt="The Note history window with every version of a note" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
-          <figcaption>Every change is saved as an operation. The note history is built from them. <a href="/how-it-works/operations/">Read about operations</a></figcaption>
-        </figure>
       </section>
 
       <section id="download">
