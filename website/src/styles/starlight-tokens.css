@@ -3,8 +3,8 @@
   --sl-font: var(--font-body);
   --sl-font-mono: var(--font-mono);
   --sl-color-bg: var(--c-bg);
-  --sl-color-bg-nav: var(--c-nav, var(--c-bg));
-  --sl-color-bg-sidebar: var(--c-sidebar, var(--c-bg));
+  --sl-color-bg-nav: var(--c-bg);
+  --sl-color-bg-sidebar: var(--c-bg);
   --sl-color-bg-inline-code: var(--c-surface);
   --sl-color-hairline: var(--c-line);
   --sl-color-hairline-light: var(--c-line);

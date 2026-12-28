@@ -9,18 +9,19 @@
   --radius: 8px;
   --c-bg: #232634; --c-panel: #303446; --c-surface: #3d4259; --c-ink: #d3dbf7; --c-muted: #adb4cd; --c-line: #41465d;
   --c-accent: #9db4ee; --c-on-accent: #1d2030;
-  --c-nav: #1f222f; --c-sidebar: #1f222f;
+  /* The line between the parts of the window, as in the app. */
+  --separator: 2px solid #24192a;
   /* Used only on the landing page and in `theme.css`. */
-  --chat-wall: #232634; --chat-heading: #ee9092; --chat-selected: #70628a; --chat-on-selected: #fff;
+  --chat-heading: #ee9092; --chat-hover: #3c4449; --chat-selected: #70628a; --chat-on-selected: #fff;
   --chat-mine: #4b4263; --chat-mine-ink: #efeafa;
   --chat-file: #829edd; --chat-on-file: #1d2030;
-  --chat-code: #1f222f; --chat-code-ink: #eeaf6e; --chat-code-block: #031e24;
+  --chat-code: #232634; --chat-code-ink: #eeaf6e; --chat-code-block: #031e24;
 }
 :root[data-theme='light'] {
-  --c-bg: #f7f8fd; --c-panel: #fff; --c-surface: #e6e9f6; --c-ink: #2b3048; --c-muted: #596080; --c-line: #d3d8ea;
+  --c-bg: #eef0f9; --c-panel: #fff; --c-surface: #dfe3f3; --c-ink: #2b3048; --c-muted: #596080; --c-line: #d3d8ea;
   --c-accent: #3f5cab; --c-on-accent: #fff;
-  --c-nav: #fff; --c-sidebar: #f0f2fa;
-  --chat-wall: #e3e7f4; --chat-heading: #b23a48; --chat-mine: #ddd4ee; --chat-mine-ink: #33284b;
+  --separator: 2px solid #cbc0db;
+  --chat-heading: #b23a48; --chat-hover: #dfe3f3; --chat-mine: #ddd4ee; --chat-mine-ink: #33284b;
   --chat-file: #a9bff2; --chat-code: #eceef8; --chat-code-ink: #93490c;
 }
 
@@ -32,8 +33,8 @@
 h1#_top { font-size: clamp(1.9rem, 3.6vw, 2.5rem); }
 .sidebar-content a { border-radius: 6px; padding-inline: 0.75rem; }
 .sidebar-content a[aria-current='page'] { background: var(--chat-selected); color: var(--chat-on-selected); }
-.sidebar-content a:not([aria-current='page']):hover { background: var(--c-surface); }
-.sl-markdown-content code:not(pre code) { border-radius: 4px; padding: 0.1em 0.35em; background: var(--chat-code); color: var(--chat-code-ink); }
+.sidebar-content a:not([aria-current='page']):hover { background: var(--chat-hover); }
+.sl-markdown-content code:not(pre code) { border-radius: 4px; padding: 0.1em 0.35em; background: var(--c-panel); color: var(--chat-code-ink); }
 .sl-markdown-content .starlight-aside { border: 0; border-radius: var(--radius); background: var(--c-panel); color: var(--c-ink); }
 :root[data-theme='light'] .sl-markdown-content .starlight-aside { background: var(--c-surface); }
 .sl-markdown-content .starlight-aside__title { color: var(--c-ink); }
@@ -45,3 +46,10 @@ h1#_top { font-size: clamp(1.9rem, 3.6vw, 2.5rem); }
 .sl-markdown-content img { border: 1px solid var(--c-line); }
 .expressive-code { --ec-brdCol: var(--c-line); }
 :root[data-theme='dark'] .expressive-code { --ec-codeBg: var(--chat-code-block); --ec-frm-edBg: var(--chat-code-block); --ec-frm-trmBg: var(--chat-code-block); }
+
+/* Starlight draws thin lines between the parts of the page. */
+header.header { border-bottom: var(--separator); }
+.content-panel + .content-panel { border-top: var(--separator); }
+mobile-starlight-toc nav { border-bottom: var(--separator); }
+@media (min-width: 50rem) { .sidebar-pane { border-inline-end: var(--separator); } }
+@media (min-width: 72rem) { .right-sidebar { border-inline-start: var(--separator); } }

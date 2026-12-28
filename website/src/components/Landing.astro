@@ -156,9 +156,9 @@ const spaces = [
 </script>
 
 <style is:global>
-  body.landing { background: var(--c-sidebar); }
+  body.landing { background: var(--c-bg); }
   html:has(body.landing) { scroll-padding-top: 5rem; }
-  .landing .top { position: sticky; z-index: 30; top: 0; display: flex; align-items: center; gap: 1.5rem; height: 4rem; padding-inline: 1.25rem; border-bottom: 1px solid var(--c-line); background: var(--c-nav); }
+  .landing .top { position: sticky; z-index: 30; top: 0; display: flex; align-items: center; gap: 1.5rem; height: 4rem; padding-inline: 1.25rem; border-bottom: var(--separator); background: var(--c-bg); }
   .landing .brand { display: inline-flex; align-items: center; gap: 0.7rem; font: 600 1.25rem/1 var(--font-display); text-decoration: none; }
   .landing .brand img { border-radius: 8px; }
   .landing .tools { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
@@ -168,15 +168,15 @@ const spaces = [
   .landing .github:hover { text-decoration: underline; }
 
   .landing .app { display: grid; grid-template-columns: 19rem minmax(0, 1fr); }
-  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; height: calc(100vh - 4rem); overflow: auto; background: var(--c-sidebar); border-right: 1px solid var(--c-line); }
+  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; height: calc(100vh - 4rem); overflow: auto; background: var(--c-bg); border-right: var(--separator); }
   .landing .spaces a { display: flex; align-items: center; gap: 0.7rem; padding: 0.4rem 0.6rem; font-size: 1.2rem; line-height: 1.3; text-decoration: none; }
-  .landing .spaces a:hover { background: var(--c-surface); }
+  .landing .spaces a:hover { background: var(--chat-hover); }
   .landing .spaces a[aria-current] { background: var(--chat-selected); color: var(--chat-on-selected); }
   .landing .avatar { flex: none; }
 
-  .landing .chat { position: relative; background: var(--chat-wall); }
+  .landing .chat { position: relative; background: var(--c-bg); }
   .landing .chat > section { max-width: 76rem; margin-inline: auto; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 3.5rem; }
-  .landing .space-header { display: flex; align-items: stretch; margin: 0.75rem 0 1rem; border-bottom: 1px solid var(--c-line); }
+  .landing .space-header { display: flex; align-items: stretch; margin: 0.75rem 0 1rem; border-bottom: var(--separator); }
   .landing .space-group { display: grid; place-items: center; padding: 0.6rem 0.9rem; background: var(--group-color); color: #fff; font-weight: 500; }
   .landing .space-header h2 { display: flex; align-items: center; gap: 0.7rem; min-width: 0; padding: 0.55rem 0.9rem; font-size: clamp(1.3rem, 2.4vw, 1.7rem); font-weight: 600; }
 
@@ -239,7 +239,7 @@ const spaces = [
   .landing .file-icon { display: grid; flex: none; place-items: center; width: 2.4rem; height: 2.4rem; }
   .landing .note { width: fit-content; max-width: 44rem; margin: 0.9rem 0 0 auto; }
 
-  .landing .bottom { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 2rem; padding: 3rem max(1.25rem, calc((100vw - 84rem) / 2)) 3.5rem; border-top: 1px solid var(--c-line); background: var(--c-nav); }
+  .landing .bottom { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 2rem; padding: 3rem max(1.25rem, calc((100vw - 84rem) / 2)) 3.5rem; border-top: var(--separator); background: var(--c-bg); }
   .landing .bottom h3 { font-size: 1.15rem; font-weight: 600; }
   .landing .bottom ul { margin-top: 0.6rem; padding: 0; list-style: none; }
   .landing .bottom li a { display: inline-block; padding: 0.2rem 0; }
@@ -258,7 +258,7 @@ const spaces = [
   @media (max-width: 60rem) {
     .landing .app { grid-template-columns: minmax(0, 1fr); }
     /* The list of spaces becomes a row under the header. */
-    .landing .spaces { z-index: 20; flex-direction: row; height: auto; padding: 0; border: 0; border-bottom: 1px solid var(--c-line); scrollbar-width: none; }
+    .landing .spaces { z-index: 20; flex-direction: row; height: auto; padding: 0; border: 0; border-bottom: var(--separator); scrollbar-width: none; }
     .landing .spaces a { flex: none; gap: 0.5rem; padding: 0.45rem 0.9rem 0.45rem 0.6rem; font-size: 1rem; }
     .landing .spaces .avatar { width: 2rem; height: 2rem; }
     html:has(body.landing) { scroll-padding-top: 8.5rem; }
