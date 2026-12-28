@@ -22,7 +22,6 @@ const spaces = [
   { id: 'code', label: 'Source code' },
   { id: 'download', label: 'Download' },
 ];
-const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
 ---
 
 <LandingLayout>
@@ -77,7 +76,7 @@ const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
       <section id="features">
         <SpaceHeader kind="features" group="Product" title="What it can do" />
         <div class="feature-grid">
-          {everyday.map((item) => (
+          {features.map((item) => (
             <a class="bubble feature" href={item.href}>
               <span class="icon"><FeatureIcon id={item.id} /></span>
               <h3>{item.title}</h3>
@@ -85,28 +84,16 @@ const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
             </a>
           ))}
         </div>
-
-        <div class="pair">
-          <figure class="bubble shot">
-            <Image src={groups} alt="The Groups section with the groups Personal, Work and Homelab" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 600px" />
-            <figcaption>Every space belongs to a group. Every group has its own password.</figcaption>
-          </figure>
-          <div class="stack">
-            {sync.map((item) => (
-              <a class="bubble feature side" href={item.href}>
-                <span class="icon"><FeatureIcon id={item.id} /></span>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </a>
-            ))}
-          </div>
-        </div>
+        <figure class="bubble shot wide">
+          <Image src={groups} alt="The Groups section with the groups Personal, Work and Homelab" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
+          <figcaption>Every space belongs to a group. Every group has its own password.</figcaption>
+        </figure>
         <p class="more"><a href="/product/features/">Show me the full list of features</a></p>
       </section>
 
       <section id="code">
         <SpaceHeader kind="code" group="Project" title={code.title} />
-        <div class="pair even">
+        <div class="pair">
           <div class="bubble">
             <p class="lead">{code.text}</p>
             <dl class="parts">
@@ -218,15 +205,12 @@ const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
   .landing .hero-shot { margin-top: 0; }
   .landing .free { grid-column: 2; justify-self: end; font-size: 1.08rem; }
 
-  .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
-  .landing .feature { padding: 1.3rem 1.4rem 1.5rem; }
-  .landing .feature p { margin-top: 0.4rem; }
-  .landing .icon { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 0.85rem; border-radius: 8px; background: var(--chat-code); color: var(--chat-code-ink); }
-  .landing .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.9rem; align-items: center; margin-top: 0.9rem; }
-  .landing .pair.even { align-items: stretch; margin-top: 0; }
+  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; }
+  .landing .feature { display: grid; grid-template-columns: auto 1fr; gap: 0.65rem 0.8rem; align-content: start; align-items: center; padding: 1.1rem 1.25rem 1.25rem; }
+  .landing .feature p { grid-column: 1 / -1; }
+  .landing .icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 8px; background: var(--chat-code); color: var(--chat-code-ink); }
+  .landing .pair { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.9rem; }
   .landing .stack { display: grid; gap: 0.9rem; }
-  .landing .side { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
-  .landing .side .icon { grid-row: span 2; margin: 0; }
 
   .landing .talk { display: grid; gap: 0.9rem; }
   .landing .big { max-width: 46rem; font-size: 1.25rem; line-height: 1.5; }
@@ -270,6 +254,7 @@ const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
     .landing .hero { grid-template-columns: minmax(0, 1fr); }
     .landing .hero-shot { margin-top: 0; }
     .landing .free { grid-column: auto; }
+    .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .landing .pair, .landing .file-list { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 60rem) {
@@ -286,8 +271,6 @@ const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
     .landing .top { padding-inline: 1rem; }
     .landing .github { display: none; }
     .feature-grid, .landing .bottom { grid-template-columns: minmax(0, 1fr); }
-    .landing .feature { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
-    .landing .feature .icon { grid-row: span 2; margin: 0; }
     .landing .big { font-size: 1.12rem; }
     .landing .parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .landing .parts div { padding: 0.65rem 0.75rem; }

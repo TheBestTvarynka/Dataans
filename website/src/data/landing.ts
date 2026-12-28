@@ -33,9 +33,8 @@ export const features = [
   { id: 'markdown', title: 'Markdown everywhere', text: 'Headings, lists, tables, quotes, links and images. Even space names support Markdown.', href: '/manual/markdown/' },
   { id: 'files', title: 'Files and images', text: 'Attach any file to a note, or paste an image from the clipboard right into the text.', href: '/manual/files/' },
   { id: 'history', title: 'Note history', text: 'See every version of a note, from the first text to the last edit.', href: '/manual/note-history/' },
-  { id: 'groups', title: 'Sync device groups', text: 'Choose which spaces go to which devices. Keep work notes at work and personal notes at home.', href: '/manual/groups/' },
+  { id: 'groups', title: 'Fine-grained sync', text: 'Choose which spaces go to which devices. Keep work notes at work and personal notes at home.', href: '/manual/groups/' },
   { id: 'encryption', title: 'End-to-end encryption', text: 'Notes and files are encrypted before they leave your computer. The sync server cannot read them.', href: '/how-it-works/encryption/' },
-  { id: 'purge', title: 'Real deletion', text: 'Purge a note, a file or a space, and its content is erased from the history on your devices and on the server.', href: '/manual/deleting-and-purging/' },
 ];
 
 export const motivation = {
