@@ -2,6 +2,7 @@
 /** The HTML document of the landing page. The content goes inside. */
 import '../styles/landing.css';
 import '../styles/theme.css';
+import FirstVisitBanner from './FirstVisitBanner.astro';
 
 interface Props { title?: string; description?: string }
 const {
@@ -24,5 +25,5 @@ const {
         (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     </script>
   </head>
-  <body class="landing"><slot /></body>
+  <body class="landing"><slot /><FirstVisitBanner /></body>
 </html>

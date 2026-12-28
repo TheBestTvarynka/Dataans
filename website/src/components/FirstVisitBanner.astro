@@ -1,0 +1,29 @@
+---
+/** A notice at the bottom of the screen. It is shown until the visitor closes it. */
+---
+
+<section class="first-visit" aria-label="About this website" hidden>
+  <p>The website structure and styling is vibe coded. Website CONTENT IS HUMAN-WRITTEN</p>
+  <button type="button">Got it</button>
+</section>
+
+<script>
+  const KEY = 'first-visit-banner-closed';
+  const banner = document.querySelector<HTMLElement>('.first-visit')!;
+
+  banner.hidden = localStorage.getItem(KEY) !== null;
+  banner.querySelector('button')!.addEventListener('click', () => {
+    localStorage.setItem(KEY, 'true');
+    banner.hidden = true;
+  });
+</script>
+
+<style>
+  .first-visit { position: fixed; z-index: 40; right: 1rem; bottom: 1rem; left: 1rem; display: flex; align-items: center; gap: 1rem 1.25rem; width: fit-content; max-width: 52rem; margin-inline: auto; padding: 0.8rem 0.9rem 0.8rem 1.2rem; border: 1px solid var(--chat-selected); border-radius: 10px; background: var(--chat-mine); box-shadow: 0 8px 28px rgb(0 0 0 / 0.35); color: var(--chat-mine-ink); font: 1rem/1.5 var(--font-body); }
+  .first-visit[hidden] { display: none; }
+  p { margin: 0; }
+  button { flex: none; min-height: 2.5rem; padding: 0.4rem 1.1rem; border: 0; border-radius: 8px; background: var(--chat-file); color: var(--chat-on-file); font: 600 1rem/1.2 var(--font-body); cursor: pointer; }
+  button:hover { filter: brightness(1.1); }
+  button:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+  @media print { .first-visit { display: none; } }
+</style>
