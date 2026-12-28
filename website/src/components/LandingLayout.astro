@@ -1,5 +1,10 @@
 ---
 /** The HTML document of the landing page. The content goes inside. */
+// Starlight does not export these styles, but the search on the landing page needs them.
+import '../../node_modules/@astrojs/starlight/dist/style/layers.css';
+import '../../node_modules/@astrojs/starlight/dist/style/props.css';
+import '../../node_modules/@astrojs/starlight/dist/style/util.css';
+import '../styles/starlight-tokens.css';
 import '../styles/landing.css';
 import '../styles/theme.css';
 import FirstVisitBanner from './FirstVisitBanner.astro';

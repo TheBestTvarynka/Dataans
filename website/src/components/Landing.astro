@@ -1,5 +1,6 @@
 ---
 import { Image } from 'astro:assets';
+import Search from 'virtual:starlight/components/Search';
 
 import main from '../assets/app/main.png';
 import history from '../assets/app/note-history.png';
@@ -27,7 +28,7 @@ const spaces = [
   <header class="top">
     <a class="brand" href="/"><Image src={logo} alt="" width={36} height={36} />Dataans</a>
     <SiteNav />
-    <div class="tools"><a class="github" href={REPO}>GitHub</a><ThemeToggle /><LandingMenu /></div>
+    <div class="tools"><Search /><a class="github" href={REPO}>GitHub</a><ThemeToggle /><LandingMenu /></div>
   </header>
 
   <div class="app">
@@ -161,6 +162,8 @@ const spaces = [
   .landing .brand { display: inline-flex; align-items: center; gap: 0.7rem; font: 600 1.25rem/1 var(--font-display); text-decoration: none; }
   .landing .brand img { border-radius: 8px; }
   .landing .tools { display: flex; align-items: center; gap: 0.25rem; margin-left: auto; }
+  .landing .tools button[data-open-modal] { min-width: 2.5rem; font-family: inherit; }
+  @media (max-width: 64rem) { .landing .github { display: none; } }
   .landing .github { padding: 0.5rem 0.75rem; text-decoration: none; }
   .landing .github:hover { text-decoration: underline; }
 

@@ -1,0 +1,28 @@
+/* Maps design tokens to the Starlight variables. The tokens are in `theme.css`. */
+:root, :root[data-theme='light'] {
+  --sl-font: var(--font-body);
+  --sl-font-mono: var(--font-mono);
+  --sl-color-bg: var(--c-bg);
+  --sl-color-bg-nav: var(--c-nav, var(--c-bg));
+  --sl-color-bg-sidebar: var(--c-sidebar, var(--c-bg));
+  --sl-color-bg-inline-code: var(--c-surface);
+  --sl-color-hairline: var(--c-line);
+  --sl-color-hairline-light: var(--c-line);
+  --sl-color-hairline-shade: var(--c-line);
+  --sl-color-text: var(--c-ink);
+  --sl-color-black: var(--c-panel);
+  --sl-color-white: var(--c-ink);
+  --sl-color-gray-1: var(--c-ink);
+  --sl-color-gray-2: var(--c-ink);
+  --sl-color-gray-3: var(--c-muted);
+  --sl-color-gray-4: var(--c-muted);
+  --sl-color-gray-5: var(--c-line);
+  --sl-color-gray-6: var(--c-surface);
+  --sl-color-text-accent: var(--c-accent);
+  --sl-color-text-invert: var(--c-on-accent);
+  --sl-color-accent: var(--c-accent);
+  --sl-color-accent-high: var(--c-accent);
+  --sl-color-accent-low: var(--c-surface);
+  --sl-content-width: 46rem;
+  --sl-nav-height: 4rem;
+}
