@@ -1,4 +1,4 @@
-/** Facts and texts for the landing page. All designs share them, so the content is changed in one place. */
+/** Facts and texts for the landing page. */
 
 export const REPO = 'https://github.com/TheBestTvarynka/Dataans';
 export const RELEASES = `${REPO}/releases/latest`;
@@ -31,9 +31,7 @@ export const sourceLinks = [
 export const features = [
   { id: 'quake', title: 'One key away', text: 'Press F2 anywhere to show or hide the window. You never look for it among other windows, and you can choose another key.', href: '/manual/shortcuts/' },
   { id: 'markdown', title: 'Markdown everywhere', text: 'Headings, lists, tables, quotes, links and images. Even space names support Markdown.', href: '/manual/markdown/' },
-  { id: 'code', title: 'Made for code', text: 'Code blocks have syntax highlighting and a copy button. Click inline code to copy it.', href: '/manual/markdown/' },
   { id: 'files', title: 'Files and images', text: 'Attach any file to a note, or paste an image from the clipboard right into the text.', href: '/manual/files/' },
-  { id: 'search', title: 'Search', text: 'Find a note in the current space or in all spaces at once.', href: '/manual/search/' },
   { id: 'history', title: 'Note history', text: 'See every version of a note, from the first text to the last edit.', href: '/manual/note-history/' },
   { id: 'groups', title: 'Sync device groups', text: 'Choose which spaces go to which devices. Keep work notes at work and personal notes at home.', href: '/manual/groups/' },
   { id: 'encryption', title: 'End-to-end encryption', text: 'Notes and files are encrypted before they leave your computer. The sync server cannot read them.', href: '/how-it-works/encryption/' },
@@ -44,7 +42,7 @@ export const motivation = {
   title: 'Why one more note-taking app?',
   text: [
     'Writing notes to yourself in a messenger is very convenient. You open the chat, type a few lines and send them. No folders, no documents, no titles.',
-    'But a messenger is not made for notes. Dataans keeps the good part, small messages grouped into chats, and adds what is missing: real Markdown, code, files, search and privacy.',
+    'But a messenger is not made for notes. Dataans keeps the good part, small messages grouped into chats, and adds what is missing: real Markdown, files, sync and privacy.',
   ],
   points: [
     { title: 'A desktop app', text: 'A browser tab with notes is easy to lose among dozens of others. A separate app is not.' },

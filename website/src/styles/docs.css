@@ -1,6 +1,6 @@
 @import './nav.css';
 
-/* Maps design tokens to the Starlight variables. A design only sets the tokens in its `theme.css`. */
+/* Maps design tokens to the Starlight variables. The tokens are in `theme.css`. */
 :root, :root[data-theme='light'] {
   --sl-font: var(--font-body);
   --sl-font-mono: var(--font-mono);

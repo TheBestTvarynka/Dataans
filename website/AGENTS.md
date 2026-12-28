@@ -8,7 +8,8 @@ It is built with [Astro](https://astro.build/) and [Starlight](https://starlight
 * `src/content/docs/` contains all pages in Markdown: `product/`, `manual/` and `how-it-works/`.
 * `src/data/nav.ts` is the list of all pages. The header menus and the sidebar are built from it. Add every new page there.
 * `src/data/landing.ts` contains the landing page texts and links.
-* `src/designs/<name>/` contains one visual version of the site: `theme.css` (design tokens, both themes) and `Landing.astro`.
+* `src/styles/theme.css` contains the design tokens for both themes. The colors come from the application theme.
+* `src/components/Landing.astro` is the landing page.
 * `src/assets/app/` contains screenshots of the application.
 
 ## Writing
@@ -25,11 +26,9 @@ It is built with [Astro](https://astro.build/) and [Starlight](https://starlight
 ```bash
 npm ci
 # Development server
-DESIGN=studio npm run dev
-# Build one design. The build fails on broken links and missing images
-DESIGN=studio npm run build
-# Build all designs
-npm run build:all
-# Serve all built designs and open them in the default browser
-npm run preview:all
+npm run dev
+# Build the website. The build fails on broken links and missing images
+npm run build
+# Serve the built website on http://localhost:4331/
+npm run preview
 ```

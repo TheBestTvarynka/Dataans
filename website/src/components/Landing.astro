@@ -1,29 +1,28 @@
 ---
 import { Image } from 'astro:assets';
 
-import groups from '../../assets/app/groups.png';
-import main from '../../assets/app/main.png';
-import history from '../../assets/app/note-history.png';
-import logo from '../../assets/logo.png';
-import LandingLayout from '../../components/LandingLayout.astro';
-import LandingMenu from '../../components/LandingMenu.astro';
-import SiteNav from '../../components/SiteNav.astro';
-import ThemeToggle from '../../components/ThemeToggle.astro';
-import { code, downloads, features, hero, motivation, releaseNote, RELEASES, REPO, sourceLinks, VERSION } from '../../data/landing';
-import { pageUrl, sections } from '../../data/nav';
+import groups from '../assets/app/groups.png';
+import main from '../assets/app/main.png';
+import history from '../assets/app/note-history.png';
+import logo from '../assets/logo.png';
+import LandingLayout from './LandingLayout.astro';
+import LandingMenu from './LandingMenu.astro';
+import SiteNav from './SiteNav.astro';
+import ThemeToggle from './ThemeToggle.astro';
+import { code, downloads, features, hero, motivation, releaseNote, RELEASES, REPO, sourceLinks, VERSION } from '../data/landing';
+import { pageUrl, sections } from '../data/nav';
 import Avatar from './Avatar.astro';
 import FeatureIcon from './FeatureIcon.astro';
 import SpaceHeader from './SpaceHeader.astro';
 
 const spaces = [
-  { id: 'overview', label: 'Dataans', last: 'Notes that feel like a chat' },
-  { id: 'features', label: 'Features', last: 'Markdown, files, sync and more' },
-  { id: 'why', label: 'Why it exists', last: motivation.title },
-  { id: 'code', label: 'Source code', last: code.title },
-  { id: 'download', label: 'Download', last: `Version ${VERSION}, three systems` },
-  { id: 'try', label: 'Your first note', last: 'Try the editor right here' },
+  { id: 'overview', label: 'Dataans' },
+  { id: 'why', label: 'Why it exists' },
+  { id: 'features', label: 'Features' },
+  { id: 'code', label: 'Source code' },
+  { id: 'download', label: 'Download' },
 ];
-const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
+const [everyday, sync] = [features.slice(0, 4), features.slice(4)];
 ---
 
 <LandingLayout>
@@ -38,14 +37,14 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
       {spaces.map((space, index) => (
         <a href={`#${space.id}`} aria-current={index === 0 ? 'true' : undefined}>
           <Avatar kind={space.id} />
-          <span class="space-text"><b>{space.label}</b><small>{space.last}</small></span>
+          <span>{space.label}</span>
         </a>
       ))}
     </nav>
 
     <main class="chat">
       <section id="overview" class="hero">
-        <div class="bubble intro"><time>09:00</time>
+        <div class="bubble intro">
           <h1>{hero.title}</h1>
           <p>{hero.text}</p>
           <div class="actions">
@@ -56,11 +55,23 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             <a class="button quiet" href={REPO}>See the code</a>
           </div>
         </div>
-        <figure class="bubble shot hero-shot"><time>09:01</time>
+        <figure class="bubble shot hero-shot">
           <Image src={main} alt="The main window: spaces on the left, notes with code and files on the right" widths={[640, 1000, 1500]} sizes="(max-width: 70rem) 92vw, 640px" loading="eager" />
           <figcaption>This is the app. Spaces on the left, notes on the right.</figcaption>
         </figure>
-        <p class="bubble mine free"><time>09:02</time>Free, open source, for Windows, Linux and macOS. No account needed.</p>
+        <p class="bubble mine free">Free, open source, for Windows, Linux and macOS. No account needed.</p>
+      </section>
+
+      <section id="why">
+        <SpaceHeader kind="why" group="Product" title={motivation.title} />
+        <div class="talk">
+          <p class="bubble big">{motivation.text[0]}</p>
+          <p class="bubble mine big">{motivation.text[1]}</p>
+        </div>
+        <div class="points">
+          {motivation.points.map((point) => <div class="bubble"><h3>{point.title}</h3><p>{point.text}</p></div>)}
+        </div>
+        <p class="more"><a href="/product/motivation/">Read the whole story</a> <a href="/product/philosophy/">Read the philosophy</a></p>
       </section>
 
       <section id="features">
@@ -76,7 +87,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
         </div>
 
         <div class="pair">
-          <figure class="bubble shot"><time>10:24</time>
+          <figure class="bubble shot">
             <Image src={groups} alt="The Groups section with the groups Personal, Work and Homelab" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 600px" />
             <figcaption>Every space belongs to a group. Every group has its own password.</figcaption>
           </figure>
@@ -90,25 +101,13 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             ))}
           </div>
         </div>
-        <a class="bubble mine reply" href="/product/features/">Show me the full list of features</a>
-      </section>
-
-      <section id="why">
-        <SpaceHeader kind="why" group="Product" title={motivation.title} />
-        <div class="talk">
-          <p class="bubble big"><time>12:10</time>{motivation.text[0]}</p>
-          <p class="bubble mine big"><time>12:11</time>{motivation.text[1]}</p>
-        </div>
-        <div class="points">
-          {motivation.points.map((point) => <div class="bubble"><h3>{point.title}</h3><p>{point.text}</p></div>)}
-        </div>
-        <p class="more"><a href="/product/motivation/">Read the whole story</a> <a href="/product/philosophy/">Read the philosophy</a></p>
+        <p class="more"><a href="/product/features/">Show me the full list of features</a></p>
       </section>
 
       <section id="code">
         <SpaceHeader kind="code" group="Project" title={code.title} />
         <div class="pair even">
-          <div class="bubble"><time>15:30</time>
+          <div class="bubble">
             <p class="lead">{code.text}</p>
             <dl class="parts">
               {code.stack.map((part) => <div><dt>{part.name}</dt><dd>{part.role}</dd></div>)}
@@ -121,7 +120,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             ))}
           </div>
         </div>
-        <figure class="bubble shot wide"><time>15:42</time>
+        <figure class="bubble shot wide">
           <Image src={history} alt="The Note history window with every version of a note" widths={[640, 1000]} sizes="(max-width: 60rem) 92vw, 760px" />
           <figcaption>Every change is saved as an operation. The note history is built from them. <a href="/how-it-works/operations/">Read about operations</a></figcaption>
         </figure>
@@ -129,7 +128,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
 
       <section id="download">
         <SpaceHeader kind="download" group="Project" title="Download" />
-        <div class="bubble files"><time>17:05</time>
+        <div class="bubble files">
           <p class="lead">Version {VERSION}. Pick your system, all files are on the GitHub release page.</p>
           <div class="file-list">
             {downloads.map((file) => (
@@ -140,23 +139,8 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
             ))}
           </div>
         </div>
-        <p class="bubble mine note"><time>17:06</time>{releaseNote} <a href="/manual/install/">How to install</a></p>
+        <p class="bubble mine note">{releaseNote} <a href="/manual/install/">How to install</a></p>
       </section>
-
-      <section id="try">
-        <SpaceHeader kind="try" group="Demo" title="Your first note" />
-        <div class="thread" aria-live="polite">
-          <div class="bubble"><time>18:00</time><p>Type something in the field below and press <b>Enter</b>. Try <code>**bold**</code>, <code>`code`</code> or a list with <code>-</code> at the start of a line.</p><p>This is a small demo. Your text stays on this page and disappears when you close it.</p></div>
-        </div>
-      </section>
-
-      <form class="composer">
-        <label class="sr" for="composer-text">Write a note</label>
-        <textarea id="composer-text" rows="1" placeholder="Type a note..." maxlength="2000"></textarea>
-        <button type="submit" aria-label="Send the note">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21.5 12 3.4 3.6 3.3 10l12 2-12 2z" /></svg>
-        </button>
-      </form>
     </main>
   </div>
 
@@ -186,58 +170,6 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
     { rootMargin: '-35% 0px -60%' },
   );
   document.querySelectorAll('.chat section').forEach((section) => observer.observe(section));
-
-  const form = document.querySelector<HTMLFormElement>('.composer')!;
-  const input = form.querySelector('textarea')!;
-  const thread = document.querySelector('.thread')!;
-
-  /** Adds text with `code` and **bold** to the element. Everything is inserted as text, never as HTML. */
-  const addInline = (parent: HTMLElement, text: string) => {
-    for (const part of text.split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
-      const tag = part.length > 2 && part.startsWith('`') ? 'code' : part.length > 4 && part.startsWith('**') ? 'b' : null;
-      if (!tag) { parent.append(part); continue; }
-      const element = document.createElement(tag);
-      element.textContent = tag === 'code' ? part.slice(1, -1) : part.slice(2, -2);
-      parent.append(element);
-    }
-  };
-
-  const resize = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 160)}px`; };
-
-  const send = () => {
-    const text = input.value.trim();
-    if (!text) return;
-    const bubble = document.createElement('div');
-    bubble.className = 'bubble mine sent';
-    let list: HTMLUListElement | null = null;
-    for (const line of text.split('\n')) {
-      const item = /^\s*[-*]\s+(.*)/.exec(line);
-      if (item) {
-        if (!list) bubble.append((list = document.createElement('ul')));
-        const li = document.createElement('li');
-        addInline(li, item[1]);
-        list.append(li);
-      } else {
-        list = null;
-        const paragraph = document.createElement('p');
-        addInline(paragraph, line);
-        bubble.append(paragraph);
-      }
-    }
-    const time = document.createElement('time');
-    time.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    bubble.prepend(time);
-    thread.append(bubble);
-    input.value = '';
-    resize();
-    bubble.scrollIntoView({ block: 'center' });
-  };
-
-  input.addEventListener('input', resize);
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); }
-  });
-  form.addEventListener('submit', (event) => { event.preventDefault(); send(); });
 </script>
 
 <style is:global>
@@ -251,15 +183,11 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing .github:hover { text-decoration: underline; }
 
   .landing .app { display: grid; grid-template-columns: 19rem minmax(0, 1fr); }
-  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; gap: 0.2rem; height: calc(100vh - 4rem); padding: 0.75rem 0.5rem; overflow: auto; background: var(--c-sidebar); border-right: 1px solid var(--c-line); }
-  .landing .spaces a { display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 0.6rem; border-radius: 8px; text-decoration: none; }
+  .landing .spaces { position: sticky; top: 4rem; display: flex; flex-direction: column; height: calc(100vh - 4rem); overflow: auto; background: var(--c-sidebar); border-right: 1px solid var(--c-line); }
+  .landing .spaces a { display: flex; align-items: center; gap: 0.7rem; padding: 0.4rem 0.6rem; font-size: 1.2rem; line-height: 1.3; text-decoration: none; }
   .landing .spaces a:hover { background: var(--c-surface); }
   .landing .spaces a[aria-current] { background: var(--chat-selected); color: var(--chat-on-selected); }
   .landing .avatar { flex: none; }
-  .space-text { display: grid; min-width: 0; line-height: 1.3; }
-  .space-text b { font: 500 1.08rem/1.3 var(--font-display); }
-  .space-text small { overflow: hidden; font-size: 0.87rem; text-overflow: ellipsis; white-space: nowrap; color: var(--c-muted); }
-  .spaces a[aria-current] small { color: inherit; }
 
   .landing .chat { position: relative; background: var(--chat-wall); }
   .landing .chat > section { max-width: 76rem; margin-inline: auto; padding: 1.5rem clamp(1rem, 3vw, 2.5rem) 3.5rem; }
@@ -269,9 +197,6 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
 
   .landing .bubble { position: relative; display: block; padding: 0.9rem 1.15rem 1.1rem; border-radius: 10px; background: var(--c-panel); color: var(--c-ink); }
   .landing .bubble.mine { background: var(--chat-mine); color: var(--chat-mine-ink); }
-  .landing .bubble time { display: block; margin-bottom: 0.4rem; color: var(--c-muted); font-size: 0.8rem; font-weight: 400; line-height: 1.4; }
-  .landing .mine time { color: inherit; }
-  .landing .bubble code { padding: 0.1em 0.4em; border-radius: 4px; background: var(--chat-code); color: var(--chat-code-ink); font: 0.9em var(--font-mono); }
   .landing .bubble h3 { color: var(--chat-heading); font-size: 1.15rem; font-weight: 700; }
   .landing .bubble p + p { margin-top: 0.6rem; }
   .landing a.bubble { text-decoration: none; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 0.15s; }
@@ -293,7 +218,7 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing .hero-shot { margin-top: 0; }
   .landing .free { grid-column: 2; justify-self: end; font-size: 1.08rem; }
 
-  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; }
+  .feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
   .landing .feature { padding: 1.3rem 1.4rem 1.5rem; }
   .landing .feature p { margin-top: 0.4rem; }
   .landing .icon { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; margin-bottom: 0.85rem; border-radius: 8px; background: var(--chat-code); color: var(--chat-code-ink); }
@@ -302,13 +227,14 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing .stack { display: grid; gap: 0.9rem; }
   .landing .side { display: grid; grid-template-columns: auto 1fr; column-gap: 1rem; }
   .landing .side .icon { grid-row: span 2; margin: 0; }
-  .landing .reply { width: fit-content; margin: 1.25rem 0 0 auto; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }
 
   .landing .talk { display: grid; gap: 0.9rem; }
   .landing .big { max-width: 46rem; font-size: 1.25rem; line-height: 1.5; }
   .landing .talk .mine { justify-self: end; }
   .landing .points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.9rem; margin-top: 0.9rem; }
   .landing .points p { margin-top: 0.35rem; }
+  .landing :is(p, figcaption) > a { color: var(--c-accent); }
+  .landing .mine > a { color: inherit; }
   .landing .more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin-top: 1.5rem; }
   .landing .more a { padding: 0.55rem 1.1rem; border-radius: 8px; background: var(--c-panel); color: var(--c-accent); font-weight: 600; text-underline-offset: 0.2em; }
 
@@ -331,21 +257,6 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
   .landing .file-icon { display: grid; flex: none; place-items: center; width: 2.4rem; height: 2.4rem; }
   .landing .note { width: fit-content; max-width: 44rem; margin: 0.9rem 0 0 auto; }
 
-  .landing .thread { display: grid; gap: 0.75rem; justify-items: start; }
-  .landing .thread .bubble { max-width: min(40rem, 94%); overflow-wrap: anywhere; }
-  .landing .sent { justify-self: end; animation: pop 0.18s ease-out; }
-  .landing .sent p { min-height: 1em; margin: 0 !important; }
-  .landing .sent ul { padding-left: 1.3rem; }
-  @keyframes pop { from { opacity: 0; transform: translateY(10px); } }
-  .landing #try { padding-bottom: 1.5rem; }
-
-  .landing .composer { position: sticky; z-index: 10; bottom: 0; display: flex; align-items: flex-end; gap: 0.6rem; max-width: 76rem; margin-inline: auto; padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 0.9rem; background: linear-gradient(transparent, var(--chat-wall) 1.3rem); }
-  .landing .composer textarea { flex: 1; min-width: 0; height: 3.25rem; min-height: 3.25rem; padding: 0.85rem 1.35rem; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-panel); color: var(--c-ink); font: 1.0625rem/1.4 var(--font-body); resize: none; }
-  .landing .composer textarea::placeholder { color: var(--c-muted); opacity: 1; }
-  .landing .composer button { display: grid; flex: none; place-items: center; width: 3.25rem; height: 3.25rem; border: 0; border-radius: 10px; background: var(--chat-file); color: var(--chat-on-file); cursor: pointer; }
-  .landing .composer button:hover { filter: brightness(1.1); }
-  .landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-
   .landing .bottom { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 2rem; padding: 3rem max(1.25rem, calc((100vw - 84rem) / 2)) 3.5rem; border-top: 1px solid var(--c-line); background: var(--c-nav); }
   .landing .bottom h3 { font-size: 1.15rem; font-weight: 600; }
   .landing .bottom ul { margin-top: 0.6rem; padding: 0; list-style: none; }
@@ -359,16 +270,14 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
     .landing .hero { grid-template-columns: minmax(0, 1fr); }
     .landing .hero-shot { margin-top: 0; }
     .landing .free { grid-column: auto; }
-    .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .landing .pair, .landing .file-list { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 60rem) {
     .landing .app { grid-template-columns: minmax(0, 1fr); }
     /* The list of spaces becomes a row under the header. */
-    .landing .spaces { z-index: 20; flex-direction: row; height: auto; padding: 0.5rem 0.75rem; border: 0; border-bottom: 1px solid var(--c-line); scrollbar-width: none; }
-    .landing .spaces a { flex: none; gap: 0.5rem; padding: 0.35rem 0.85rem 0.35rem 0.4rem; border-radius: 8px; }
+    .landing .spaces { z-index: 20; flex-direction: row; height: auto; padding: 0; border: 0; border-bottom: 1px solid var(--c-line); scrollbar-width: none; }
+    .landing .spaces a { flex: none; gap: 0.5rem; padding: 0.45rem 0.9rem 0.45rem 0.6rem; font-size: 1rem; }
     .landing .spaces .avatar { width: 2rem; height: 2rem; }
-    .space-text small { display: none; }
     html:has(body.landing) { scroll-padding-top: 8.5rem; }
     .landing .points { grid-template-columns: minmax(0, 1fr); }
     .landing .bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -383,5 +292,5 @@ const [everyday, sync] = [features.slice(0, 6), features.slice(6)];
     .landing .parts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .landing .parts div { padding: 0.65rem 0.75rem; }
   }
-  @media (prefers-reduced-motion: reduce) { .landing a.bubble { transition: none; } .landing .sent { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .landing a.bubble { transition: none; } }
 </style>

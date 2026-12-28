@@ -10,7 +10,7 @@
   --c-bg: #232634; --c-panel: #303446; --c-surface: #3d4259; --c-ink: #d3dbf7; --c-muted: #adb4cd; --c-line: #41465d;
   --c-accent: #9db4ee; --c-on-accent: #1d2030;
   --c-nav: #1f222f; --c-sidebar: #1f222f;
-  /* Only this design uses the tokens below. */
+  /* Used only on the landing page and in `theme.css`. */
   --chat-wall: #232634; --chat-heading: #ee9092; --chat-selected: #70628a; --chat-on-selected: #fff;
   --chat-mine: #4b4263; --chat-mine-ink: #efeafa;
   --chat-file: #829edd; --chat-on-file: #1d2030;
