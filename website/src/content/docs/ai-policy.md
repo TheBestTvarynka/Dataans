@@ -5,13 +5,16 @@ template: splash
 tableOfContents: false
 ---
 
-> [!NOTE]
-> This is a placeholder. The final text will be here later.
-
 ## This website
 
-- The website structure and styling are made with AI.
-- The website content is written by a human.
+The website structure and styling are made with AI.
+LLM-assited development of anything except website content is allowed.
+It includes implementing website layout, changing styling, fixing functional bugs, etc.
+
+**But the website content must be written entirely by a human.**
+
+> [!CAUTION]
+> Using LLMs for creating website content is strictly prohibited.
 
 ## Contributing to Dataans
 

@@ -13,15 +13,6 @@ It is built with [Astro](https://astro.build/) and [Starlight](https://starlight
 * `src/components/Landing.astro` is the landing page.
 * `src/assets/app/` contains screenshots of the application.
 
-## Writing
-
-* Use simple sentences and clear words. Explain in detail, one idea per sentence.
-* Write for the user in `manual/` and for a developer in `how-it-works/`.
-* Every statement must match the source code. Update the pages in the same change that alters the behavior.
-* Use exact names from the interface in bold: **Create group**.
-* Link to other pages with relative links to the `.md` file: `[Groups](./groups.md)`.
-* Draw diagrams with Mermaid code blocks.
-
 ## Commands
 
 ```bash
