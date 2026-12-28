@@ -72,7 +72,6 @@ pub async fn sign_in<R: Runtime>(
     emit_user_context(&app, UserContext { sync_config })?;
 
     if let Some(window) = app.webview_windows().get(crate::window::CF_WINDOW_TITLE) {
-        window.close().map_err(DataansError::from)?;
         window.destroy().map_err(DataansError::from)?;
     } else {
         warn!("CF-Auth windows not found.");

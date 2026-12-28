@@ -131,24 +131,6 @@ fn init_tracing(app_data: &Path) {
     }
 }
 
-/// Allows the CF-Auth window to sign in against a locally running sync server.
-///
-/// The `cf-auth` capability allows only the production sync server.
-/// The local sync server (`web-server` built with the `dev` feature) is served over plain HTTP from localhost.
-/// This capability is added only in debug builds.
-fn allow_local_sync_server<R: Runtime>(app_handle: &AppHandle<R>) -> Result<()> {
-    use tauri::ipc::CapabilityBuilder;
-
-    app_handle.add_capability(
-        CapabilityBuilder::new("cf-auth-local-capability")
-            .window(window::CF_WINDOW_TITLE)
-            .remote("http://localhost:*".to_owned())
-            .remote("http://127.0.0.1:*".to_owned())
-            .permission("dataans:allow-sign-in")
-            .permission("core:event:allow-listen"),
-    )
-}
-
 /// Allows the `tauri-pilot` CLI to inspect and drive the app windows.
 ///
 /// The `tauri-plugin-pilot` plugin is registered only in debug builds, so this capability is added only in debug builds too.
@@ -185,7 +167,6 @@ fn main() {
             init_tracing(&app_data_dir);
             info!(?app_data_dir, "App data directory");
 
-            allow_local_sync_server(app.handle())?;
             #[cfg(debug_assertions)]
             allow_pilot(app.handle())?;
 
@@ -278,7 +259,9 @@ fn main() {
         })
         .on_window_event(|window, event| {
             // Every note has its own history window, so it is destroyed instead of being kept hidden.
+            // The sign-in window is destroyed too: the next sign-in may use another sync server.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.label() != window::CF_WINDOW_TITLE
                 && !window.label().starts_with(window::NOTE_HISTORY_WINDOW_PREFIX)
             {
                 window.hide().unwrap();

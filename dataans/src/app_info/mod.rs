@@ -173,7 +173,7 @@ fn Settings() -> impl IntoView {
 
                 let KeyBindings { toggle_spaces_bar, create_space, edit_current_space, delete_current_space, select_next_list_item, select_prev_list_item, find_note, find_note_in_selected_space, regenerate_space_avatar, open_app_info } = key_bindings;
                 let Appearance { theme } = appearance;
-                let App { app_toggle, always_on_top, hide_window_decorations, hide_taskbar_icon, base_path } = app;
+                let App { app_toggle, always_on_top, hide_window_decorations, hide_taskbar_icon, base_path, sync_server_url } = app;
 
                 view!{
                     <table class="app-window-config-table">
@@ -209,6 +209,12 @@ fn Settings() -> impl IntoView {
                             <td>"Hide app taskbar icon"</td>
                             <td>
                                 <InlineCode code=hide_taskbar_icon.to_string() />
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>"Default sync server"</td>
+                            <td>
+                                <InlineCode code=sync_server_url.as_ref().to_string() />
                             </td>
                         </tr>
 

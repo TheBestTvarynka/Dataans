@@ -18,3 +18,4 @@ app-toggle = "F2"
 always-on-top = false
 hide-window-decorations = false
 hide-taskbar-icon = false
+sync-server-url = "https://backup.dataans.com/"

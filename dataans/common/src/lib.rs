@@ -31,6 +31,7 @@ use uuid::{Uuid, uuid};
 pub use web_api_types as common_api_types;
 
 use crate::export::SchemaVersion;
+use crate::profile::WebServerUrl;
 
 /// Name of the custom tauri plugin.
 pub const APP_PLUGIN_NAME: &str = "dataans";
@@ -139,6 +140,11 @@ pub struct App {
     /// Base path for the all app data: config file, user files, DB, etc.
     #[serde(default)]
     pub base_path: String,
+    /// Default sync server URL.
+    ///
+    /// The user can enter another URL when signing in.
+    #[serde(default)]
+    pub sync_server_url: WebServerUrl,
 }
 
 fn hide_taskbar_icon() -> bool {
