@@ -92,7 +92,6 @@ DATAANS_APP_DATA_DIR=/tmp/dataans-test-1 cargo tauri dev
 ```
 
 Then open the *App info* window, enter `http://localhost:8000/` in the sync server URL field, click the cloud button, and sign in.
-Only debug builds of the app are allowed to sign in against `http://localhost` and `http://127.0.0.1`.
 
 To test synchronization between devices, run one more instance with a different data directory.
 It reuses the debug binary and the frontend served by the first instance's `trunk`:

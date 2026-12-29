@@ -66,7 +66,7 @@ pub fn SetUpSync() -> impl IntoView {
 
     view! {
         <div class="horizontal">
-            <input type="text" class="input" value="https://backup.dataans.com/" style="flex-grow: 1;" node_ref=web_server_url_ref />
+            <input type="text" class="input" placeholder="https://sync.example.com" style="flex-grow: 1;" node_ref=web_server_url_ref />
             <button on:click=move |_| show_auth_window.run(()) title="Set up back up & sync" class="tool">
                 <CloudBackupIcon />
             </button>

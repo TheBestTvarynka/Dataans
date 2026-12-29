@@ -7,6 +7,7 @@
 
 mod migration;
 mod server;
+mod sign_in;
 mod sync;
 
 use std::path::PathBuf;
@@ -41,13 +42,18 @@ use crate::window::NOTE_HISTORY_WINDOW_PREFIX;
 ///
 /// The [TestApp] cannot be shared between threads, but its webview can.
 fn invoke(webview: &WebviewWindow<MockRuntime>, command: &str, args: Value) -> Result<Value, Value> {
+    invoke_from(webview, "tauri://localhost", command, args)
+}
+
+/// Sends the command to the `dataans` plugin from the page with the given URL opened in the webview.
+fn invoke_from(webview: &WebviewWindow<MockRuntime>, url: &str, command: &str, args: Value) -> Result<Value, Value> {
     get_ipc_response(
         webview,
         InvokeRequest {
             cmd: format!("plugin:{}|{command}", common::APP_PLUGIN_NAME),
             callback: CallbackFn(0),
             error: CallbackFn(1),
-            url: "tauri://localhost".parse().unwrap(),
+            url: url.parse().unwrap(),
             body: InvokeBody::Json(args),
             headers: Default::default(),
             invoke_key: INVOKE_KEY.to_owned(),

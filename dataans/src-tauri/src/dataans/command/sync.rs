@@ -143,9 +143,8 @@ fn sign_in_window_closed<R: Runtime>(app: &AppHandle<R>) -> oneshot::Receiver<()
 
     let sender = Mutex::new(Some(sender));
 
-    // Closing the window only hides it (see the app window event handler), so close requests are tracked too.
     window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed)
+        if matches!(event, WindowEvent::Destroyed)
             && let Some(sender) = sender.lock().unwrap().take()
         {
             let _ = sender.send(());
