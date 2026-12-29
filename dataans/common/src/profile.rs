@@ -11,18 +11,8 @@ pub struct AuthorizationToken(String);
 /// Web server URL.
 ///
 /// The authentication and synchronization server URL.
-#[derive(Debug, Serialize, Deserialize, AsRef, From, Into, Clone, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, AsRef, From, Into, Clone)]
 pub struct WebServerUrl(Url);
-
-impl Default for WebServerUrl {
-    fn default() -> Self {
-        Self(
-            "https://backup.dataans.com/"
-                .parse()
-                .expect("default sync server URL should be valid"),
-        )
-    }
-}
 
 /// Synchronization mode.
 ///

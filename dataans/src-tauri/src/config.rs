@@ -119,33 +119,3 @@ pub fn open(app_handle: AppHandle, path: PathBuf) {
     let open_note_file_result = opener::open(&file);
     info!(?open_note_file_result);
 }
-
-#[cfg(test)]
-mod tests {
-    use common::Config;
-
-    const DEFAULT_CONFIG: &str = include_str!("../resources/configs/config.toml");
-    const SYNC_SERVER_URL: &str = "sync-server-url = \"https://backup.dataans.com/\"\n";
-
-    #[test]
-    fn sync_server_url_is_optional() {
-        let default_config: Config = toml::from_str(DEFAULT_CONFIG).unwrap();
-
-        let old_config = DEFAULT_CONFIG.replace(SYNC_SERVER_URL, "");
-        assert_ne!(old_config, DEFAULT_CONFIG);
-        let old_config: Config = toml::from_str(&old_config).unwrap();
-
-        assert_eq!(old_config, default_config);
-    }
-
-    #[test]
-    fn sync_server_url_is_configurable() {
-        let config = DEFAULT_CONFIG.replace(SYNC_SERVER_URL, "sync-server-url = \"https://sync.example.com\"\n");
-        let config: Config = toml::from_str(&config).unwrap();
-
-        assert_eq!(
-            config.app.sync_server_url.as_ref().as_str(),
-            "https://sync.example.com/"
-        );
-    }
-}

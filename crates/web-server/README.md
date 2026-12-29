@@ -92,7 +92,6 @@ DATAANS_APP_DATA_DIR=/tmp/dataans-test-1 cargo tauri dev
 ```
 
 Then open the *App info* window, enter `http://localhost:8000/` in the sync server URL field, click the cloud button, and sign in.
-The app prefills this field with the `sync-server-url` value from the `[app]` section of its config (`$DATAANS_APP_DATA_DIR/configs/config.toml`).
 
 To test synchronization between devices, run one more instance with a different data directory.
 It reuses the debug binary and the frontend served by the first instance's `trunk`:
@@ -139,8 +138,4 @@ If you want to deploy the sync server anywhere else, then you need to alter the 
 5. Deploy the app:
    ```bash
    fly deploy
-   ```
-6. Set the server URL in the `[app]` section of the Dataans app config on every device, so the app offers this server when signing in:
-   ```toml
-   sync-server-url = "https://<your domain>/"
    ```

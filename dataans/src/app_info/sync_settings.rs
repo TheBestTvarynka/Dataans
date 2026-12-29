@@ -1,4 +1,3 @@
-use common::Config;
 use common::profile::{Sync, SyncMode, UserContext};
 use leptos::html;
 use leptos::prelude::*;
@@ -51,9 +50,6 @@ pub fn SyncSettings(context: UserContext) -> impl IntoView {
 pub fn SetUpSync() -> impl IntoView {
     let toaster = leptoaster::expect_toaster();
 
-    let config = expect_context::<RwSignal<Config>>();
-    let default_url = move || config.with(|config| config.app.sync_server_url.as_ref().to_string());
-
     let web_server_url_ref: NodeRef<html::Input> = NodeRef::new();
     let show_auth_window = Callback::new(move |_: ()| {
         let t = toaster.clone();
@@ -70,7 +66,7 @@ pub fn SetUpSync() -> impl IntoView {
 
     view! {
         <div class="horizontal">
-            <input type="text" class="input" prop:value=default_url style="flex-grow: 1;" node_ref=web_server_url_ref />
+            <input type="text" class="input" placeholder="https://sync.example.com" style="flex-grow: 1;" node_ref=web_server_url_ref />
             <button on:click=move |_| show_auth_window.run(()) title="Set up back up & sync" class="tool">
                 <CloudBackupIcon />
             </button>
