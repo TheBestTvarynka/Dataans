@@ -40,8 +40,8 @@ Dataans may not fit you if you need a mobile app, a web version, or editing by s
 
 ## Continue reading
 
-- [All features](./features.md)
 - [Motivation](./motivation.md): why one more note-taking app exists
+- [All features](./features.md)
 - [Philosophy](./philosophy.md): how decisions are made
 - [Download](./download.md)
 - [User manual](../manual/index.md)

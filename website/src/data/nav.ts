@@ -18,8 +18,8 @@ export const sections: NavSection[] = [
         label: 'Product',
         pages: [
           { label: 'Overview', slug: 'product' },
-          { label: 'All features', slug: 'product/features' },
           { label: 'Motivation', slug: 'product/motivation' },
+          { label: 'All features', slug: 'product/features' },
           { label: 'Philosophy', slug: 'product/philosophy' },
           { label: 'Download', slug: 'product/download' },
         ],

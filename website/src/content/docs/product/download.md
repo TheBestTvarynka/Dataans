@@ -12,7 +12,11 @@ And no, they are not signed 🙃.
 
 You can download the installer on the GitHub release page: [github/TheBestTvarynka/Dataans/releases/latest](https://github.com/TheBestTvarynka/Dataans/releases/latest).
 Install it and run.
-Tip: if you want to change the default application data directory then set the `DATAANS_APP_DATA_DIR` environment variable before running the app.
+
+Tip 1: if you want to change the default application data directory then set the `DATAANS_APP_DATA_DIR` environment variable before running the app.
+
+Tip 2: Dataabs application is just one binary.
+You can simply run the binary instead of installing the application globally.
 
 ## Source code
 
