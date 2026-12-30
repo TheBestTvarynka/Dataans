@@ -3,9 +3,12 @@ title: Overview
 description: Dataans is a desktop app for small Markdown notes grouped into spaces.
 ---
 
-Dataans is a desktop note-taking app. You write small Markdown notes and group them into spaces. It feels like a chat with yourself.
+Dataans is a desktop note-taking app.
+You write small Markdown notes and group them into spaces.
 
-If you keep notes in Telegram _Saved Messages_, or in private channels of any messenger, you already know how it works. Dataans does the same, but it is made for notes.
+It feels like a chat with yourself.
+If you have even used Telegram _Saved Messages_, or private channels of any messenger, you already know how it works.
+Dataans does the same, but it is made for notes.
 
 ![The main window: spaces on the left, notes of the selected space on the right](../../../assets/app/main.png)
 
@@ -31,18 +34,12 @@ There are no documents, no folders and no titles to think about.
 
 Dataans fits you if you:
 
-- write many small notes instead of long documents
-- save code snippets, commands, links and files for later
-- like keyboard shortcuts and Markdown
-- want to keep control over your data
+- constantly dump a lot of trash into messanger Saved Messages or private channels;
+- save code snippets, commands, links and files for later;
+- want to keep control over ALL your data.
 
-Dataans may not fit you if you need a mobile app, a web version, or editing by several people at once. It does not have them.
+Dataans may not fit you:
 
-## Continue reading
-
-- [Motivation](./motivation.md): why one more note-taking app exists
-- [All features](./features.md)
-- [Philosophy](./philosophy.md): how decisions are made
-- [Download](./download.md)
-- [User manual](../manual/index.md)
-- [How it works](../how-it-works/index.md): the architecture and the algorithms
+- if you need editing by several people at once;
+- if you want to develop a personal knowledge database;
+- if you prefer structural hierarchical notes stucture.

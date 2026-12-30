@@ -12,6 +12,7 @@ LLM-assited development of anything except website content is allowed.
 It includes implementing website layout, changing styling, fixing functional bugs, etc.
 
 **But the website content must be written entirely by a human.**
+LLMs are only allowed for spelling and punctuation corrections.
 
 > [!CAUTION]
 > Using LLMs for creating website content is strictly prohibited.

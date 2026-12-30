@@ -3,45 +3,35 @@ title: Motivation
 description: Why Dataans exists and what problem it solves.
 ---
 
-## Notes to yourself in a messenger
+## What's wrong with existing note-taking apps?
 
-Many people keep notes in a messenger. In Telegram, for example, you can open _Saved Messages_, type a few lines and send them. It is very convenient:
+The whole idea of Dataans is super relatable to this blog post ([Why build a messenger app only for sending to yourself?](https://monoline.io/posts/2021/11/11/why-build-a-messenger-app-only-for-sending-to-yourself/)).
 
-- You do not create a document.
-- You do not think about a title or a folder.
-- You see your last notes at once.
-- It is easy to edit a message or to find it again.
 
-Dataans started from this idea: a note-taking app where notes are small Markdown snippets grouped into spaces. Such notes are easy to create, read, search and edit.
+**Too many options**.
+Way too many options.
+The note-taking app does not need 100500 formatting options and complex layouts.
+Personal knowledge database and note-taking app are different things.
+   
+**Unwanted features**.
+This echoes the previous point, but I want to draw your attention specifically to the *UNWANTED* features.
+No need for AI to search info in notes.
+A typical search engine is more then enough.
+AI should not write/summarize your notes.
+You can write down your thoughts by yourself.
 
-## What a messenger does not give you
+**Article-oriented mindset**.
+People don't think in articles or documents.
+Many note-taking apps look like one big blank page.
+It creates a feeling of document that needs structure, style, or line of thoughts.
+Notes are ment to be raw and unstructured piles of thoughts and information.
 
-A messenger is made for talking to people, not for keeping notes. Dataans keeps the convenient part and adds what notes need:
+## Missing features
 
-- full Markdown with tables, lists and headings
-- highlighted code that you can copy with one click
-- the history of every note
-- a panel with all files and links of a space
-- data that stays on your computer
+Dataans implements a set of features that make it unique.
+No single feature is special on its own, but together they make the application handy.
 
-## A desktop app, not a browser tab
-
-A browser usually has dozens of open tabs in several windows. It is hard to find the tab with notes, even when it is pinned. A separate app does not get lost among tabs.
-
-## The drop-down window
-
-An app window can also be hard to find when you have a dozen other windows. This is why the second important feature is the **drop-down mode**. It is also called _quake mode_, after the console in the game Quake.
-
-You do not need to remember where the window is. You press a key, and the window appears. You press it again, and it hides. The key works in any app, and you can [change it](../manual/configuration.md).
-
-## Many computers
-
-Later, Dataans was used on several laptops and virtual machines, and the notes had to move between them. So the app got [synchronization](../manual/synchronization.md).
-
-Then one more need appeared: work notes should not be on the personal laptop, and personal notes should not be on the work one. This is why spaces belong to [groups](../manual/groups.md), and every device gets only the groups it needs.
-
-## Why not another app?
-
-There are many similar apps, but each of them had one or more big problems for the author. You can read the full story in the [blog post about Dataans](https://tbt.qkation.com/projects/dataans/).
-
-Next: [the philosophy](./philosophy.md) behind the app.
+Try to find another application that has (MD syntax support + message-oriented design + local-first + E2E multi-device synchronization + drop-down mode) in one binary.
+Every feature Dataans implements and supports is carefully picked and designed by the maintainer(s).
+We understand that Dataans does not suit everyone, and we do not aim for popularity.
+But at the same time, we believe some people may have similar requirements and find it useful.
