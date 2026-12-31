@@ -21,7 +21,7 @@ TL;DR:
 ## Local (offline) first
 
 From its very fist days, the Dataans application follows a local first approach.
-The user do not need to have Internet connectivity to work in the application.
+The user do not need to have Internet connectivity or an accound to work in the application.
 If the user do not need data synchronization between devices, Internet connectivity is not needed at all.
 
 ## BDFL

@@ -3,24 +3,32 @@ title: All features
 description: The full list of Dataans features, with links to the manual.
 ---
 
-This page lists everything Dataans can do. Every part links to the manual page with details.
-
-> [!NOTE]
-> The list describes the current source code. Some features are newer than release 0.4.0. See [Download](./download.md) for the differences.
+This page lists everything Dataans can do.
+Every part links to the manual page with details.
 
 ## Quick access
 
-- **Drop-down mode.** Press `F2` in any app to show the window. Press it again to hide it. You can choose another key.
-- **System tray.** The app stays in the tray when you close the window.
-- **Autostart.** The app can start together with the system.
+- **Drop-down mode.**
+  Press configured hotkey (default is `F12`) in any app to show the application window.
+  Press it again to hide it.
+  Change the hotkey in application settings.
+- **System tray.**
+  The app stays in the tray when you close the window.
+  To fully close the application, do it from the system tray.
+- **Autostart** is possible.
 - **Window options.** Keep the window on top, hide its title bar, or hide its taskbar icon.
-- **Keyboard shortcuts.** Create, rename, delete and switch spaces and search without the mouse. All these shortcuts can be changed.
+- **Keyboard shortcuts.**
+  Almost anything you can do with the mouse is possible to do using shotcuts.
+  All of them can be changed in settings.
 
 Read more: [Keyboard shortcuts](../manual/shortcuts.md), [Configuration](../manual/configuration.md).
 
 ## Spaces
 
-- **Notes grouped by topic.** A space is like a chat. The space with the newest note is first in the list.
+Space is a collection of notes.
+
+- **Notes grouped by topic.**
+  A space is like a chat (or a channel).
 - **Names with Markdown.** Use bold text, code and links in space names.
 - **Custom avatars.** Set any image as a space avatar.
 - **Flexible layout.** Resize the spaces bar or minimize it to avatars. The app remembers it.

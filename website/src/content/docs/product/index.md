@@ -12,23 +12,20 @@ Dataans does the same, but it is made for notes.
 
 ![The main window: spaces on the left, notes of the selected space on the right](../../../assets/app/main.png)
 
-## How it works in short
-
-1. You press `F2`. The window appears on top of your work.
-2. You open a **space**, for example `Work` or `Recipes`.
-3. You type a **note** and press `Enter`.
-4. You press `F2` again, and the window hides.
-
-There are no documents, no folders and no titles to think about.
-
 ## What makes it different
 
-- **It is always one key away.** A global hotkey shows and hides the window from any app.
-- **It is made for Markdown and code.** Code blocks are highlighted, and one click copies them.
-- **Your data is on your computer.** The app works without the internet and without an account.
-- **Synchronization is optional and encrypted.** You can run your own server, and even the server cannot read your notes.
-- **You choose what goes where.** Keep work spaces on the work computer and personal spaces at home.
-- **It is open.** All the code is on [GitHub](https://github.com/TheBestTvarynka/Dataans) under the MIT license.
+- **Always one key away.**
+  A global hotkey shows and hides the window ([quake mode](https://news.ycombinator.com/item?id=42517762)).
+- **Markdown-native.**
+- **Your data is on your computer.**
+  The app works without the internet and without an account.
+  Dataans follows [offline-first principle](/product/philosophy/#local-offline-first) from its very first days.
+- **Synchronization is optional and E2E encrypted.**
+  Run your own sync server, and even the server cannot read your data.
+  Every note has its own editing history, so it is impossible to _accidentally_ lose data during sync.
+- **Data split between devices.**
+  Arrange spaces (collections of notes) into groups and decide which groups are available on which devices.
+- **It is open-source.** All the code is on [github/TheBestTvarynka/Dataans](https://github.com/TheBestTvarynka/Dataans) under the MIT license.
 
 ## Who it is for
 
@@ -42,4 +39,4 @@ Dataans may not fit you:
 
 - if you need editing by several people at once;
 - if you want to develop a personal knowledge database;
-- if you prefer structural hierarchical notes stucture.
+- if you prefer structural hierarchical notes over trash bins 🙃.
