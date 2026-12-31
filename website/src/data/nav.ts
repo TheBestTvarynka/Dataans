@@ -19,7 +19,6 @@ export const sections: NavSection[] = [
         pages: [
           { label: 'Overview', slug: 'product' },
           { label: 'Motivation', slug: 'product/motivation' },
-          { label: 'All features', slug: 'product/features' },
           { label: 'Philosophy', slug: 'product/philosophy' },
           { label: 'Download', slug: 'product/download' },
         ],
