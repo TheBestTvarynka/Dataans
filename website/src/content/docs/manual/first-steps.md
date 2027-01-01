@@ -3,49 +3,83 @@ title: First steps
 description: Create your first group, space and note in a few minutes.
 ---
 
-This page takes you from an empty app to your first note.
+When you run the Dataans for the first time, you will see an empty window:
 
-## 1. Create a group
+![](../../../assets/app/first-run.png)
 
-Every space belongs to a group, so you need a group first. You need a password for it even if you do not plan to synchronize your notes.
+You cannot even create a new space.
+This is because you need to create a group first.
 
-1. Press `Ctrl+,` or click **Options** at the bottom of the spaces bar. The **App info** window opens on the **Groups** section.
+Group - is a set of spaces that share the same password and synchronizes as a whole.
+
+## 1. Create a new group
+
+Every space belongs to a group.
+You need a password for it even if you do not plan to synchronize your notes.
+
+1. Press `Ctrl+,` or click **Options** at the bottom of the left bar.
+   The **Groups** tab should be selected by default on the opened window.
 2. Click **Create group**.
-3. Type a name, for example `Personal`.
+3. Type a name.
 4. Type a password twice.
 5. Click **Create**. It takes a moment, because the app calculates the encryption key from your password.
 
 > [!IMPORTANT]
-> You cannot change the group name or password later, and nobody can recover the password. Keep it in a password manager. You will need it to add other devices to the group.
+> You cannot change the group name or password later, and nobody can recover the password.
+> Keep it in a password manager.
+> You will need it to join this group on another device.
 
 Read more in [Groups](./groups.md).
 
-![The Groups section with three groups](../../../assets/app/groups.png)
+![](../../../assets/app/first-group.png)
 
-## 2. Create a space
+You can change the group color to any color you want.
 
-1. Go back to the main window and press `Ctrl+N`. You can also expand the spaces bar and click the **+** button.
+## 2. Create a new space
+
+Now you can create your first space.
+
+1. Go back to the main window and press `Ctrl+N` or expand side bar and click the plus button.
 2. Type the space name in the header.
-3. Choose the group.
+3. Choose the group in the drop-dowb.
 4. Press `Enter`.
+   You will see a new space created.
+5. Change the space avatar by clicking on the current one (pencil icon will appear).
 
-The new space opens at once. Read more in [Spaces](./spaces.md).
-
-![The form for a new space at the top of the window](../../../assets/app/new-space.png)
+![](../../../assets/app/first-space.png)
 
 ## 3. Write a note
 
-1. Type some text at the bottom of the window. You can use Markdown.
-2. Press `Enter` to save the note.
-
-Use `Shift+Enter` to start a new line without saving. For example, type this:
+1. Type some text at the bottom of the window.
+   You can use Markdown.
+   It supports basic text formatting, in-note images (paste them from clipboard), tables, quotes, and more.
+   Use `Shift+Enter` to start a new line without saving.
+2. Attach files using a paperclip icon.
+3. Press `Enter` to save the note.
 
 ```md
-**Shopping list**
+# Graph visualization algorithms
 
-- milk
-- bread
-- `coffee`
+## Fast and Simple Horizontal Coordinate Assignment
+
+[paper](https://scispace.com/pdf/fast-and-simple-horizontal-coordinate-assignment-2aawem94ts.pdf)
+
+`Brandes-Köpf`
+
+## Erratum: Fast and Simple Horizontal Coordinate Assignment
+
+[paper](https://arxiv.org/pdf/2008.01252)
+
+## Hierarchical Drawing Algorithms
+
+[paper](https://cs.brown.edu/people/rtamassi/gdhandbook/chapters/hierarchical.pdf)
+
+## Some related visualization implementations
+
+- https://github.com/gml4gtk/pysugiyama
+- https://github.com/paddison/rust-sugiyama
+- https://github.com/bdcht/grandalf
+- https://github.com/tomnelson/jungrapht-visualization
 ```
 
 The note appears in the list, with the formatting applied. Read more in [Notes](./notes.md).

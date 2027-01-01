@@ -3,10 +3,8 @@ title: About this manual
 description: What this manual covers, which version it describes and where to start.
 ---
 
-This manual explains how to use Dataans. Every page describes one part of the app, with steps you can follow.
-
-> [!NOTE]
-> This manual describes the current state of the `main` branch. The latest release, 0.4.0, is older. It does not have groups, purging, note history, the space stats panel and several other features. The [Download](../product/download.md) page lists the differences.
+This manual explains how to use Dataans.
+Every page describes one part of the app, with steps you can follow.
 
 ## Where to start
 
@@ -18,15 +16,15 @@ If you are new to Dataans, read these pages in order:
 
 After that, open other pages only when you need them.
 
-## The main words
+## Dictionary
 
 | Word | Meaning |
 | --- | --- |
-| **Note** | A small piece of Markdown text, like a message in a chat. It can have files. |
-| **Space** | A list of notes about one topic, like a chat. |
+| **Note** | A small piece of Markdown text, like a message in a chat. It can have files attached (and embedded images). |
+| **Space** | A list of notes about one topic, like a chat. A collection of notes. |
 | **Group** | A set of spaces that share one password. A group is synchronized as a whole. Every space belongs to a group. |
-| **Sync server** | An optional server that keeps an encrypted copy of your data and passes changes between your devices. |
-| **Delete** | Hide data from the lists. It stays in the history. |
+| **Sync server** | An optional server that keeps an encrypted copy of your data and synchronizes changes between your devices. |
+| **Delete** | Dataans implements soft-deletion. Basically, deletion is hiding from view. |
 | **Purge** | Erase data permanently. |
 
 ## Find what you need
