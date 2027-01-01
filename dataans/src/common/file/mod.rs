@@ -1,6 +1,7 @@
 mod file_kind;
 
 use common::note::{File, FileStatus};
+use common::profile::UserContext;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -106,6 +107,52 @@ pub fn FileMenu(
     }
 }
 
+/// What the icon of the attached file tells the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FileIconState {
+    /// Nothing to report: the icon shows the file kind.
+    Regular,
+    /// The next synchronization uploads the file.
+    ToUpload,
+    /// The next synchronization downloads the file.
+    ToDownload,
+    /// The file is not on this device and there is nowhere to download it from.
+    Missing,
+}
+
+impl FileIconState {
+    fn new(status: FileStatus, is_sync_configured: bool) -> Self {
+        match (status, is_sync_configured) {
+            (FileStatus::ExistAndUploaded, _) | (FileStatus::ExistAndNotUploaded, false) => Self::Regular,
+            (FileStatus::ExistAndNotUploaded, true) => Self::ToUpload,
+            // Files attached on other devices are not marked as uploaded until they are downloaded to this device.
+            (FileStatus::NotExistAndUploaded | FileStatus::NotExistAndNotUploaded, true) => Self::ToDownload,
+            (FileStatus::NotExistAndUploaded | FileStatus::NotExistAndNotUploaded, false) => Self::Missing,
+        }
+    }
+}
+
+/// Icon of the attached file.
+///
+/// It shows the file synchronization state only when the synchronization is configured.
+#[component]
+fn FileStatusIcon(status: FileStatus, kind: FileKind) -> impl IntoView {
+    let user_context = expect_context::<RwSignal<Option<UserContext>>>();
+    let state = Memo::new(move |_| FileIconState::new(status, user_context.with(Option::is_some)));
+
+    move || {
+        let color = IconColor::Dark;
+        let class = "files-file-icon";
+
+        match state.get() {
+            FileIconState::Regular => view! { <FileKindIcon kind color class /> }.into_any(),
+            FileIconState::ToUpload => view! { <FileUploadIcon color class /> }.into_any(),
+            FileIconState::ToDownload => view! { <FileDownloadIcon color class /> }.into_any(),
+            FileIconState::Missing => view! { <FileBrokenIcon color class /> }.into_any(),
+        }
+    }
+}
+
 /// An attached file.
 ///
 /// The user can reveal and open the file.
@@ -120,23 +167,6 @@ pub fn File(file: File, #[prop(optional)] children: Option<Children>) -> impl In
         });
     };
 
-    let icon = match file.status {
-        FileStatus::ExistAndUploaded => {
-            let kind = FileKind::from_name(&file.name);
-
-            view! { <FileKindIcon kind color=IconColor::Dark class="files-file-icon" /> }.into_any()
-        }
-        FileStatus::ExistAndNotUploaded => {
-            view! { <FileUploadIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
-        }
-        FileStatus::NotExistAndUploaded => {
-            view! { <FileDownloadIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
-        }
-        FileStatus::NotExistAndNotUploaded => {
-            view! { <FileBrokenIcon color=IconColor::Dark class="files-file-icon" /> }.into_any()
-        }
-    };
-
     let name = file.name.clone();
 
     view! {
@@ -144,7 +174,7 @@ pub fn File(file: File, #[prop(optional)] children: Option<Children>) -> impl In
             <button title="Open file location" class="files-file-cancel" on:click=reveal_file>
                 <FolderIcon color=IconColor::Dark />
             </button>
-            {icon}
+            <FileStatusIcon status=file.status kind=FileKind::from_name(&file.name) />
             <span title="click to open the file" on:click=move |_| open_file(&file)>{name}</span>
             {children.map(|children| children())}
         </div>
@@ -180,5 +210,45 @@ pub fn ReadOnlyFiles(files: Vec<File>) -> impl IntoView {
         <div class="files-container">
             {files.into_iter().map(|file| view! { <File file /> }).collect_view()}
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use common::note::FileStatus;
+
+    use super::FileIconState;
+
+    #[test]
+    fn file_icon_depends_on_sync_configuration() {
+        for (status, without_sync, with_sync) in [
+            (
+                FileStatus::ExistAndUploaded,
+                FileIconState::Regular,
+                FileIconState::Regular,
+            ),
+            (
+                FileStatus::ExistAndNotUploaded,
+                FileIconState::Regular,
+                FileIconState::ToUpload,
+            ),
+            (
+                FileStatus::NotExistAndUploaded,
+                FileIconState::Missing,
+                FileIconState::ToDownload,
+            ),
+            (
+                FileStatus::NotExistAndNotUploaded,
+                FileIconState::Missing,
+                FileIconState::ToDownload,
+            ),
+        ] {
+            assert_eq!(
+                FileIconState::new(status, false),
+                without_sync,
+                "{status:?} without sync"
+            );
+            assert_eq!(FileIconState::new(status, true), with_sync, "{status:?} with sync");
+        }
     }
 }
