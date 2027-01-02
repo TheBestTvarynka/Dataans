@@ -82,17 +82,25 @@ Now you can create your first space.
 - https://github.com/tomnelson/jungrapht-visualization
 ```
 
+Then attached files to the note.
+You should get something like this:
+
+![](../../../assets/app/first-note.png)
+
 The note appears in the list, with the formatting applied. Read more in [Notes](./notes.md).
 
-![The main window: spaces on the left, notes of the selected space on the right](../../../assets/app/main.png)
+## 4. Quake mode
 
-## 4. Hide the window and bring it back
+Press `F12`.
+The window disappears (hides).
+Press `F12` again in any other app, and it comes back.
 
-Press `F2`. The window disappears. Press `F2` again in any other app, and it comes back.
+This is one of the core features of Dataans: you can always open your notes by pressing a key.
+You can configure shortcut in the [configuration](./configuration.md).
 
-This is the main idea of Dataans: your notes are always one key away. You can choose another key in the [configuration](./configuration.md).
-
-Closing the window also only hides it. The app keeps running in the system tray. To stop the app, click the tray icon and select **Quit**.
+Closing the window also only hides it.
+The app keeps running in the background and you can see its icon in system tray.
+To stop the app, click the tray icon and select **Quit**.
 
 ## What to do next
 
