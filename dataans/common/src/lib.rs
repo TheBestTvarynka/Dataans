@@ -154,7 +154,7 @@ fn always_on_top() -> bool {
 }
 
 fn app_toggle() -> String {
-    "F2".into()
+    "F12".into()
 }
 
 /// Represents app configuration.

@@ -14,7 +14,7 @@ open-app-info = "Ctrl+,"
 theme = "theme_dark.toml"
 
 [app]
-app-toggle = "F2"
+app-toggle = "F12"
 always-on-top = false
 hide-window-decorations = false
 hide-taskbar-icon = false
